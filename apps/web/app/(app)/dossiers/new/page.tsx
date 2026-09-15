@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
+import { useToast } from '@/components/toast';
 import { Card, ErrorBox, Field, PageHeader } from '@/components/ui';
 import { api, ApiError, qs } from '@/lib/api';
 import { useMe } from '@/lib/auth';
@@ -13,6 +14,7 @@ interface OrgUnit extends Ref { type: string; branchId?: string | null }
 
 export default function NewDossierPage() {
   const router = useRouter();
+  const toast = useToast();
   const { user } = useMe();
   const [f, setF] = useState<Record<string, string>>({ priority: 'NORMALE', originCode: 'CLIENT', branchId: user.branchId ?? '', orgUnitId: user.orgUnitId ?? '' });
   const [urgent, setUrgent] = useState(false);
@@ -28,8 +30,8 @@ export default function NewDossierPage() {
   const users = useQuery({ queryKey: ['users', 'active'], queryFn: () => api<Paged<UserPublic>>('/users?pageSize=200&active=true') });
 
   const create = useMutation({
-    mutationFn: (body: unknown) => api<{ id: string }>('/dossiers', { method: 'POST', json: body }),
-    onSuccess: (d) => router.push(`/dossiers/${d.id}`),
+    mutationFn: (body: unknown) => api<{ id: string; reference: string }>('/dossiers', { method: 'POST', json: body }),
+    onSuccess: (d) => { toast.success(`Dossier ${d.reference} créé`); router.push(`/dossiers/${d.id}`); },
   });
 
   function submit(e: FormEvent) {
@@ -59,92 +61,96 @@ export default function NewDossierPage() {
   const userOptions = users.data?.items.map((u) => <option key={u.id} value={u.id}>{u.lastName} {u.firstName}</option>);
 
   return (
-    <form onSubmit={submit} className="mx-auto max-w-4xl space-y-4">
-      <PageHeader title="Nouveau dossier" subtitle="Création et capture de l’origine (CDC §7.1–7.2). La qualification se fait ensuite sur la fiche du dossier." />
+    <form onSubmit={submit} className="mx-auto max-w-4xl">
+      <PageHeader title="Nouveau dossier" subtitle="Création et capture de l’origine (CDC §7.1–7.2). La qualification se fait ensuite sur la fiche du dossier." crumbs={[{ label: 'Dossiers', href: '/dossiers' }, { label: 'Nouveau' }]} />
       <ErrorBox error={create.error} />
       {isDuplicate && (
-        <label className="flex items-center gap-2 rounded-md border border-orange-300 bg-orange-50 px-3 py-2 text-sm text-orange-900">
-          <input type="checkbox" checked={ignoreDuplicates} onChange={(e) => setIgnoreDuplicates(e.target.checked)} />
-          Je confirme qu’il ne s’agit pas d’un doublon (cette décision est tracée dans l’événement de création).
+        <label className="mb-4 flex items-start gap-3 rounded-lg border border-orange-300 bg-orange-50 px-4 py-3 text-sm text-orange-900">
+          <input type="checkbox" className="mt-0.5 accent-orange-600" checked={ignoreDuplicates} onChange={(e) => setIgnoreDuplicates(e.target.checked)} />
+          <span>Je confirme qu’il ne s’agit pas d’un doublon des dossiers listés ci-dessus. Cette décision est tracée dans l’événement de création.</span>
         </label>
       )}
-      <Card title="Identification">
-        <div className="grid gap-3 md:grid-cols-2">
-          <Field label="Titre du dossier *"><input className="input" required value={f.title ?? ''} onChange={set('title')} /></Field>
-          <Field label="Prestation *">
-            <select className="input" required value={f.serviceTypeId ?? ''} onChange={set('serviceTypeId')}>
-              <option value="">—</option>
-              {services.data?.map((s) => <option key={s.id} value={s.id}>{s.name}{s.defaultSlaDays ? ` (${s.defaultSlaDays} j)` : ''}</option>)}
-            </select>
-          </Field>
-          <Field label="Client *" hint="Tapez pour rechercher ; créez le client dans Administration s’il n’existe pas.">
-            <input className="input mb-1" placeholder="Rechercher un client…" value={f.clientQ ?? ''} onChange={set('clientQ')} />
-            <select className="input" required value={f.clientId ?? ''} onChange={set('clientId')}>
-              <option value="">—</option>
-              {clients.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name}{c.firstName ? ` ${c.firstName}` : ''} ({c.code})</option>)}
-            </select>
-          </Field>
-          <Field label="Description"><textarea className="input" rows={3} value={f.description ?? ''} onChange={set('description')} /></Field>
-          <Field label="Succursale de traitement *">
-            <select className="input" required value={f.branchId} onChange={set('branchId')}>
-              <option value="">—</option>
-              {branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
-          </Field>
-          <Field label="Unité / service responsable *">
-            <select className="input" required value={f.orgUnitId} onChange={set('orgUnitId')}>
-              <option value="">—</option>
-              {units.data?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </select>
-          </Field>
-          <Field label="Propriétaire du dossier" hint="Par défaut : vous-même."><select className="input" value={f.ownerId ?? ''} onChange={set('ownerId')}><option value="">Moi-même</option>{userOptions}</select></Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Priorité"><select className="input" value={f.priority} onChange={set('priority')}>{(Object.keys(priorityLabel) as Priority[]).map((p) => <option key={p} value={p}>{priorityLabel[p]}</option>)}</select></Field>
-            <label className="mt-6 flex items-center gap-2 text-sm"><input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /> Urgent</label>
+      <div className="space-y-5">
+        <Card title="Identification" subtitle="Objet, prestation, client et unité responsable">
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Titre du dossier" required className="md:col-span-2"><input className="input" required value={f.title ?? ''} onChange={set('title')} placeholder="Ex. : Bornage parcelle Bonamoussadi — M. Mballa" /></Field>
+            <Field label="Prestation" required>
+              <select className="input" required value={f.serviceTypeId ?? ''} onChange={set('serviceTypeId')}>
+                <option value="">Sélectionner…</option>
+                {services.data?.map((s) => <option key={s.id} value={s.id}>{s.name}{s.defaultSlaDays ? ` (SLA ${s.defaultSlaDays} j)` : ''}</option>)}
+              </select>
+            </Field>
+            <Field label="Client" required hint="Tapez pour rechercher ; créez le client dans Administration s’il n’existe pas.">
+              <div className="flex gap-2">
+                <input className="input" placeholder="Rechercher…" value={f.clientQ ?? ''} onChange={set('clientQ')} aria-label="Rechercher un client" />
+                <select className="input" required value={f.clientId ?? ''} onChange={set('clientId')}>
+                  <option value="">Sélectionner…</option>
+                  {clients.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name}{c.firstName ? ` ${c.firstName}` : ''} ({c.code})</option>)}
+                </select>
+              </div>
+            </Field>
+            <Field label="Succursale de traitement" required>
+              <select className="input" required value={f.branchId} onChange={set('branchId')}>
+                <option value="">Sélectionner…</option>
+                {branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </Field>
+            <Field label="Unité / service responsable" required>
+              <select className="input" required value={f.orgUnitId} onChange={set('orgUnitId')}>
+                <option value="">Sélectionner…</option>
+                {units.data?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+              </select>
+            </Field>
+            <Field label="Propriétaire du dossier" hint="Par défaut : vous-même."><select className="input" value={f.ownerId ?? ''} onChange={set('ownerId')}><option value="">Moi-même</option>{userOptions}</select></Field>
+            <div className="grid grid-cols-2 gap-4">
+              <Field label="Priorité"><select className="input" value={f.priority} onChange={set('priority')}>{(Object.keys(priorityLabel) as Priority[]).map((p) => <option key={p} value={p}>{priorityLabel[p]}</option>)}</select></Field>
+              <label className="mt-6 flex items-center gap-2 text-sm"><input type="checkbox" className="accent-brand-600" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /> Dossier urgent</label>
+            </div>
+            <Field label="Description" className="md:col-span-2"><textarea className="input" rows={3} value={f.description ?? ''} onChange={set('description')} /></Field>
           </div>
-        </div>
-      </Card>
+        </Card>
 
-      <Card title="Origine du dossier (obligatoire — RM-001)">
-        <div className="grid gap-3 md:grid-cols-2">
-          <Field label="Origine *"><select className="input" value={f.originCode} onChange={set('originCode')}>{(Object.keys(originLabel) as OriginCode[]).map((o) => <option key={o} value={o}>{originLabel[o]}</option>)}</select></Field>
-          {(code === 'SIEGE' || code === 'INTERNE') && <Field label="Service / direction à l’origine *"><select className="input" required value={f.originOrgUnitId ?? ''} onChange={set('originOrgUnitId')}><option value="">—</option>{units.data?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>}
-          {code === 'SUCCURSALE' && <Field label="Succursale d’origine *"><select className="input" required value={f.originBranchId ?? ''} onChange={set('originBranchId')}><option value="">—</option>{branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
-          {(code === 'SIEGE' || code === 'SUCCURSALE' || code === 'INTERNE') && <Field label="Initiateur"><select className="input" value={f.initiatorUserId ?? ''} onChange={set('initiatorUserId')}><option value="">—</option>{userOptions}</select></Field>}
-          {(code === 'SIEGE' || code === 'CLIENT') && <Field label="Canal *" hint="Visite, téléphone, e-mail, site web, courrier…"><input className="input" required value={f.channel ?? ''} onChange={set('channel')} /></Field>}
-          {code === 'CLIENT' && <Field label="Campagne / contact"><input className="input" value={f.campaign ?? ''} onChange={set('campaign')} /></Field>}
-          {code === 'RECOMMANDATION' && <><Field label="Recommandé par *"><input className="input" required value={f.recommendedByName ?? ''} onChange={set('recommendedByName')} /></Field><Field label="Relation"><input className="input" value={f.relationship ?? ''} onChange={set('relationship')} /></Field></>}
-          {code === 'PARTENAIRE' && <><Field label="Partenaire *"><select className="input" required value={f.partnerId ?? ''} onChange={set('partnerId')}><option value="">—</option>{partners.data?.items.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field><Field label="Convention / référence"><input className="input" value={f.partnerReference ?? ''} onChange={set('partnerReference')} /></Field></>}
-          {code === 'APPORTEUR' && <><Field label="Apporteur *"><select className="input" required value={f.referrerId ?? ''} onChange={set('referrerId')}><option value="">—</option>{referrers.data?.items.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field><Field label="Référence apporteur"><input className="input" value={f.referrerReference ?? ''} onChange={set('referrerReference')} /></Field></>}
-          <Field label="Notes sur l’origine"><input className="input" value={f.originNotes ?? ''} onChange={set('originNotes')} /></Field>
-        </div>
-      </Card>
+        <Card title="Origine du dossier" subtitle="Obligatoire (RM-001) : permet de mesurer activité et rentabilité par provenance">
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Origine" required><select className="input" value={f.originCode} onChange={set('originCode')}>{(Object.keys(originLabel) as OriginCode[]).map((o) => <option key={o} value={o}>{originLabel[o]}</option>)}</select></Field>
+            {(code === 'SIEGE' || code === 'INTERNE') && <Field label="Service / direction à l’origine" required><select className="input" required value={f.originOrgUnitId ?? ''} onChange={set('originOrgUnitId')}><option value="">Sélectionner…</option>{units.data?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>}
+            {code === 'SUCCURSALE' && <Field label="Succursale d’origine" required><select className="input" required value={f.originBranchId ?? ''} onChange={set('originBranchId')}><option value="">Sélectionner…</option>{branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
+            {(code === 'SIEGE' || code === 'SUCCURSALE' || code === 'INTERNE') && <Field label="Initiateur"><select className="input" value={f.initiatorUserId ?? ''} onChange={set('initiatorUserId')}><option value="">—</option>{userOptions}</select></Field>}
+            {(code === 'SIEGE' || code === 'CLIENT') && <Field label="Canal" required hint="Visite, téléphone, e-mail, site web, courrier…"><input className="input" required value={f.channel ?? ''} onChange={set('channel')} /></Field>}
+            {code === 'CLIENT' && <Field label="Campagne / contact"><input className="input" value={f.campaign ?? ''} onChange={set('campaign')} /></Field>}
+            {code === 'RECOMMANDATION' && <><Field label="Recommandé par" required><input className="input" required value={f.recommendedByName ?? ''} onChange={set('recommendedByName')} /></Field><Field label="Relation"><input className="input" value={f.relationship ?? ''} onChange={set('relationship')} /></Field></>}
+            {code === 'PARTENAIRE' && <><Field label="Partenaire" required><select className="input" required value={f.partnerId ?? ''} onChange={set('partnerId')}><option value="">Sélectionner…</option>{partners.data?.items.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field><Field label="Convention / référence"><input className="input" value={f.partnerReference ?? ''} onChange={set('partnerReference')} /></Field></>}
+            {code === 'APPORTEUR' && <><Field label="Apporteur" required><select className="input" required value={f.referrerId ?? ''} onChange={set('referrerId')}><option value="">Sélectionner…</option>{referrers.data?.items.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field><Field label="Référence apporteur"><input className="input" value={f.referrerReference ?? ''} onChange={set('referrerReference')} /></Field></>}
+            <Field label="Notes sur l’origine" className="md:col-span-2"><input className="input" value={f.originNotes ?? ''} onChange={set('originNotes')} /></Field>
+          </div>
+        </Card>
 
-      <Card title="Localisation & objet foncier">
-        <div className="grid gap-3 md:grid-cols-3">
-          <Field label="Référence foncière (TF, lot…)"><input className="input" value={f.landReference ?? ''} onChange={set('landReference')} /></Field>
-          <Field label="Région"><input className="input" value={f.region ?? ''} onChange={set('region')} /></Field>
-          <Field label="Département"><input className="input" value={f.department ?? ''} onChange={set('department')} /></Field>
-          <Field label="Arrondissement"><input className="input" value={f.district ?? ''} onChange={set('district')} /></Field>
-          <Field label="Localité / quartier"><input className="input" value={f.locality ?? ''} onChange={set('locality')} /></Field>
-          <Field label="Superficie (m²)"><input className="input" type="number" min="0" step="0.01" value={f.areaSqm ?? ''} onChange={set('areaSqm')} /></Field>
-          <Field label="Latitude"><input className="input" type="number" step="any" value={f.latitude ?? ''} onChange={set('latitude')} /></Field>
-          <Field label="Longitude"><input className="input" type="number" step="any" value={f.longitude ?? ''} onChange={set('longitude')} /></Field>
-        </div>
-      </Card>
+        <Card title="Localisation et objet foncier" subtitle="Préparation de la composante SIG (lot L6)">
+          <div className="grid gap-4 md:grid-cols-3">
+            <Field label="Référence foncière (TF, lot…)"><input className="input" value={f.landReference ?? ''} onChange={set('landReference')} /></Field>
+            <Field label="Région"><input className="input" value={f.region ?? ''} onChange={set('region')} /></Field>
+            <Field label="Département"><input className="input" value={f.department ?? ''} onChange={set('department')} /></Field>
+            <Field label="Arrondissement"><input className="input" value={f.district ?? ''} onChange={set('district')} /></Field>
+            <Field label="Localité / quartier"><input className="input" value={f.locality ?? ''} onChange={set('locality')} /></Field>
+            <Field label="Superficie (m²)"><input className="input" type="number" min="0" step="0.01" value={f.areaSqm ?? ''} onChange={set('areaSqm')} /></Field>
+            <Field label="Latitude"><input className="input" type="number" step="any" value={f.latitude ?? ''} onChange={set('latitude')} /></Field>
+            <Field label="Longitude"><input className="input" type="number" step="any" value={f.longitude ?? ''} onChange={set('longitude')} /></Field>
+          </div>
+        </Card>
 
-      <Card title="Estimation initiale">
-        <div className="grid gap-3 md:grid-cols-4">
-          <Field label="Coût estimé (FCFA)"><input className="input" type="number" min="0" value={f.estimatedCost ?? ''} onChange={set('estimatedCost')} /></Field>
-          <Field label="Délai estimé (jours)"><input className="input" type="number" min="1" value={f.estimatedDelayDays ?? ''} onChange={set('estimatedDelayDays')} /></Field>
-          <Field label="Prix proposé (FCFA)"><input className="input" type="number" min="0" value={f.quotedPrice ?? ''} onChange={set('quotedPrice')} /></Field>
-          <Field label="Échéance" hint="Par défaut : SLA de la prestation."><input className="input" type="date" value={f.dueAt ?? ''} onChange={set('dueAt')} /></Field>
-        </div>
-      </Card>
+        <Card title="Estimation initiale" subtitle="Coûts, délais et prix — affinés lors de la qualification">
+          <div className="grid gap-4 md:grid-cols-4">
+            <Field label="Coût estimé (FCFA)"><input className="input" type="number" min="0" value={f.estimatedCost ?? ''} onChange={set('estimatedCost')} /></Field>
+            <Field label="Délai estimé (jours)"><input className="input" type="number" min="1" value={f.estimatedDelayDays ?? ''} onChange={set('estimatedDelayDays')} /></Field>
+            <Field label="Prix proposé (FCFA)"><input className="input" type="number" min="0" value={f.quotedPrice ?? ''} onChange={set('quotedPrice')} /></Field>
+            <Field label="Échéance" hint="Par défaut : SLA de la prestation."><input className="input" type="date" value={f.dueAt ?? ''} onChange={set('dueAt')} /></Field>
+          </div>
+        </Card>
 
-      <div className="flex justify-end gap-2">
-        <button type="button" className="btn-secondary" onClick={() => router.back()}>Annuler</button>
-        <button className="btn-primary" disabled={create.isPending}>{create.isPending ? 'Création…' : 'Créer le dossier'}</button>
+        <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-slate-200 bg-slate-100/90 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
+          <button type="button" className="btn-secondary" onClick={() => router.back()}>Annuler</button>
+          <button className="btn-primary" disabled={create.isPending}>{create.isPending ? 'Création…' : 'Créer le dossier'}</button>
+        </div>
       </div>
     </form>
   );

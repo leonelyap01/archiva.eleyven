@@ -5,6 +5,7 @@ import { PrismaService, Tx } from '../../common/prisma/prisma.service';
 import { refSelect, userPublicSelect } from '../../common/selects';
 import { paged, skipTake } from '../../common/validation/zod';
 import { AuthUser } from '../auth/auth.types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ScopeService } from '../scope/scope.service';
 import { WorkflowService } from '../workflow/workflow.service';
 import { CreateDossierInput, ListDossiersQuery, OriginInput, UpdateDossierInput } from './dossiers.schemas';
@@ -56,7 +57,8 @@ export const dossier360Include = {
     orderBy: { position: 'asc' },
     include: {
       responsible: { select: userPublicSelect },
-      assignments: { where: { active: true }, orderBy: { createdAt: 'asc' }, include: { user: { select: userPublicSelect }, assignedBy: { select: userPublicSelect } } },
+      // Toutes les affectations, y compris closes ou remplacées : l'historique des acteurs reste visible (E06).
+      assignments: { orderBy: [{ active: 'desc' }, { createdAt: 'asc' }], include: { user: { select: userPublicSelect }, assignedBy: { select: userPublicSelect } } },
     },
   },
   decisions: { orderBy: { decidedAt: 'desc' }, take: 20, include: { actor: { select: userPublicSelect } } },
@@ -69,6 +71,7 @@ export class DossiersService {
     private readonly events: EventLogService,
     private readonly scope: ScopeService,
     private readonly workflow: WorkflowService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // --- Registre ------------------------------------------------------------
@@ -203,6 +206,18 @@ export class DossiersService {
           duplicatesIgnored: duplicates.length ? duplicates.map((d) => d.reference) : undefined,
         },
       });
+      // Matrice §17 « Nouveau dossier » : responsable désigné.
+      await this.notifications.notify(tx, {
+        userIds: [ownerId],
+        excludeUserId: user.id,
+        category: 'DOSSIER',
+        type: 'DOSSIER.CREATED',
+        title: `Nouveau dossier à qualifier — ${reference}`,
+        body: `${dossier.title}\n${service.name} · ${client.name} · créé par ${user.firstName} ${user.lastName}. Vous en êtes le propriétaire.`,
+        link: `/dossiers/${dossier.id}`,
+        priority: dossier.urgent ? 'HAUTE' : 'NORMALE',
+        dossierId: dossier.id,
+      });
       return dossier;
     });
   }
@@ -230,6 +245,7 @@ export class DossiersService {
       }
       if (patch.ownerId && patch.ownerId !== before.ownerId) {
         await this.events.append(tx, { eventType: EventTypes.DOSSIER_OWNER_CHANGED, entityType: 'DOSSIER', entityId: id, dossierId: id, oldState: { ownerId: before.ownerId }, newState: { ownerId: patch.ownerId }, reason });
+        await this.notifications.notify(tx, { userIds: [patch.ownerId], excludeUserId: user.id, category: 'DOSSIER', type: 'DOSSIER.OWNER_CHANGED', title: `Vous êtes désormais propriétaire du dossier ${before.reference}`, body: `${before.title}${reason ? `\nMotif : ${reason}` : ''}`, link: `/dossiers/${id}`, dossierId: id });
       }
       return tx.dossier.findUniqueOrThrow({ where: { id }, include: dossier360Include });
     });

@@ -22,6 +22,18 @@ services:
       timeout: 5s
       retries: 20
 
+  # Serveur SMTP de développement (capture les e-mails ; UI sur http://localhost:8026).
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: sigtaf-mail
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    ports:
+      - "127.0.0.1:${SMTP_PORT:-1026}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8026}:8025"
+
   api:
     build:
       context: .
@@ -39,6 +51,14 @@ services:
       REFRESH_TTL_DAYS: ${REFRESH_TTL_DAYS}
       CORS_ORIGIN: ${CORS_ORIGIN}
       APP_TIMEZONE: ${APP_TIMEZONE}
+      APP_BASE_URL: ${APP_BASE_URL}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_INTERNAL_PORT:-1025}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS}
+      SMTP_FROM: ${SMTP_FROM}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      MONITORING_CRON: ${MONITORING_CRON:-*/10 * * * *}
       NODE_ENV: production
     ports:
       - "127.0.0.1:${API_PORT:-4100}:4100"

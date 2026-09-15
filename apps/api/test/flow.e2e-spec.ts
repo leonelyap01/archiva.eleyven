@@ -29,6 +29,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.DATABASE_URL || proces
     get: (url: string) => http.get(url).set('Authorization', `Bearer ${tokens[user]}`),
     post: (url: string) => http.post(url).set('Authorization', `Bearer ${tokens[user]}`),
     patch: (url: string) => http.patch(url).set('Authorization', `Bearer ${tokens[user]}`),
+    put: (url: string) => http.put(url).set('Authorization', `Bearer ${tokens[user]}`),
   });
 
   beforeAll(async () => {
@@ -258,5 +259,57 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.DATABASE_URL || proces
 
     const search = await as('auditeur').get(`/audit/events?dossierId=${ctx.dossierId}&eventType=DECISION`).expect(200);
     expect(search.body.total).toBe(3);
+  });
+
+  it('L3 — matrice §17 : chaque acteur a reçu les notifications de son rôle', async () => {
+    const types = async (user: string, category?: string) =>
+      (await as(user).get(`/me/notifications?pageSize=100${category ? `&category=${category}` : ''}`).expect(200)).body.items
+        .filter((n: { dossierId: string | null }) => n.dossierId === ctx.dossierId)
+        .map((n: { type: string }) => n.type);
+
+    expect(await types('agent1')).toEqual(expect.arrayContaining(['ASSIGNMENT.CREATED', 'CORRECTION.REQUESTED', 'VALIDATION.APPROVED', 'ASSIGNMENT.REMOVED']));
+    expect(await types('controle', 'CONTROLE')).toContain('CONTROL.REQUESTED');
+    expect(await types('expert', 'VALIDATION')).toContain('VALIDATION.REQUESTED');
+    expect(await types('agent1', 'ATTENTION')).toContain('SUPERVISION.ATTENTION');
+    // L'acteur n'est jamais notifié de sa propre action.
+    expect(await types('chef.topo')).not.toContain('ASSIGNMENT.CREATED');
+
+    const count = await as('agent1').get('/me/notifications/count').expect(200);
+    expect(count.body.unread).toBeGreaterThan(0);
+    const first = (await as('agent1').get('/me/notifications?unread=true').expect(200)).body.items[0];
+    await as('agent1').post(`/me/notifications/${first.id}/read`).expect(201);
+    await as('agent1').post('/me/notifications/read-all').expect(201);
+    expect((await as('agent1').get('/me/notifications/count').expect(200)).body.unread).toBe(0);
+
+    const prefs = await as('agent1').get('/me/notification-preferences').expect(200);
+    expect(prefs.body).toHaveLength(7);
+    const updated = await as('agent1').put('/me/notification-preferences').send([{ category: 'ESCALADE', internal: true, email: false }]).expect(200);
+    expect(updated.body.find((p: { category: string }) => p.category === 'ESCALADE').email).toBe(false);
+  });
+
+  it('L3 / CA-09 : le job de surveillance crée des escalades tracées et notifie la hiérarchie', async () => {
+    const run = await as('admin').post('/admin/monitoring/run').expect(201);
+    expect(run.body.scanned).toBeGreaterThan(0);
+
+    const list = await as('chef.topo').get('/supervision/escalations?active=true').expect(200);
+    expect(list.body.total).toBeGreaterThan(0);
+    const overdue = list.body.items.find((e: { trigger: string }) => e.trigger === 'SLA_OVERDUE');
+    expect(overdue).toBeTruthy();
+    expect(overdue.triggerLabel).toBe('SLA dépassé');
+    expect(overdue.targets.length).toBeGreaterThan(0);
+
+    // Le N+1 de l'exécutant en retard est destinataire (niveau 1 = affectataire + N+1).
+    const esc = await as('chef.topo').get('/me/notifications?category=ESCALADE&pageSize=100').expect(200);
+    expect(esc.body.items.some((n: { type: string }) => n.type === 'ESCALATION.SLA_OVERDUE')).toBe(true);
+
+    const events = await as('auditeur').get('/audit/events?eventType=ESCALATION&pageSize=5').expect(200);
+    expect(events.body.total).toBeGreaterThan(0);
+
+    const ack = await as('chef.topo').post(`/supervision/escalations/${overdue.id}/acknowledge`).send({ comment: 'Pris en charge, point avec l’agent demain' }).expect(201);
+    expect(ack.body.acknowledgedAt).toBeTruthy();
+
+    const status = await as('admin').get('/admin/monitoring/status').expect(200);
+    expect(status.body.lastRun.scanned).toBe(run.body.scanned);
+    expect(status.body.email).toHaveProperty('configured');
   });
 });

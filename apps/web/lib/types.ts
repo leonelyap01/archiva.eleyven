@@ -5,6 +5,9 @@ export type OriginCode = 'SIEGE' | 'SUCCURSALE' | 'CLIENT' | 'RECOMMANDATION' | 
 export type StepStatus = 'A_VENIR' | 'ACTIVE' | 'TERMINEE' | 'ANNULEE';
 export type AssignmentRole = 'EXECUTANT' | 'CONTROLEUR' | 'VALIDEUR' | 'OBSERVATEUR' | 'SUPPLEANT';
 export type AssignmentStatus = 'OUVERT' | 'RECU' | 'EN_COURS' | 'EN_ATTENTE' | 'BLOQUE' | 'A_CONTROLER' | 'A_CORRIGER' | 'EN_VALIDATION' | 'VALIDE' | 'TERMINE' | 'ANNULE';
+export type NotificationCategory = 'DOSSIER' | 'WORKFLOW' | 'CONTROLE' | 'VALIDATION' | 'ESCALADE' | 'ATTENTION' | 'SYSTEME';
+export type EscalationTrigger = 'NOT_RECEIVED' | 'SLA_NEAR' | 'SLA_OVERDUE' | 'INACTIVE' | 'BLOCKED' | 'WAITING_LONG' | 'CONTROL_LATE' | 'CORRECTION_LATE' | 'VALIDATION_LATE' | 'REPEATED_CORRECTIONS';
+export type Flag = 'overdue' | 'atRisk' | 'inactive' | 'blocked' | 'waitingLong' | 'controlLate' | 'correctionLate' | 'validationLate' | 'notReceived' | 'repeatedCorrections';
 
 export interface UserPublic {
   id: string;
@@ -160,8 +163,6 @@ export interface TimelineEvent {
   hash: string;
 }
 
-export type Flag = 'overdue' | 'atRisk' | 'inactive' | 'blocked' | 'waitingLong' | 'controlLate' | 'repeatedCorrections';
-
 export interface SupervisionItem {
   assignmentId: string;
   dossierId: string;
@@ -186,6 +187,8 @@ export interface Overview {
   thresholds: Record<string, number>;
   dossiersByStatus: Partial<Record<DossierStatus, number>>;
   assignmentsByStatus: Partial<Record<AssignmentStatus, number>>;
+  activeAssignments: number;
+  escalations: { open: number; byLevel: Record<string, number> };
   indicators: Record<Flag, number>;
   lists: Record<Flag, SupervisionItem[]>;
   needsAttention: SupervisionItem[];
@@ -201,4 +204,49 @@ export interface TeamRow {
   inactive: number;
   notReceived: number;
   lastActivityAt?: string | null;
+}
+
+export interface Notification {
+  id: string;
+  category: NotificationCategory;
+  type: string;
+  title: string;
+  body?: string | null;
+  link?: string | null;
+  priority: Priority;
+  dossierId?: string | null;
+  assignmentId?: string | null;
+  escalationId?: string | null;
+  readAt?: string | null;
+  emailStatus: 'PENDING' | 'SENT' | 'FAILED' | 'SKIPPED';
+  createdAt: string;
+}
+
+export interface NotificationPreference {
+  category: NotificationCategory;
+  label: string;
+  internal: boolean;
+  email: boolean;
+}
+
+export interface Escalation {
+  id: string;
+  dossierId: string;
+  assignmentId?: string | null;
+  trigger: EscalationTrigger;
+  triggerLabel: string;
+  level: number;
+  maxLevel: number;
+  targets: (UserPublic | { id: string })[];
+  detail?: Record<string, unknown> | null;
+  firstDetectedAt: string;
+  lastNotifiedAt: string;
+  nextActionAt?: string | null;
+  notificationCount: number;
+  acknowledgedAt?: string | null;
+  acknowledgedBy?: UserPublic | null;
+  acknowledgeComment?: string | null;
+  resolvedAt?: string | null;
+  dossier: { id: string; reference: string; title: string; priority: Priority; urgent: boolean };
+  assignment?: { id: string; status: AssignmentStatus; role: AssignmentRole; dueAt?: string | null; user: UserPublic; step: { id: string; name: string; position: number } } | null;
 }

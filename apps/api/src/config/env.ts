@@ -10,6 +10,19 @@ const schema = z.object({
   REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(7),
   CORS_ORIGIN: z.string().default('http://localhost:3100'),
   APP_TIMEZONE: z.string().default('UTC'),
+  /** URL publique du web (liens dans les e-mails). */
+  APP_BASE_URL: z.string().url().default('http://localhost:3100'),
+  SMTP_HOST: z.string().optional().transform((v) => (v ? v : undefined)),
+  SMTP_PORT: z.coerce.number().int().positive().default(25),
+  SMTP_USER: z.string().optional().transform((v) => (v ? v : undefined)),
+  SMTP_PASS: z.string().optional().transform((v) => (v ? v : undefined)),
+  SMTP_SECURE: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
+  SMTP_FROM: z.string().default('SIGTAF <no-reply@sigtaf.local>'),
+  /** Expression cron (5 champs) du job de surveillance SLA / escalades. */
+  MONITORING_CRON: z.string().default('*/10 * * * *'),
   /** Cookies « Secure » (HTTPS obligatoire) — activé automatiquement en production. */
   COOKIE_SECURE: z
     .string()

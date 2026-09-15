@@ -1,13 +1,14 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { FolderSearch, Plus, RotateCcw, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
-import { Card, DossierLink, DossierStatusBadge, DueDate, Empty, PageHeader, Pagination, PriorityBadge } from '@/components/ui';
+import { Card, DossierLink, DossierStatusBadge, DueDate, Empty, PageHeader, Pagination, PriorityBadge, Skeleton, UserChip } from '@/components/ui';
 import { api, qs } from '@/lib/api';
 import { useCan } from '@/lib/auth';
-import { dossierStatusLabel, fullName, originLabel, relativeTime } from '@/lib/labels';
+import { dossierStatusLabel, originLabel, relativeTime } from '@/lib/labels';
 import type { DossierListItem, DossierStatus, OriginCode, Paged, Ref } from '@/lib/types';
 
 function Registry() {
@@ -25,58 +26,62 @@ function Registry() {
   const list = useQuery({ queryKey: ['dossiers', params], queryFn: () => api<Paged<DossierListItem>>(`/dossiers${qs({ pageSize: 25, ...params })}`) });
   const branches = useQuery({ queryKey: ['branches'], queryFn: () => api<Ref[]>('/branches') });
   const services = useQuery({ queryKey: ['service-types'], queryFn: () => api<Ref[]>('/service-types') });
+  const filtered = Object.keys(params).filter((k) => !['page', 'sort', 'dir'].includes(k)).length > 0;
 
   return (
     <>
-      <PageHeader title="Registre des dossiers" subtitle={list.data ? `${list.data.total} dossier(s) dans votre périmètre` : undefined} actions={can('dossier.create') && <Link href="/dossiers/new" className="btn-primary">+ Nouveau dossier</Link>} />
+      <PageHeader title="Registre des dossiers" subtitle={list.data ? `${list.data.total} dossier${list.data.total > 1 ? 's' : ''} dans votre périmètre` : 'Recherche, filtres et suivi'} actions={can('dossier.create') && <Link href="/dossiers/new" className="btn-primary"><Plus className="h-4 w-4" /> Nouveau dossier</Link>} />
       <Card className="mb-4">
-        <div className="grid gap-3 md:grid-cols-6">
-          <input className="input md:col-span-2" placeholder="Référence, titre, client, n° foncier…" defaultValue={params.q ?? ''} onKeyDown={(e) => e.key === 'Enter' && set({ q: (e.target as HTMLInputElement).value })} />
-          <select className="input" value={params.status ?? ''} onChange={(e) => set({ status: e.target.value })}>
-            <option value="">Tous statuts</option>
+        <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <label className="relative xl:col-span-2">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+            <input className="input pl-9" placeholder="Référence, titre, client, n° foncier…" defaultValue={params.q ?? ''} onKeyDown={(e) => e.key === 'Enter' && set({ q: (e.target as HTMLInputElement).value })} aria-label="Recherche" />
+          </label>
+          <select className="input" value={params.status ?? ''} onChange={(e) => set({ status: e.target.value })} aria-label="Statut">
+            <option value="">Tous les statuts</option>
             {(Object.keys(dossierStatusLabel) as DossierStatus[]).map((s) => <option key={s} value={s}>{dossierStatusLabel[s]}</option>)}
           </select>
-          <select className="input" value={params.branchId ?? ''} onChange={(e) => set({ branchId: e.target.value })}>
-            <option value="">Toutes succursales</option>
+          <select className="input" value={params.branchId ?? ''} onChange={(e) => set({ branchId: e.target.value })} aria-label="Succursale">
+            <option value="">Toutes les succursales</option>
             {branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
-          <select className="input" value={params.originCode ?? ''} onChange={(e) => set({ originCode: e.target.value })}>
-            <option value="">Toutes origines</option>
+          <select className="input" value={params.originCode ?? ''} onChange={(e) => set({ originCode: e.target.value })} aria-label="Origine">
+            <option value="">Toutes les origines</option>
             {(Object.keys(originLabel) as OriginCode[]).map((o) => <option key={o} value={o}>{originLabel[o]}</option>)}
           </select>
-          <select className="input" value={params.serviceTypeId ?? ''} onChange={(e) => set({ serviceTypeId: e.target.value })}>
-            <option value="">Toutes prestations</option>
+          <select className="input" value={params.serviceTypeId ?? ''} onChange={(e) => set({ serviceTypeId: e.target.value })} aria-label="Prestation">
+            <option value="">Toutes les prestations</option>
             {services.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={params.overdue === 'true'} onChange={(e) => set({ overdue: e.target.checked ? 'true' : undefined })} /> En retard uniquement</label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={params.urgent === 'true'} onChange={(e) => set({ urgent: e.target.checked ? 'true' : undefined })} /> Urgents uniquement</label>
-          <select className="input" value={`${params.sort ?? 'createdAt'}:${params.dir ?? 'desc'}`} onChange={(e) => { const [sort, dir] = e.target.value.split(':'); set({ sort, dir }); }}>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
+          <label className="flex items-center gap-2"><input type="checkbox" className="accent-brand-600" checked={params.overdue === 'true'} onChange={(e) => set({ overdue: e.target.checked ? 'true' : undefined })} /> En retard uniquement</label>
+          <label className="flex items-center gap-2"><input type="checkbox" className="accent-brand-600" checked={params.urgent === 'true'} onChange={(e) => set({ urgent: e.target.checked ? 'true' : undefined })} /> Urgents uniquement</label>
+          <select className="input ml-auto w-auto" value={`${params.sort ?? 'createdAt'}:${params.dir ?? 'desc'}`} onChange={(e) => { const [sort, dir] = e.target.value.split(':'); set({ sort, dir }); }} aria-label="Tri">
             <option value="createdAt:desc">Plus récents</option>
             <option value="lastActivityAt:desc">Dernière activité</option>
             <option value="dueAt:asc">Échéance proche</option>
             <option value="priority:desc">Priorité</option>
             <option value="reference:asc">Référence</option>
           </select>
-          {Object.keys(params).length > 0 && <button type="button" className="btn-secondary" onClick={() => router.replace('/dossiers')}>Réinitialiser</button>}
+          {filtered && <button type="button" className="btn-ghost btn-sm" onClick={() => router.replace('/dossiers')}><RotateCcw className="h-3.5 w-3.5" /> Réinitialiser</button>}
         </div>
       </Card>
-      <Card>
-        {list.isLoading ? <Empty>Chargement…</Empty> : !list.data?.items.length ? <Empty>Aucun dossier ne correspond.</Empty> : (
+      <Card padded={false}>
+        {list.isLoading ? <Skeleton rows={6} className="p-5" /> : !list.data?.items.length ? <Empty icon={FolderSearch}>Aucun dossier ne correspond à ces critères.</Empty> : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px]">
-              <thead><tr><th className="th">Dossier</th><th className="th">Client</th><th className="th">Prestation</th><th className="th">Origine</th><th className="th">Succursale</th><th className="th">Statut</th><th className="th">Priorité</th><th className="th">Étape / responsable</th><th className="th">Échéance</th><th className="th">Activité</th></tr></thead>
+            <table className="w-full min-w-[1000px]">
+              <thead><tr><th className="th">Dossier</th><th className="th">Client</th><th className="th">Prestation</th><th className="th">Origine</th><th className="th">Statut</th><th className="th">Étape active · responsable</th><th className="th">Échéance</th><th className="th">Activité</th></tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {list.data.items.map((d) => (
-                  <tr key={d.id} className="hover:bg-slate-50">
-                    <td className="td"><DossierLink id={d.id} reference={d.reference} /><div className="text-xs text-slate-700">{d.title}</div></td>
-                    <td className="td text-sm">{d.client.name}{d.client.firstName ? ` ${d.client.firstName}` : ''}</td>
-                    <td className="td text-sm">{d.serviceType.name}</td>
-                    <td className="td text-xs">{d.origin ? originLabel[d.origin.code] : '—'}</td>
-                    <td className="td text-xs">{d.branch.code}</td>
+                  <tr key={d.id} className="tr-hover">
+                    <td className="td"><div className="flex flex-col gap-1"><DossierLink id={d.id} reference={d.reference} title={d.title} /><span className="flex gap-1"><PriorityBadge priority={d.priority} urgent={d.urgent} /><span className="badge border-slate-200 bg-slate-50 text-slate-500">{d.branch.code}</span></span></div></td>
+                    <td className="td">{d.client.name}{d.client.firstName ? ` ${d.client.firstName}` : ''}</td>
+                    <td className="td">{d.serviceType.name}</td>
+                    <td className="td text-xs text-slate-600">{d.origin ? originLabel[d.origin.code] : '—'}</td>
                     <td className="td"><DossierStatusBadge status={d.status} /></td>
-                    <td className="td"><PriorityBadge priority={d.priority} urgent={d.urgent} /></td>
-                    <td className="td text-xs">{d.steps[0] ? <>{d.steps[0].position}. {d.steps[0].name}<div className="text-slate-500">{fullName(d.steps[0].responsible)}</div></> : <span className="text-slate-400">—</span>}</td>
-                    <td className="td text-xs"><DueDate value={d.dueAt} done={d.status === 'TERMINE' || d.status === 'ANNULE'} /></td>
+                    <td className="td">{d.steps[0] ? <UserChip user={d.steps[0].responsible} meta={`${d.steps[0].position}. ${d.steps[0].name}`} /> : <span className="text-slate-400">—</span>}</td>
+                    <td className="td"><DueDate value={d.dueAt} done={d.status === 'TERMINE' || d.status === 'ANNULE'} /></td>
                     <td className="td text-xs text-slate-500">{relativeTime(d.lastActivityAt)}</td>
                   </tr>
                 ))}
@@ -84,7 +89,7 @@ function Registry() {
             </table>
           </div>
         )}
-        {list.data && <div className="mt-3"><Pagination page={list.data.page} pageCount={list.data.pageCount} onChange={(p) => set({ page: String(p) })} /></div>}
+        {list.data && <Pagination page={list.data.page} pageCount={list.data.pageCount} total={list.data.total} onChange={(p) => set({ page: String(p) })} />}
       </Card>
     </>
   );

@@ -1,18 +1,21 @@
 'use client';
 
 import clsx from 'clsx';
-import { FolderKanban, LayoutDashboard, LogOut, Radar, Settings, ShieldCheck } from 'lucide-react';
+import { Bell, ChevronDown, FolderKanban, KeyRound, LayoutDashboard, LogOut, Menu, Plus, Radar, Search, Settings, ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
 import { useCan, useMe } from '@/lib/auth';
 import { fullName } from '@/lib/labels';
+import { NotificationBell } from './notification-bell';
+import { Avatar } from './ui';
 
 const NAV = [
-  { href: '/', label: 'Mon tableau de bord', icon: LayoutDashboard },
-  { href: '/dossiers', label: 'Registre des dossiers', icon: FolderKanban, permission: 'dossier.read' },
+  { href: '/', label: 'Tableau de bord', icon: LayoutDashboard },
+  { href: '/dossiers', label: 'Dossiers', icon: FolderKanban, permission: 'dossier.read' },
   { href: '/supervision', label: 'Control Tower', icon: Radar, permission: 'supervision.view' },
+  { href: '/notifications', label: 'Notifications', icon: Bell },
   { href: '/audit', label: 'Audit', icon: ShieldCheck, permission: 'audit.read' },
   { href: '/admin', label: 'Administration', icon: Settings, permission: 'user.manage' },
 ];
@@ -22,6 +25,17 @@ export function Shell({ children }: { children: ReactNode }) {
   const can = useCan();
   const pathname = usePathname();
   const router = useRouter();
+  const [drawer, setDrawer] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => setDrawer(false), [pathname]);
+  useEffect(() => {
+    if (!menu) return;
+    const onClick = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false); };
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, [menu]);
 
   async function logout() {
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
@@ -29,44 +43,87 @@ export function Shell({ children }: { children: ReactNode }) {
     router.refresh();
   }
 
-  return (
-    <div className="flex min-h-screen">
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
-        <div className="border-b border-slate-200 px-4 py-4">
-          <Link href="/" className="text-lg font-bold text-brand-800">SIGTAF</Link>
-          <p className="text-[11px] uppercase tracking-wide text-slate-400">Cabinet de Géomètre-Expert</p>
+  const items = NAV.filter((n) => !n.permission || can(n.permission));
+  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
+
+  const sidebar = (
+    <div className="flex h-full flex-col bg-ink-950 text-slate-200">
+      <div className="flex h-16 items-center gap-3 px-5">
+        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-500 text-base font-bold text-white shadow-inner">S</span>
+        <div className="leading-tight">
+          <div className="text-[15px] font-semibold tracking-tight text-white">SIGTAF</div>
+          <div className="text-[10px] font-medium tracking-[0.14em] text-slate-400 uppercase">Géomètre-Expert</div>
         </div>
-        <nav className="flex-1 space-y-0.5 p-2">
-          {NAV.filter((n) => !n.permission || can(n.permission)).map((n) => {
-            const active = n.href === '/' ? pathname === '/' : pathname.startsWith(n.href);
-            return (
-              <Link key={n.href} href={n.href} className={clsx('flex items-center gap-2 rounded-md px-3 py-2 text-sm', active ? 'bg-brand-50 font-medium text-brand-800' : 'text-slate-700 hover:bg-slate-100')}>
-                <n.icon className="h-4 w-4" aria-hidden />
-                {n.label}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="border-t border-slate-200 p-3 text-sm">
-          <div className="font-medium">{fullName(user)}</div>
-          <div className="truncate text-xs text-slate-500">{user.jobTitle ?? user.email}</div>
-          <div className="mt-2 flex gap-2">
-            <Link href="/account/password" className="btn-secondary btn-sm">Mot de passe</Link>
-            <button onClick={logout} className="btn-secondary btn-sm" type="button"><LogOut className="h-3 w-3" aria-hidden /> Quitter</button>
+        <button type="button" className="ml-auto rounded-md p-1 text-slate-400 hover:text-white md:hidden" onClick={() => setDrawer(false)} aria-label="Fermer le menu"><X className="h-5 w-5" /></button>
+      </div>
+      <nav className="flex-1 space-y-0.5 px-3 py-2">
+        <p className="px-3 pt-2 pb-1 text-[10px] font-semibold tracking-[0.14em] text-slate-500 uppercase">Navigation</p>
+        {items.map((n) => (
+          <Link key={n.href} href={n.href} className={clsx('nav-item', isActive(n.href) && 'nav-item-active')} aria-current={isActive(n.href) ? 'page' : undefined}>
+            <n.icon className={clsx('h-4.5 w-4.5', isActive(n.href) ? 'text-brand-300' : 'text-slate-400')} aria-hidden />
+            {n.label}
+          </Link>
+        ))}
+        {can('dossier.create') && (
+          <div className="pt-4">
+            <Link href="/dossiers/new" className="btn-primary w-full"><Plus className="h-4 w-4" /> Nouveau dossier</Link>
+          </div>
+        )}
+      </nav>
+      <div className="border-t border-white/10 p-3">
+        <div className="flex items-center gap-3 rounded-lg px-2 py-1.5">
+          <Avatar user={user} />
+          <div className="min-w-0 leading-tight">
+            <div className="truncate text-sm font-medium text-white">{fullName(user)}</div>
+            <div className="truncate text-[11px] text-slate-400">{user.jobTitle ?? user.email}</div>
           </div>
         </div>
-      </aside>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen">
+      <aside className="hidden w-64 shrink-0 md:block"><div className="sticky top-0 h-screen">{sidebar}</div></aside>
+      {drawer && (
+        <div className="fixed inset-0 z-50 md:hidden">
+          <div className="absolute inset-0 bg-slate-900/60" onClick={() => setDrawer(false)} />
+          <aside className="absolute inset-y-0 left-0 w-72 shadow-pop">{sidebar}</aside>
+        </div>
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2 md:hidden">
-          <Link href="/" className="font-bold text-brand-800">SIGTAF</Link>
-          <nav className="flex gap-3 text-sm">
-            {NAV.filter((n) => !n.permission || can(n.permission)).map((n) => (
-              <Link key={n.href} href={n.href} className="text-slate-700"><n.icon className="h-5 w-5" aria-label={n.label} /></Link>
-            ))}
-            <button onClick={logout} type="button" aria-label="Se déconnecter"><LogOut className="h-5 w-5" /></button>
-          </nav>
+        <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur md:px-6">
+          <button type="button" className="btn-ghost btn-icon md:hidden" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
+          <form className="relative hidden max-w-md flex-1 sm:block" onSubmit={(e) => { e.preventDefault(); const q = (e.currentTarget.elements.namedItem('q') as HTMLInputElement).value.trim(); router.push(q ? `/dossiers?q=${encodeURIComponent(q)}` : '/dossiers'); }}>
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+            <input name="q" className="input pl-9" placeholder="Rechercher un dossier, une référence, un client…" aria-label="Recherche" />
+          </form>
+          <div className="ml-auto flex items-center gap-1">
+            <NotificationBell />
+            <div className="relative" ref={menuRef}>
+              <button type="button" className="btn-ghost h-9 gap-2 px-2" onClick={() => setMenu((m) => !m)} aria-haspopup="menu" aria-expanded={menu}>
+                <Avatar user={user} size="sm" />
+                <span className="hidden text-sm font-medium sm:inline">{user.firstName}</span>
+                <ChevronDown className="h-4 w-4 text-slate-400" />
+              </button>
+              {menu && (
+                <div className="absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-pop" role="menu">
+                  <div className="border-b border-slate-100 px-4 py-3">
+                    <div className="text-sm font-semibold">{fullName(user)}</div>
+                    <div className="truncate text-xs text-slate-500">{user.email}</div>
+                    <div className="mt-1 flex flex-wrap gap-1">{user.roles.map((r) => <span key={r} className="badge border-slate-200 bg-slate-50 text-slate-600">{r}</span>)}</div>
+                  </div>
+                  <div className="p-1.5 text-sm">
+                    <Link href="/account/notifications" className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-slate-50" role="menuitem"><Bell className="h-4 w-4 text-slate-400" /> Préférences de notification</Link>
+                    <Link href="/account/password" className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-slate-50" role="menuitem"><KeyRound className="h-4 w-4 text-slate-400" /> Changer le mot de passe</Link>
+                    <button type="button" onClick={logout} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-red-700 hover:bg-red-50" role="menuitem"><LogOut className="h-4 w-4" /> Se déconnecter</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </header>
-        <main className="flex-1 p-4 md:p-6">{children}</main>
+        <main className="mx-auto w-full max-w-[1400px] flex-1 p-4 md:p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );

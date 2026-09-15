@@ -2,147 +2,157 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import Link from 'next/link';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { Check, ClipboardList, Clock3, FileText, MapPin, Plus, ShieldCheck, Users } from 'lucide-react';
+import { useParams, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { AssignmentActions } from '@/components/assignment-actions';
-import { AssignmentStatusBadge, Card, DossierStatusBadge, DueDate, Empty, ErrorBox, Field, Modal, PageHeader, PriorityBadge } from '@/components/ui';
+import { useToast } from '@/components/toast';
+import { AssignmentStatusBadge, Avatar, Card, DossierStatusBadge, DueDate, Empty, ErrorBox, Field, Modal, PageHeader, PriorityBadge, Skeleton, Stepper, Tabs, UserChip } from '@/components/ui';
 import { api, qs } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { eventTypeLabel, fmtDateTime, fmtMoney, fullName, originLabel, relativeTime, roleLabel, stepStatusLabel } from '@/lib/labels';
 import type { Dossier360, Paged, Step, TimelineEvent, UserPublic } from '@/lib/types';
 
-const TABS = [['synthese', 'Synthèse'], ['workflow', 'Workflow & responsabilités'], ['timeline', 'Chronologie']] as const;
-
 function DossierView() {
   const { id } = useParams<{ id: string }>();
   const sp = useSearchParams();
-  const router = useRouter();
   const qc = useQueryClient();
   const can = useCan();
+  const toast = useToast();
   const tab = sp.get('tab') ?? 'synthese';
   const [modal, setModal] = useState<'qualify' | 'cancel' | 'reopen' | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
 
   const d = useQuery({ queryKey: ['dossier', id], queryFn: () => api<Dossier360>(`/dossiers/${id}`) });
   const users = useQuery({ queryKey: ['users', 'active'], queryFn: () => api<Paged<UserPublic>>('/users?pageSize=200&active=true'), enabled: can('workflow.assign') || can('dossier.qualify') });
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['dossier', id] }); qc.invalidateQueries({ queryKey: ['me'] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ['dossier', id] }); qc.invalidateQueries({ queryKey: ['me'] }); qc.invalidateQueries({ queryKey: ['notifications'] }); };
   const act = useMutation({
     mutationFn: ({ path, body, method = 'POST' }: { path: string; body?: unknown; method?: string }) => api(path, { method, json: body }),
-    onSuccess: () => { setModal(null); setForm({}); refresh(); },
+    onSuccess: () => { setModal(null); setForm({}); refresh(); toast.success('Enregistré'); },
+    onError: (e) => toast.error(e),
   });
 
-  if (d.isLoading) return <Empty>Chargement du dossier…</Empty>;
+  if (d.isLoading) return <Skeleton rows={6} />;
   if (d.error || !d.data) return <ErrorBox error={d.error ?? { message: 'Dossier introuvable' }} />;
   const x = d.data;
   const open = x.status === 'EN_QUALIFICATION' || x.status === 'EN_COURS';
   const userOptions = users.data?.items.map((u) => <option key={u.id} value={u.id}>{u.lastName} {u.firstName}</option>);
+  const activeStep = x.steps.find((s) => s.status === 'ACTIVE');
 
   return (
     <>
       <PageHeader
-        title={<span className="flex flex-wrap items-center gap-2"><span className="font-mono text-base text-brand-700">{x.reference}</span>{x.title}<DossierStatusBadge status={x.status} /><PriorityBadge priority={x.priority} urgent={x.urgent} /></span>}
-        subtitle={<>{x.serviceType.name} · {x.client.name}{x.client.firstName ? ` ${x.client.firstName}` : ''} · {x.branch.name} · Propriétaire : {fullName(x.owner)} · Créé le {fmtDateTime(x.createdAt)} par {fullName(x.createdBy)}</>}
+        crumbs={[{ label: 'Dossiers', href: '/dossiers' }, { label: x.reference }]}
+        title={<span className="flex flex-wrap items-center gap-3">{x.title}<DossierStatusBadge status={x.status} /><PriorityBadge priority={x.priority} urgent={x.urgent} /></span>}
+        subtitle={<span className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="font-mono font-semibold text-brand-700">{x.reference}</span><span>{x.serviceType.name}</span><span>·</span><span>{x.client.name}{x.client.firstName ? ` ${x.client.firstName}` : ''}</span><span>·</span><span>{x.branch.name}</span><span>·</span><span>Propriétaire : {fullName(x.owner)}</span></span>}
         actions={<>
-          {x.status === 'EN_QUALIFICATION' && can('dossier.qualify') && <button type="button" className="btn-primary" onClick={() => setModal('qualify')}>Valider la qualification</button>}
+          {x.status === 'EN_QUALIFICATION' && can('dossier.qualify') && <button type="button" className="btn-primary" onClick={() => setModal('qualify')}><Check className="h-4 w-4" /> Valider la qualification</button>}
           {open && can('dossier.cancel') && <button type="button" className="btn-danger" onClick={() => setModal('cancel')}>Annuler le dossier</button>}
           {!open && can('dossier.reopen') && <button type="button" className="btn-secondary" onClick={() => setModal('reopen')}>Réouvrir</button>}
         </>}
       />
-      <ErrorBox error={act.error} />
-      <nav className="mb-4 flex gap-1 border-b border-slate-200">
-        {TABS.map(([k, label]) => (
-          <Link key={k} href={`/dossiers/${id}${qs({ tab: k })}`} className={clsx('-mb-px border-b-2 px-3 py-2 text-sm', tab === k ? 'border-brand-700 font-medium text-brand-800' : 'border-transparent text-slate-500 hover:text-slate-800')}>{label}</Link>
-        ))}
-      </nav>
+
+      <Card className="mb-6">
+        <div className="grid gap-4 lg:grid-cols-[1fr_auto]">
+          <Stepper steps={x.steps} />
+          <div className="grid grid-cols-2 gap-x-6 gap-y-2 border-slate-100 text-sm lg:border-l lg:pl-6">
+            <div><div className="eyebrow">Échéance dossier</div><DueDate value={x.dueAt} done={!open} /></div>
+            <div><div className="eyebrow">Étape active</div><div className="text-slate-800">{activeStep ? `${activeStep.position}. ${activeStep.name}` : '—'}</div>{activeStep && <div className="text-xs text-slate-500">{fullName(activeStep.responsible)}</div>}</div>
+            <div><div className="eyebrow">Dernière activité</div><div className="text-slate-800">{relativeTime(x.lastActivityAt)}</div></div>
+            <div><div className="eyebrow">Créé</div><div className="text-slate-800">{fmtDateTime(x.createdAt)}</div><div className="text-xs text-slate-500">{fullName(x.createdBy)}</div></div>
+          </div>
+        </div>
+      </Card>
+
+      <Tabs current={tab} hrefFor={(k) => `/dossiers/${id}${qs({ tab: k })}`} tabs={[{ key: 'synthese', label: 'Synthèse' }, { key: 'workflow', label: 'Workflow & responsabilités', count: x.steps.reduce((n, s) => n + s.assignments.length, 0) }, { key: 'timeline', label: 'Chronologie' }]} />
 
       {tab === 'synthese' && <Synthese x={x} canEdit={open && can('dossier.update')} onChecklist={(itemId, checked) => act.mutate({ path: `/dossiers/${id}/checklist/${itemId}`, method: 'PATCH', body: { checked } })} onAdd={(label) => act.mutate({ path: `/dossiers/${id}/checklist`, body: { label, mandatory: true } })} />}
       {tab === 'workflow' && <Workflow x={x} canAssign={x.status === 'EN_COURS' && can('workflow.assign')} userOptions={userOptions} onDone={refresh} onAssign={(stepId, body) => act.mutate({ path: `/dossiers/${id}/steps/${stepId}/assignments`, body })} onResponsible={(stepId, userId) => act.mutate({ path: `/steps/${stepId}/responsible`, method: 'PUT', body: { userId } })} />}
       {tab === 'timeline' && <Timeline id={id} />}
 
-      <Modal title="Valider la qualification" open={modal === 'qualify'} onClose={() => setModal(null)}>
-        <div className="space-y-3 text-sm">
-          <p className="text-slate-600">Le dossier passe en production : l’étape 1 « {x.steps[0]?.name} » est activée avec un responsable et une échéance calculée sur son SLA.</p>
+      <Modal title="Valider la qualification" description={`Le dossier passe en production : l’étape 1 « ${x.steps[0]?.name} » est activée avec un responsable et une échéance calculée sur son SLA.`} open={modal === 'qualify'} onClose={() => setModal(null)}
+        footer={<><button type="button" className="btn-secondary" onClick={() => setModal(null)}>Fermer</button><button type="button" className="btn-primary" disabled={act.isPending} onClick={() => act.mutate({ path: `/dossiers/${id}/qualify`, body: { firstStepResponsibleId: form.resp || undefined, executantId: form.exec || undefined, comment: form.comment || undefined } })}>Confirmer la qualification</button></>}>
+        <div className="space-y-4">
           <Field label="Responsable de l’étape 1" hint="Par défaut : le propriétaire du dossier."><select className="input" value={form.resp ?? ''} onChange={(e) => setForm({ ...form, resp: e.target.value })}><option value="">{fullName(x.owner)}</option>{userOptions}</select></Field>
           <Field label="Exécutant à affecter immédiatement"><select className="input" value={form.exec ?? ''} onChange={(e) => setForm({ ...form, exec: e.target.value })}><option value="">— plus tard —</option>{userOptions}</select></Field>
           <Field label="Commentaire"><input className="input" value={form.comment ?? ''} onChange={(e) => setForm({ ...form, comment: e.target.value })} /></Field>
-          <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" onClick={() => setModal(null)}>Fermer</button><button type="button" className="btn-primary" disabled={act.isPending} onClick={() => act.mutate({ path: `/dossiers/${id}/qualify`, body: { firstStepResponsibleId: form.resp || undefined, executantId: form.exec || undefined, comment: form.comment || undefined } })}>Confirmer</button></div>
         </div>
       </Modal>
-      <Modal title={modal === 'cancel' ? 'Annuler le dossier' : 'Réouvrir le dossier'} open={modal === 'cancel' || modal === 'reopen'} onClose={() => setModal(null)}>
-        <div className="space-y-3">
-          <Field label="Motif obligatoire"><textarea className="input" rows={3} value={form.reason ?? ''} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></Field>
-          <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" onClick={() => setModal(null)}>Fermer</button><button type="button" className={modal === 'cancel' ? 'btn-danger' : 'btn-primary'} disabled={!form.reason?.trim() || act.isPending} onClick={() => act.mutate({ path: `/dossiers/${id}/${modal}`, body: { reason: form.reason } })}>Confirmer</button></div>
-        </div>
+      <Modal title={modal === 'cancel' ? 'Annuler le dossier' : 'Réouvrir le dossier'} description="Le motif est obligatoire et conservé dans le journal d’audit." open={modal === 'cancel' || modal === 'reopen'} onClose={() => setModal(null)}
+        footer={<><button type="button" className="btn-secondary" onClick={() => setModal(null)}>Fermer</button><button type="button" className={modal === 'cancel' ? 'btn-danger' : 'btn-primary'} disabled={!form.reason?.trim() || act.isPending} onClick={() => act.mutate({ path: `/dossiers/${id}/${modal}`, body: { reason: form.reason } })}>Confirmer</button></>}>
+        <Field label="Motif" required><textarea className="input" rows={3} value={form.reason ?? ''} onChange={(e) => setForm({ ...form, reason: e.target.value })} autoFocus /></Field>
       </Modal>
     </>
   );
 }
 
 function Info({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div><dt className="text-xs uppercase tracking-wide text-slate-400">{label}</dt><dd className="text-sm text-slate-800">{children ?? '—'}</dd></div>;
+  return <div><dt className="eyebrow">{label}</dt><dd className="mt-0.5 text-sm text-slate-800">{children ?? '—'}</dd></div>;
 }
 
 function Synthese({ x, canEdit, onChecklist, onAdd }: { x: Dossier360; canEdit: boolean; onChecklist: (id: string, checked: boolean) => void; onAdd: (label: string) => void }) {
   const [label, setLabel] = useState('');
   const o = x.origin;
   const mandatoryMissing = x.checklist.filter((c) => c.mandatory && !c.checked).length;
+  const done = x.checklist.filter((c) => c.checked).length;
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <Card title="Dossier" className="lg:col-span-2">
-        <dl className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
-          <Info label="Client">{x.client.name}{x.client.firstName ? ` ${x.client.firstName}` : ''} <span className="text-xs text-slate-400">({x.client.code})</span></Info>
-          <Info label="Prestation">{x.serviceType.name}</Info>
-          <Info label="Succursale / unité">{x.branch.name} · {x.orgUnit.name}</Info>
-          <Info label="Propriétaire">{fullName(x.owner)}</Info>
-          <Info label="Échéance"><DueDate value={x.dueAt} done={!['EN_QUALIFICATION', 'EN_COURS'].includes(x.status)} /></Info>
-          <Info label="Dernière activité">{relativeTime(x.lastActivityAt)}</Info>
-          <Info label="Qualifié">{x.qualifiedAt ? `${fmtDateTime(x.qualifiedAt)} par ${fullName(x.qualifiedBy)}` : 'Non'}</Info>
-          <Info label="Clôturé">{x.closedAt ? fmtDateTime(x.closedAt) : x.cancelledAt ? `Annulé le ${fmtDateTime(x.cancelledAt)} — ${x.cancelReason}` : '—'}</Info>
-          <Info label="Réouvertures">{x.reopenCount}</Info>
-          {x.description && <div className="sm:col-span-2 md:col-span-3"><Info label="Description">{x.description}</Info></div>}
-        </dl>
-        <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Origine — {originLabel[o.code]}</h3>
-        <dl className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
-          <Info label="Date">{fmtDateTime(o.occurredAt)}</Info>
-          {o.channel && <Info label="Canal">{o.channel}</Info>}
-          {o.campaign && <Info label="Campagne">{o.campaign}</Info>}
-          {o.originBranch && <Info label="Succursale d’origine">{o.originBranch.name}</Info>}
-          {o.originOrgUnit && <Info label="Service d’origine">{o.originOrgUnit.name}</Info>}
-          {o.initiator && <Info label="Initiateur">{fullName(o.initiator)}</Info>}
-          {o.recommendedByName && <Info label="Recommandé par">{o.recommendedByName}{o.relationship ? ` (${o.relationship})` : ''}</Info>}
-          {o.partner && <Info label="Partenaire">{o.partner.name}{o.partnerReference ? ` — ${o.partnerReference}` : ''}</Info>}
-          {o.referrer && <Info label="Apporteur">{o.referrer.name}{o.referrerReference ? ` — ${o.referrerReference}` : ''}</Info>}
-          {o.notes && <Info label="Notes">{o.notes}</Info>}
-        </dl>
-        <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Localisation & estimation</h3>
-        <dl className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
-          <Info label="Référence foncière">{x.landReference}</Info>
-          <Info label="Localisation">{[x.locality, x.district, x.department, x.region].filter(Boolean).join(', ') || '—'}</Info>
-          <Info label="Coordonnées">{x.latitude && x.longitude ? `${x.latitude}, ${x.longitude}` : '—'}</Info>
-          <Info label="Superficie">{x.areaSqm ? `${Number(x.areaSqm).toLocaleString('fr-FR')} m²` : '—'}</Info>
-          <Info label="Coût estimé">{fmtMoney(x.estimatedCost)}</Info>
-          <Info label="Prix proposé">{fmtMoney(x.quotedPrice)}</Info>
-          <Info label="Délai estimé">{x.estimatedDelayDays ? `${x.estimatedDelayDays} jours` : '—'}</Info>
-        </dl>
-      </Card>
-      <Card title={<>Checklist de qualification {mandatoryMissing > 0 && <span className="badge ml-2 bg-amber-100 text-amber-800">{mandatoryMissing} obligatoire(s) manquante(s)</span>}</>}>
-        <ul className="space-y-2">
+    <div className="grid gap-6 lg:grid-cols-3">
+      <div className="space-y-6 lg:col-span-2">
+        <Card title={<span className="flex items-center gap-2"><FileText className="h-4 w-4 text-slate-400" /> Dossier</span>}>
+          <dl className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+            <Info label="Client">{x.client.name}{x.client.firstName ? ` ${x.client.firstName}` : ''} <span className="text-xs text-slate-400">({x.client.code})</span></Info>
+            <Info label="Prestation">{x.serviceType.name}</Info>
+            <Info label="Succursale / unité">{x.branch.name} · {x.orgUnit.name}</Info>
+            <Info label="Propriétaire"><UserChip user={x.owner} /></Info>
+            <Info label="Qualifié">{x.qualifiedAt ? <>{fmtDateTime(x.qualifiedAt)}<div className="text-xs text-slate-500">{fullName(x.qualifiedBy)}</div></> : 'Non'}</Info>
+            <Info label="Clôture">{x.closedAt ? fmtDateTime(x.closedAt) : x.cancelledAt ? <>Annulé le {fmtDateTime(x.cancelledAt)}<div className="text-xs text-slate-500">{x.cancelReason}</div></> : '—'}</Info>
+            {x.reopenCount > 0 && <Info label="Réouvertures">{x.reopenCount}</Info>}
+            {x.description && <div className="sm:col-span-2 md:col-span-3"><Info label="Description">{x.description}</Info></div>}
+          </dl>
+        </Card>
+        <Card title={<span className="flex items-center gap-2"><Users className="h-4 w-4 text-slate-400" /> Origine — {originLabel[o.code]}</span>}>
+          <dl className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+            <Info label="Date">{fmtDateTime(o.occurredAt)}</Info>
+            {o.channel && <Info label="Canal">{o.channel}</Info>}
+            {o.campaign && <Info label="Campagne">{o.campaign}</Info>}
+            {o.originBranch && <Info label="Succursale d’origine">{o.originBranch.name}</Info>}
+            {o.originOrgUnit && <Info label="Service d’origine">{o.originOrgUnit.name}</Info>}
+            {o.initiator && <Info label="Initiateur">{fullName(o.initiator)}</Info>}
+            {o.recommendedByName && <Info label="Recommandé par">{o.recommendedByName}{o.relationship ? ` (${o.relationship})` : ''}</Info>}
+            {o.partner && <Info label="Partenaire">{o.partner.name}{o.partnerReference ? ` — ${o.partnerReference}` : ''}</Info>}
+            {o.referrer && <Info label="Apporteur">{o.referrer.name}{o.referrerReference ? ` — ${o.referrerReference}` : ''}</Info>}
+            {o.notes && <Info label="Notes">{o.notes}</Info>}
+          </dl>
+        </Card>
+        <Card title={<span className="flex items-center gap-2"><MapPin className="h-4 w-4 text-slate-400" /> Localisation et estimation</span>}>
+          <dl className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+            <Info label="Référence foncière">{x.landReference}</Info>
+            <Info label="Localisation">{[x.locality, x.district, x.department, x.region].filter(Boolean).join(', ') || '—'}</Info>
+            <Info label="Coordonnées">{x.latitude && x.longitude ? `${x.latitude}, ${x.longitude}` : '—'}</Info>
+            <Info label="Superficie">{x.areaSqm ? `${Number(x.areaSqm).toLocaleString('fr-FR')} m²` : '—'}</Info>
+            <Info label="Coût estimé">{fmtMoney(x.estimatedCost)}</Info>
+            <Info label="Prix proposé">{fmtMoney(x.quotedPrice)}</Info>
+            <Info label="Délai estimé">{x.estimatedDelayDays ? `${x.estimatedDelayDays} jours` : '—'}</Info>
+          </dl>
+        </Card>
+      </div>
+      <Card title={<span className="flex items-center gap-2"><ClipboardList className="h-4 w-4 text-slate-400" /> Checklist de qualification</span>} subtitle={`${done}/${x.checklist.length} éléments cochés`} actions={mandatoryMissing > 0 ? <span className="badge border-amber-200 bg-amber-50 text-amber-800">{mandatoryMissing} obligatoire(s) manquant(s)</span> : <span className="badge border-emerald-200 bg-emerald-50 text-emerald-800">Complète</span>}>
+        <ul className="space-y-2.5">
           {x.checklist.map((c) => (
-            <li key={c.id} className="flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-0.5" checked={c.checked} disabled={!canEdit} onChange={(e) => onChecklist(c.id, e.target.checked)} id={`ck-${c.id}`} />
-              <label htmlFor={`ck-${c.id}`} className={clsx(c.checked && 'text-slate-500 line-through')}>
+            <li key={c.id} className="flex items-start gap-3 text-sm">
+              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand-600" checked={c.checked} disabled={!canEdit} onChange={(e) => onChecklist(c.id, e.target.checked)} id={`ck-${c.id}`} />
+              <label htmlFor={`ck-${c.id}`} className={clsx('flex-1', c.checked && 'text-slate-400 line-through')}>
                 {c.label} {c.mandatory && <span className="text-red-600" title="Obligatoire">*</span>}
-                {c.checkedAt && <span className="block text-xs text-slate-400 no-underline">✔ {fmtDateTime(c.checkedAt)} · {fullName(c.checkedBy)}</span>}
+                {c.checkedAt && <span className="block text-[11px] text-slate-400 no-underline">✔ {fmtDateTime(c.checkedAt)} · {fullName(c.checkedBy)}</span>}
               </label>
             </li>
           ))}
           {x.checklist.length === 0 && <Empty>Aucune pièce requise.</Empty>}
         </ul>
         {canEdit && (
-          <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (label.trim()) { onAdd(label.trim()); setLabel(''); } }}>
+          <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (label.trim()) { onAdd(label.trim()); setLabel(''); } }}>
             <input className="input" placeholder="Ajouter une pièce obligatoire…" value={label} onChange={(e) => setLabel(e.target.value)} />
-            <button className="btn-secondary">Ajouter</button>
+            <button className="btn-secondary btn-icon" aria-label="Ajouter"><Plus className="h-4 w-4" /></button>
           </form>
         )}
       </Card>
@@ -156,50 +166,64 @@ function Workflow({ x, canAssign, userOptions, onDone, onAssign, onResponsible }
   const decisionsByStep = new Map<string, Dossier360['decisions']>();
   for (const dcs of x.decisions) decisionsByStep.set(dcs.stepId, [...(decisionsByStep.get(dcs.stepId) ?? []), dcs]);
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {x.steps.map((s) => (
-        <Card key={s.id} className={clsx(s.status === 'ACTIVE' && 'border-brand-600 ring-1 ring-brand-200')}
-          title={<span className="flex flex-wrap items-center gap-2"><span className={clsx('flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold', s.status === 'TERMINEE' ? 'bg-emerald-600 text-white' : s.status === 'ACTIVE' ? 'bg-brand-700 text-white' : 'bg-slate-200 text-slate-600')}>{s.position}</span>{s.name}<span className="badge bg-slate-100">{stepStatusLabel[s.status]}</span>{s.requiresControl && <span className="badge bg-violet-100 text-violet-800">Contrôle requis</span>}{s.requiresValidation && <span className="badge bg-fuchsia-100 text-fuchsia-800">Validation requise</span>}</span>}
-          actions={<span className="text-xs text-slate-500">{s.status === 'ACTIVE' && <>Échéance : <DueDate value={s.dueAt} /></>}{s.status === 'TERMINEE' && <>Terminée le {fmtDateTime(s.completedAt)}</>}</span>}>
-          <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
-            <span className="text-slate-500">Responsable d’étape :</span>
-            <strong>{fullName(s.responsible)}</strong>
-            {canAssign && s.status === 'ACTIVE' && <select className="input w-auto py-1 text-xs" value="" onChange={(e) => e.target.value && onResponsible(s.id, e.target.value)}><option value="">Changer…</option>{userOptions}</select>}
-            {canAssign && s.status === 'ACTIVE' && <button type="button" className="btn-primary btn-sm ml-auto" onClick={() => { setAssign({ step: s }); setF({ role: 'EXECUTANT' }); }}>+ Affecter</button>}
+        <Card key={s.id} padded={false} className={clsx(s.status === 'ACTIVE' && 'border-brand-300 ring-1 ring-brand-200')}
+          title={<span className="flex flex-wrap items-center gap-2">
+            <span className={clsx('flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold', s.status === 'TERMINEE' ? 'bg-brand-600 text-white' : s.status === 'ACTIVE' ? 'bg-brand-100 text-brand-800 ring-2 ring-brand-500' : 'bg-slate-100 text-slate-500')}>{s.status === 'TERMINEE' ? <Check className="h-3.5 w-3.5" /> : s.position}</span>
+            <span className="text-base">{s.name}</span>
+            <span className="badge border-slate-200 bg-slate-50 text-slate-600">{stepStatusLabel[s.status]}</span>
+            {s.requiresControl && <span className="badge border-violet-200 bg-violet-50 text-violet-800"><ShieldCheck className="h-3 w-3" /> Contrôle requis</span>}
+            {s.requiresValidation && <span className="badge border-fuchsia-200 bg-fuchsia-50 text-fuchsia-800"><ShieldCheck className="h-3 w-3" /> Validation requise</span>}
+          </span>}
+          actions={<span className="text-xs text-slate-500">{s.status === 'ACTIVE' && <span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5" /> Échéance <DueDate value={s.dueAt} compact /></span>}{s.status === 'TERMINEE' && <>Terminée le {fmtDateTime(s.completedAt)}</>}</span>}>
+          <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-3 text-sm">
+            <span className="text-slate-500">Responsable d’étape</span>
+            <UserChip user={s.responsible} />
+            {canAssign && s.status === 'ACTIVE' && <select className="input h-8 w-auto text-xs" value="" onChange={(e) => e.target.value && onResponsible(s.id, e.target.value)} aria-label="Changer le responsable"><option value="">Changer…</option>{userOptions}</select>}
+            {canAssign && s.status === 'ACTIVE' && <button type="button" className="btn-primary btn-sm ml-auto" onClick={() => { setAssign({ step: s }); setF({ role: 'EXECUTANT' }); }}><Plus className="h-3.5 w-3.5" /> Affecter</button>}
           </div>
-          {s.assignments.length === 0 ? <Empty>Aucune affectation{s.status === 'ACTIVE' ? ' — l’étape n’a pas d’exécutant (RM-003).' : '.'}</Empty> : (
-            <table className="w-full">
-              <thead><tr><th className="th">Acteur</th><th className="th">Rôle</th><th className="th">Statut</th><th className="th">Reçu</th><th className="th">Début</th><th className="th">Soumis</th><th className="th">Échéance</th><th className="th">Actions</th></tr></thead>
-              <tbody className="divide-y divide-slate-100">
-                {s.assignments.map((a) => (
-                  <tr key={a.id}>
-                    <td className="td">{fullName(a.user)}<div className="text-xs text-slate-400">par {fullName(a.assignedBy)} · {relativeTime(a.createdAt)}</div>{a.instructions && <div className="text-xs text-slate-600">« {a.instructions} »</div>}</td>
-                    <td className="td text-xs">{roleLabel[a.role]}</td>
-                    <td className="td"><AssignmentStatusBadge status={a.status} />{a.statusReason && <div className="text-xs italic text-slate-500">{a.statusReason}</div>}{a.correctionCycles > 0 && <div className="text-xs text-orange-700">{a.correctionCycles} correction(s)</div>}</td>
-                    <td className="td text-xs">{fmtDateTime(a.receivedAt)}</td>
-                    <td className="td text-xs">{fmtDateTime(a.startedAt)}</td>
-                    <td className="td text-xs">{fmtDateTime(a.submittedAt)}</td>
-                    <td className="td text-xs"><DueDate value={a.dueAt} done={a.status === 'TERMINE'} /></td>
-                    <td className="td"><AssignmentActions a={a} dossierId={x.id} onDone={onDone} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          {s.assignments.length === 0 ? <Empty icon={Users}>{s.status === 'ACTIVE' ? 'Aucune affectation — l’étape n’a pas d’exécutant (RM-003).' : 'Aucune affectation.'}</Empty> : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px]">
+                <thead><tr><th className="th">Acteur</th><th className="th">Rôle</th><th className="th">Statut</th><th className="th">Reçu</th><th className="th">Début</th><th className="th">Soumis</th><th className="th">Échéance</th><th className="th text-right">Actions</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {s.assignments.map((a) => (
+                    <tr key={a.id} className={clsx('tr-hover', !a.active && 'opacity-60')}>
+                      <td className="td"><UserChip user={a.user} meta={<>par {fullName(a.assignedBy)} · {relativeTime(a.createdAt)}{!a.active && <span className="ml-1 text-slate-400">· close{a.replacesId ? '' : ''}</span>}</>} />{a.instructions && <div className="mt-1 rounded bg-slate-50 px-2 py-1 text-xs text-slate-600">« {a.instructions} »</div>}</td>
+                      <td className="td text-xs">{roleLabel[a.role]}</td>
+                      <td className="td"><AssignmentStatusBadge status={a.status} />{a.statusReason && <div className="mt-1 max-w-[220px] text-xs text-slate-500 italic">{a.statusReason}</div>}{a.correctionCycles > 0 && <div className="mt-1 text-xs text-orange-700">{a.correctionCycles} correction(s)</div>}</td>
+                      <td className="td text-xs">{fmtDateTime(a.receivedAt)}</td>
+                      <td className="td text-xs">{fmtDateTime(a.startedAt)}</td>
+                      <td className="td text-xs">{fmtDateTime(a.submittedAt)}</td>
+                      <td className="td"><DueDate value={a.dueAt} done={a.status === 'TERMINE'} compact /></td>
+                      <td className="td"><AssignmentActions a={a} dossierId={x.id} onDone={onDone} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           {decisionsByStep.get(s.id)?.length ? (
-            <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-xs">
-              {decisionsByStep.get(s.id)!.map((dc) => <li key={dc.id}><span className="font-medium">{dc.type === 'CONTROLE' ? 'Contrôle' : 'Validation'} — {dc.result}</span> (cycle {dc.cycle}) par {fullName(dc.actor)} le {fmtDateTime(dc.decidedAt)}{dc.comment && <> : <em>{dc.comment}</em></>}</li>)}
+            <ul className="space-y-1.5 border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-xs">
+              {decisionsByStep.get(s.id)!.map((dc) => (
+                <li key={dc.id} className="flex flex-wrap items-center gap-2">
+                  <span className={clsx('badge', dc.result === 'CONFORME' || dc.result === 'VALIDE' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-800')}>{dc.type === 'CONTROLE' ? 'Contrôle' : 'Validation'} · {dc.result}</span>
+                  <span className="text-slate-500">cycle {dc.cycle} · {fullName(dc.actor)} · {fmtDateTime(dc.decidedAt)}</span>
+                  {dc.comment && <span className="text-slate-700 italic">« {dc.comment} »</span>}
+                </li>
+              ))}
             </ul>
           ) : null}
         </Card>
       ))}
-      <Modal title={assign ? `Affecter — étape ${assign.step.position} · ${assign.step.name}` : ''} open={!!assign} onClose={() => setAssign(null)}>
-        <div className="space-y-3">
-          <Field label="Collaborateur"><select className="input" value={f.userId ?? ''} onChange={(e) => setF({ ...f, userId: e.target.value })}><option value="">—</option>{userOptions}</select></Field>
-          <Field label="Rôle" hint="Séparation des fonctions : l’exécutant ne peut pas être contrôleur ou valideur de la même étape."><select className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{(Object.keys(roleLabel) as (keyof typeof roleLabel)[]).map((r) => <option key={r} value={r}>{roleLabel[r]}</option>)}</select></Field>
+      <Modal title={assign ? `Affecter — étape ${assign.step.position} · ${assign.step.name}` : ''} description="Séparation des fonctions : l’exécutant ne peut pas être contrôleur ou valideur de la même étape." open={!!assign} onClose={() => setAssign(null)}
+        footer={<><button type="button" className="btn-secondary" onClick={() => setAssign(null)}>Fermer</button><button type="button" className="btn-primary" disabled={!f.userId} onClick={() => { if (assign) { onAssign(assign.step.id, { userId: f.userId, role: f.role, instructions: f.instructions || undefined, dueAt: f.dueAt ? new Date(f.dueAt).toISOString() : undefined }); setAssign(null); } }}>Affecter</button></>}>
+        <div className="space-y-4">
+          <Field label="Collaborateur" required><select className="input" value={f.userId ?? ''} onChange={(e) => setF({ ...f, userId: e.target.value })}><option value="">Sélectionner…</option>{userOptions}</select></Field>
+          <Field label="Rôle"><select className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{(Object.keys(roleLabel) as (keyof typeof roleLabel)[]).map((r) => <option key={r} value={r}>{roleLabel[r]}</option>)}</select></Field>
           <Field label="Consignes"><textarea className="input" rows={2} value={f.instructions ?? ''} onChange={(e) => setF({ ...f, instructions: e.target.value })} /></Field>
           <Field label="Échéance spécifique" hint="Par défaut : échéance de l’étape."><input className="input" type="datetime-local" value={f.dueAt ?? ''} onChange={(e) => setF({ ...f, dueAt: e.target.value })} /></Field>
-          <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" onClick={() => setAssign(null)}>Fermer</button><button type="button" className="btn-primary" disabled={!f.userId} onClick={() => { if (assign) { onAssign(assign.step.id, { userId: f.userId, role: f.role, instructions: f.instructions || undefined, dueAt: f.dueAt ? new Date(f.dueAt).toISOString() : undefined }); setAssign(null); } }}>Affecter</button></div>
         </div>
       </Modal>
     </div>
@@ -208,20 +232,21 @@ function Workflow({ x, canAssign, userOptions, onDone, onAssign, onResponsible }
 
 function Timeline({ id }: { id: string }) {
   const t = useQuery({ queryKey: ['dossier', id, 'timeline'], queryFn: () => api<TimelineEvent[]>(`/dossiers/${id}/timeline`) });
-  if (t.isLoading) return <Empty>Chargement…</Empty>;
+  if (t.isLoading) return <Skeleton rows={5} />;
   return (
-    <Card title={`Chronologie — ${t.data?.length ?? 0} événement(s) horodatés serveur, chaînés par empreinte`}>
-      <ol className="relative ml-3 border-l border-slate-200">
+    <Card title="Chronologie" subtitle={`${t.data?.length ?? 0} événement(s) horodatés serveur, chaînés par empreinte SHA-256`}>
+      <ol className="relative ml-4 border-l-2 border-slate-100">
         {t.data?.map((e) => (
-          <li key={e.id} className="mb-4 ml-4">
-            <span className="absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full border border-white bg-brand-600" />
-            <div className="flex flex-wrap items-baseline gap-2 text-sm">
-              <span className="font-medium">{eventTypeLabel[e.eventType] ?? e.eventType}</span>
-              <span className="text-xs text-slate-500">{fmtDateTime(e.occurredAt)} · {e.actor && 'firstName' in e.actor ? fullName(e.actor) : 'Système'}</span>
-              <span className="font-mono text-[10px] text-slate-300" title={e.hash}>#{e.seq} · {e.hash.slice(0, 10)}</span>
+          <li key={e.id} className="relative mb-6 pl-6 last:mb-0">
+            <span className="absolute -left-[9px] top-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-brand-500 ring-1 ring-brand-200" />
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="text-sm font-semibold text-slate-900">{eventTypeLabel[e.eventType] ?? e.eventType}</span>
+              <span className="text-xs text-slate-500">{fmtDateTime(e.occurredAt)}</span>
+              <span className="inline-flex items-center gap-1 text-xs text-slate-500">{e.actor && 'firstName' in e.actor ? <><Avatar user={e.actor} size="sm" /> {fullName(e.actor)}</> : 'Système'}</span>
+              <span className="ml-auto font-mono text-[10px] text-slate-300" title={e.hash}>#{e.seq} · {e.hash.slice(0, 10)}</span>
             </div>
             <StateDiff old={e.oldState} next={e.newState} />
-            {e.reason && <div className="text-xs italic text-slate-600">Motif : {e.reason}</div>}
+            {e.reason && <div className="mt-1 text-xs text-slate-600 italic">Motif : {e.reason}</div>}
           </li>
         ))}
       </ol>
@@ -234,9 +259,9 @@ function StateDiff({ old, next }: { old?: Record<string, unknown> | null; next?:
   const keys = [...new Set([...Object.keys(old ?? {}), ...Object.keys(next ?? {})])].filter((k) => !['seed'].includes(k));
   const fmt = (v: unknown) => (v === null || v === undefined ? '∅' : typeof v === 'object' ? JSON.stringify(v) : String(v));
   return (
-    <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-600">
+    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-slate-600">
       {keys.slice(0, 8).map((k) => (
-        <span key={k}><span className="text-slate-400">{k}:</span> {old && k in old && old[k] !== next?.[k] ? <><s className="text-red-600">{fmt(old[k])}</s> → </> : null}<span className={old && k in old ? 'text-emerald-700' : ''}>{fmt(next?.[k])}</span></span>
+        <span key={k}><span className="text-slate-400">{k} </span>{old && k in old && old[k] !== next?.[k] ? <><s className="text-red-500">{fmt(old[k])}</s> → </> : null}<span className={old && k in old ? 'font-medium text-emerald-700' : 'text-slate-700'}>{fmt(next?.[k])}</span></span>
       ))}
     </div>
   );

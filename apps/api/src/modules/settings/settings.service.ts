@@ -12,6 +12,11 @@ export const DEFAULT_SETTINGS: Record<string, { value: unknown; description: str
   'monitoring.control_delay_hours': { value: 24, description: 'Délai de contrôle après soumission (heures)' },
   'monitoring.max_correction_cycles': { value: 2, description: 'Cycles de correction avant alerte' },
   'workflow.default_step_sla_hours': { value: 72, description: 'SLA par défaut d’une étape sans SLA (heures)' },
+  'monitoring.receive_hours': { value: 8, description: 'Délai de prise en charge d’une affectation avant relance (heures)' },
+  'monitoring.correction_delay_hours': { value: 48, description: 'Délai de reprise après retour en correction (heures)' },
+  'monitoring.validation_delay_hours': { value: 48, description: 'Délai de validation après soumission (heures)' },
+  'escalation.level_delay_hours': { value: 24, description: 'Délai avant passage au niveau hiérarchique supérieur (heures)' },
+  'escalation.reminder_hours': { value: 24, description: 'Intervalle des relances au dernier niveau (heures)' },
 };
 
 @Injectable()

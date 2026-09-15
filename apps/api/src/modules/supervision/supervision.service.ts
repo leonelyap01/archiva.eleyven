@@ -4,12 +4,15 @@ import { EventLogService, EventTypes } from '../../common/events/event-log.servi
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { userPublicSelect } from '../../common/selects';
 import { AuthUser } from '../auth/auth.types';
+import { detectTriggers, TRIGGER_TO_FLAG } from '../monitoring/flags';
+import { MonitoringService } from '../monitoring/monitoring.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ScopeService } from '../scope/scope.service';
-import { SettingsService } from '../settings/settings.service';
 import { TERMINAL_STATUSES } from '../workflow/assignment-transitions';
 
-/** Indicateurs de la Control Tower (CDC §10). */
-export type Flag = 'overdue' | 'atRisk' | 'inactive' | 'blocked' | 'waitingLong' | 'controlLate' | 'repeatedCorrections';
+/** Indicateurs de la Control Tower (CDC §10) — clés exposées au web. */
+export const FLAGS = ['overdue', 'atRisk', 'inactive', 'blocked', 'waitingLong', 'controlLate', 'correctionLate', 'validationLate', 'notReceived', 'repeatedCorrections'] as const;
+export type Flag = (typeof FLAGS)[number];
 
 export interface AttentionInput {
   targetUserId: string;
@@ -27,7 +30,8 @@ export class SupervisionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly scope: ScopeService,
-    private readonly settings: SettingsService,
+    private readonly monitoring: MonitoringService,
+    private readonly notifications: NotificationsService,
     private readonly events: EventLogService,
   ) {}
 
@@ -35,16 +39,9 @@ export class SupervisionService {
     const scope = await this.scope.forUser(user);
     const dossierWhere = this.scope.dossierWhere(scope, user);
     const now = new Date();
-    const [inactivityH, riskPct, blockedH, waitingH, controlH, maxCycles] = await Promise.all([
-      this.settings.getNumber('monitoring.inactivity_hours'),
-      this.settings.getNumber('monitoring.sla_risk_percent'),
-      this.settings.getNumber('monitoring.blocked_hours'),
-      this.settings.getNumber('monitoring.waiting_hours'),
-      this.settings.getNumber('monitoring.control_delay_hours'),
-      this.settings.getNumber('monitoring.max_correction_cycles'),
-    ]);
+    const thresholds = await this.monitoring.thresholds();
 
-    const [dossiersByStatus, assignments] = await Promise.all([
+    const [dossiersByStatus, assignments, escalations] = await Promise.all([
       this.prisma.dossier.groupBy({ by: ['status'], where: dossierWhere, _count: { _all: true } }),
       this.prisma.assignment.findMany({
         where: { active: true, status: { notIn: TERMINAL_STATUSES }, dossier: dossierWhere },
@@ -56,21 +53,11 @@ export class SupervisionService {
         orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }],
         take: 2000,
       }),
+      this.prisma.escalation.groupBy({ by: ['level'], where: { resolvedAt: null, dossier: dossierWhere }, _count: { _all: true } }),
     ]);
 
     const items = assignments.map((a) => {
-      const flags: Flag[] = [];
-      const start = a.step.activatedAt ?? a.createdAt;
-      if (a.dueAt && a.dueAt < now) flags.push('overdue');
-      else if (a.dueAt && a.dueAt > start) {
-        const consumed = ((now.getTime() - start.getTime()) / (a.dueAt.getTime() - start.getTime())) * 100;
-        if (consumed >= riskPct) flags.push('atRisk');
-      }
-      if (now.getTime() - a.lastActivityAt.getTime() > inactivityH * HOUR) flags.push('inactive');
-      if (a.status === 'BLOQUE' && now.getTime() - a.lastActivityAt.getTime() > blockedH * HOUR) flags.push('blocked');
-      if (a.status === 'EN_ATTENTE' && now.getTime() - a.lastActivityAt.getTime() > waitingH * HOUR) flags.push('waitingLong');
-      if (a.status === 'A_CONTROLER' && a.submittedAt && now.getTime() - a.submittedAt.getTime() > controlH * HOUR) flags.push('controlLate');
-      if (a.correctionCycles >= maxCycles) flags.push('repeatedCorrections');
+      const flags = detectTriggers({ ...a, stepActivatedAt: a.step.activatedAt }, thresholds, now).map((t) => TRIGGER_TO_FLAG[t] as Flag);
       return {
         assignmentId: a.id,
         dossierId: a.dossierId,
@@ -92,17 +79,18 @@ export class SupervisionService {
 
     const assignmentsByStatus: Partial<Record<AssignmentStatus, number>> = {};
     for (const a of assignments) assignmentsByStatus[a.status] = (assignmentsByStatus[a.status] ?? 0) + 1;
-
     const byFlag = (flag: Flag) => items.filter((i) => i.flags.includes(flag));
-    const flags: Flag[] = ['overdue', 'atRisk', 'inactive', 'blocked', 'waitingLong', 'controlLate', 'repeatedCorrections'];
+
     return {
       generatedAt: now,
       scope: { global: scope.global, userCount: scope.userIds.length, orgUnitCount: scope.orgUnitIds.length, branchCount: scope.branchIds.length },
-      thresholds: { inactivityHours: inactivityH, slaRiskPercent: riskPct, blockedHours: blockedH, waitingHours: waitingH, controlDelayHours: controlH, maxCorrectionCycles: maxCycles },
+      thresholds,
       dossiersByStatus: Object.fromEntries(dossiersByStatus.map((d) => [d.status, d._count._all])),
       assignmentsByStatus,
-      indicators: Object.fromEntries(flags.map((f) => [f, byFlag(f).length])),
-      lists: Object.fromEntries(flags.map((f) => [f, byFlag(f).slice(0, 50)])),
+      activeAssignments: assignments.length,
+      escalations: { open: escalations.reduce((n, e) => n + e._count._all, 0), byLevel: Object.fromEntries(escalations.map((e) => [e.level, e._count._all])) },
+      indicators: Object.fromEntries(FLAGS.map((f) => [f, byFlag(f).length])),
+      lists: Object.fromEntries(FLAGS.map((f) => [f, byFlag(f).slice(0, 50)])),
       needsAttention: items.filter((i) => i.flags.length > 0).slice(0, 100),
     };
   }
@@ -111,7 +99,7 @@ export class SupervisionService {
   async team(user: AuthUser) {
     const scope = await this.scope.forUser(user);
     const now = new Date();
-    const inactivityH = await this.settings.getNumber('monitoring.inactivity_hours');
+    const { inactivityHours } = await this.monitoring.thresholds();
     const userWhere: Prisma.UserWhereInput = scope.global ? { deactivatedAt: null } : { id: { in: scope.userIds }, deactivatedAt: null };
     const users = await this.prisma.user.findMany({
       where: userWhere,
@@ -133,14 +121,14 @@ export class SupervisionService {
         open: open.length,
         byStatus: open.reduce<Record<string, number>>((acc, a) => ((acc[a.status] = (acc[a.status] ?? 0) + 1), acc), {}),
         overdue: open.filter((a) => a.dueAt && a.dueAt < now).length,
-        inactive: open.filter((a) => now.getTime() - a.lastActivityAt.getTime() > inactivityH * HOUR).length,
+        inactive: open.filter((a) => now.getTime() - a.lastActivityAt.getTime() > inactivityHours * HOUR).length,
         notReceived: open.filter((a) => a.status === 'OUVERT').length,
         lastActivityAt: open.reduce<Date | null>((m, a) => (!m || a.lastActivityAt > m ? a.lastActivityAt : m), null),
       };
     });
   }
 
-  /** Action « ATTIRER L'ATTENTION » (CDC §10) : horodatée, auditée, visible par le destinataire. */
+  /** Action « ATTIRER L'ATTENTION » (CDC §10) : horodatée, auditée, notifiée au destinataire. */
   async requestAttention(actor: AuthUser, input: AttentionInput) {
     await this.scope.assertDossierAccess(actor, input.dossierId);
     if (!(await this.scope.supervises(actor, input.targetUserId))) {
@@ -150,12 +138,26 @@ export class SupervisionService {
       const a = await this.prisma.assignment.findFirst({ where: { id: input.assignmentId, dossierId: input.dossierId } });
       if (!a) throw new NotFoundException({ error: 'NOT_FOUND', message: 'Affectation introuvable' });
     }
-    await this.events.appendNow({
-      eventType: EventTypes.ATTENTION_REQUESTED,
-      entityType: input.assignmentId ? 'ASSIGNMENT' : 'DOSSIER',
-      entityId: input.assignmentId ?? input.dossierId,
-      dossierId: input.dossierId,
-      newState: { targetUserId: input.targetUserId, message: input.message, priority: input.priority, dueAt: input.dueAt ?? null, requestedBy: actor.id },
+    const dossier = await this.prisma.dossier.findUniqueOrThrow({ where: { id: input.dossierId }, select: { reference: true, title: true } });
+    await this.prisma.$transaction(async (tx) => {
+      await this.events.append(tx, {
+        eventType: EventTypes.ATTENTION_REQUESTED,
+        entityType: input.assignmentId ? 'ASSIGNMENT' : 'DOSSIER',
+        entityId: input.assignmentId ?? input.dossierId,
+        dossierId: input.dossierId,
+        newState: { targetUserId: input.targetUserId, message: input.message, priority: input.priority, dueAt: input.dueAt ?? null, requestedBy: actor.id },
+      });
+      await this.notifications.notify(tx, {
+        userIds: [input.targetUserId],
+        category: 'ATTENTION',
+        type: 'SUPERVISION.ATTENTION',
+        title: `${actor.firstName} ${actor.lastName} attire votre attention — ${dossier.reference}`,
+        body: `${input.message}${input.dueAt ? `\nAttendu pour le ${input.dueAt.toISOString().slice(0, 16).replace('T', ' ')} UTC` : ''}`,
+        link: `/dossiers/${input.dossierId}?tab=workflow`,
+        priority: input.priority,
+        dossierId: input.dossierId,
+        assignmentId: input.assignmentId ?? null,
+      });
     });
     return { ok: true };
   }

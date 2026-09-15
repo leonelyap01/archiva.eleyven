@@ -1,4 +1,4 @@
-import type { AssignmentRole, AssignmentStatus, DossierStatus, Flag, OriginCode, Priority, StepStatus } from './types';
+import type { AssignmentRole, AssignmentStatus, DossierStatus, EscalationTrigger, Flag, NotificationCategory, OriginCode, Priority, StepStatus } from './types';
 
 export const dossierStatusLabel: Record<DossierStatus, string> = {
   EN_QUALIFICATION: 'En qualification',
@@ -7,14 +7,14 @@ export const dossierStatusLabel: Record<DossierStatus, string> = {
   ANNULE: 'Annulé',
 };
 export const dossierStatusClass: Record<DossierStatus, string> = {
-  EN_QUALIFICATION: 'bg-amber-100 text-amber-800',
-  EN_COURS: 'bg-blue-100 text-blue-800',
-  TERMINE: 'bg-emerald-100 text-emerald-800',
-  ANNULE: 'bg-slate-200 text-slate-700',
+  EN_QUALIFICATION: 'border-amber-200 bg-amber-50 text-amber-800',
+  EN_COURS: 'border-sky-200 bg-sky-50 text-sky-800',
+  TERMINE: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  ANNULE: 'border-slate-200 bg-slate-100 text-slate-600',
 };
 
 export const assignmentStatusLabel: Record<AssignmentStatus, string> = {
-  OUVERT: 'Ouvert',
+  OUVERT: 'À recevoir',
   RECU: 'Reçu',
   EN_COURS: 'En cours',
   EN_ATTENTE: 'En attente',
@@ -27,17 +27,17 @@ export const assignmentStatusLabel: Record<AssignmentStatus, string> = {
   ANNULE: 'Annulé',
 };
 export const assignmentStatusClass: Record<AssignmentStatus, string> = {
-  OUVERT: 'bg-slate-100 text-slate-700',
-  RECU: 'bg-sky-100 text-sky-800',
-  EN_COURS: 'bg-blue-100 text-blue-800',
-  EN_ATTENTE: 'bg-amber-100 text-amber-800',
-  BLOQUE: 'bg-red-100 text-red-800',
-  A_CONTROLER: 'bg-violet-100 text-violet-800',
-  A_CORRIGER: 'bg-orange-100 text-orange-800',
-  EN_VALIDATION: 'bg-fuchsia-100 text-fuchsia-800',
-  VALIDE: 'bg-emerald-100 text-emerald-800',
-  TERMINE: 'bg-emerald-100 text-emerald-800',
-  ANNULE: 'bg-slate-200 text-slate-600',
+  OUVERT: 'border-slate-200 bg-slate-50 text-slate-600',
+  RECU: 'border-sky-200 bg-sky-50 text-sky-800',
+  EN_COURS: 'border-blue-200 bg-blue-50 text-blue-800',
+  EN_ATTENTE: 'border-amber-200 bg-amber-50 text-amber-800',
+  BLOQUE: 'border-red-200 bg-red-50 text-red-800',
+  A_CONTROLER: 'border-violet-200 bg-violet-50 text-violet-800',
+  A_CORRIGER: 'border-orange-200 bg-orange-50 text-orange-800',
+  EN_VALIDATION: 'border-fuchsia-200 bg-fuchsia-50 text-fuchsia-800',
+  VALIDE: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  TERMINE: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  ANNULE: 'border-slate-200 bg-slate-100 text-slate-500',
 };
 
 export const stepStatusLabel: Record<StepStatus, string> = { A_VENIR: 'À venir', ACTIVE: 'Active', TERMINEE: 'Terminée', ANNULEE: 'Annulée' };
@@ -52,10 +52,10 @@ export const roleLabel: Record<AssignmentRole, string> = {
 
 export const priorityLabel: Record<Priority, string> = { BASSE: 'Basse', NORMALE: 'Normale', HAUTE: 'Haute', CRITIQUE: 'Critique' };
 export const priorityClass: Record<Priority, string> = {
-  BASSE: 'bg-slate-100 text-slate-600',
-  NORMALE: 'bg-slate-100 text-slate-700',
-  HAUTE: 'bg-orange-100 text-orange-800',
-  CRITIQUE: 'bg-red-100 text-red-800',
+  BASSE: 'border-slate-200 bg-slate-50 text-slate-500',
+  NORMALE: 'border-slate-200 bg-white text-slate-600',
+  HAUTE: 'border-orange-200 bg-orange-50 text-orange-800',
+  CRITIQUE: 'border-red-200 bg-red-50 text-red-800',
 };
 
 export const originLabel: Record<OriginCode, string> = {
@@ -70,21 +70,59 @@ export const originLabel: Record<OriginCode, string> = {
 
 export const flagLabel: Record<Flag, string> = {
   overdue: 'En retard',
-  atRisk: 'À risque (SLA)',
+  atRisk: 'SLA à risque',
   inactive: 'Sans activité',
-  blocked: 'Bloqué',
+  blocked: 'Blocage prolongé',
   waitingLong: 'Attente longue',
   controlLate: 'Contrôle en retard',
+  correctionLate: 'Correction en retard',
+  validationLate: 'Validation en retard',
+  notReceived: 'Non prise en charge',
   repeatedCorrections: 'Corrections répétées',
 };
 export const flagClass: Record<Flag, string> = {
-  overdue: 'bg-red-100 text-red-800',
-  atRisk: 'bg-orange-100 text-orange-800',
-  inactive: 'bg-slate-200 text-slate-700',
-  blocked: 'bg-red-100 text-red-800',
-  waitingLong: 'bg-amber-100 text-amber-800',
-  controlLate: 'bg-violet-100 text-violet-800',
-  repeatedCorrections: 'bg-orange-100 text-orange-800',
+  overdue: 'border-red-200 bg-red-50 text-red-800',
+  atRisk: 'border-orange-200 bg-orange-50 text-orange-800',
+  inactive: 'border-slate-300 bg-slate-100 text-slate-700',
+  blocked: 'border-red-200 bg-red-50 text-red-800',
+  waitingLong: 'border-amber-200 bg-amber-50 text-amber-800',
+  controlLate: 'border-violet-200 bg-violet-50 text-violet-800',
+  correctionLate: 'border-orange-200 bg-orange-50 text-orange-800',
+  validationLate: 'border-fuchsia-200 bg-fuchsia-50 text-fuchsia-800',
+  notReceived: 'border-sky-200 bg-sky-50 text-sky-800',
+  repeatedCorrections: 'border-orange-200 bg-orange-50 text-orange-800',
+};
+
+export const triggerLabel: Record<EscalationTrigger, string> = {
+  NOT_RECEIVED: 'Non prise en charge',
+  SLA_NEAR: 'SLA proche',
+  SLA_OVERDUE: 'SLA dépassé',
+  INACTIVE: 'Sans activité',
+  BLOCKED: 'Blocage prolongé',
+  WAITING_LONG: 'Attente longue',
+  CONTROL_LATE: 'Contrôle en retard',
+  CORRECTION_LATE: 'Correction en retard',
+  VALIDATION_LATE: 'Validation en retard',
+  REPEATED_CORRECTIONS: 'Corrections répétées',
+};
+
+export const categoryLabel: Record<NotificationCategory, string> = {
+  DOSSIER: 'Dossier',
+  WORKFLOW: 'Affectation',
+  CONTROLE: 'Contrôle',
+  VALIDATION: 'Validation',
+  ESCALADE: 'Escalade',
+  ATTENTION: 'Attention',
+  SYSTEME: 'Système',
+};
+export const categoryClass: Record<NotificationCategory, string> = {
+  DOSSIER: 'bg-sky-100 text-sky-700',
+  WORKFLOW: 'bg-brand-100 text-brand-700',
+  CONTROLE: 'bg-violet-100 text-violet-700',
+  VALIDATION: 'bg-fuchsia-100 text-fuchsia-700',
+  ESCALADE: 'bg-red-100 text-red-700',
+  ATTENTION: 'bg-amber-100 text-amber-800',
+  SYSTEME: 'bg-slate-100 text-slate-600',
 };
 
 export const eventTypeLabel: Record<string, string> = {
@@ -105,9 +143,21 @@ export const eventTypeLabel: Record<string, string> = {
   'DECISION.CONTROL': 'Décision de contrôle',
   'DECISION.VALIDATION': 'Décision de validation',
   'SUPERVISION.ATTENTION_REQUESTED': 'Attention demandée',
+  'ESCALATION.CREATED': 'Escalade déclenchée',
+  'ESCALATION.RAISED': 'Escalade remontée',
+  'ESCALATION.REMINDED': 'Relance d’escalade',
+  'ESCALATION.ACKNOWLEDGED': 'Escalade prise en charge',
+  'ESCALATION.RESOLVED': 'Escalade résolue',
+  'AUTH.LOGIN_SUCCESS': 'Connexion',
+  'AUTH.LOGIN_FAILED': 'Échec de connexion',
+  'AUTH.LOGOUT': 'Déconnexion',
+  'AUTH.PASSWORD_CHANGED': 'Mot de passe modifié',
+  'ADMIN.CREATED': 'Création (administration)',
+  'ADMIN.UPDATED': 'Modification (administration)',
 };
 
 export const fullName = (u?: { firstName: string; lastName: string } | null) => (u ? `${u.firstName} ${u.lastName}` : '—');
+export const initials = (u?: { firstName: string; lastName: string } | null) => (u ? `${u.firstName[0] ?? ''}${u.lastName[0] ?? ''}`.toUpperCase() : '?');
 
 const dtf = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 const df = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' });
@@ -121,6 +171,7 @@ export function relativeTime(v?: string | null): string {
   const abs = Math.abs(diff);
   const rtf = new Intl.RelativeTimeFormat('fr', { numeric: 'auto' });
   const sign = diff > 0 ? -1 : 1;
+  if (abs < 60_000) return 'à l’instant';
   if (abs < 3_600_000) return rtf.format(sign * Math.round(abs / 60_000), 'minute');
   if (abs < 86_400_000) return rtf.format(sign * Math.round(abs / 3_600_000), 'hour');
   return rtf.format(sign * Math.round(abs / 86_400_000), 'day');

@@ -53,9 +53,27 @@ et `applyDecision` (CONTROLE, VALIDATION). Le service applique le résultat, éc
 créateur, affectations actives, responsabilité d'étape, unité organisationnelle et succursale.
 DG/DGG/PDG et la permission `dossier.read_all` donnent la vision consolidée.
 
+## Notifications, relances et escalades (L3, CDC §17)
+
+- **Notifications immédiates** : émises dans la transaction de l'action métier (`NotificationsService.notify(tx, …)`) —
+  nouveau dossier → propriétaire ; affectation → exécutant + N+1 ; blocage → responsable d'étape + N+1 ;
+  soumission → contrôleurs / valideurs désignés (à défaut le responsable d'étape) ; non-conformité / rejet →
+  correcteur + responsable ; validation, clôture d'étape, réaffectation, « attirer l'attention ». L'acteur n'est
+  jamais notifié de sa propre action.
+- **Canaux** : interne (table `notifications`, cloche + page) toujours ; e-mail selon les préférences par catégorie
+  (`notification_preferences`). Les e-mails sont persistés dans `email_outbox` puis envoyés par un job chaque minute
+  (nodemailer, 5 tentatives) — aucune dépendance SMTP dans la transaction métier.
+- **Surveillance planifiée** (`MonitoringService`, cron `MONITORING_CRON`) : `detectTriggers` (pur, testé) classe
+  chaque affectation active selon les seuils de `settings` ; une **escalade** est créée par (affectation, déclencheur),
+  notifiée au niveau 1, remontée au niveau suivant après `escalation.level_delay_hours`, relancée au dernier niveau
+  toutes les `escalation.reminder_hours`, résolue automatiquement quand la condition disparaît, et suspendue par un
+  accusé de prise en charge tracé. Chaque étape produit un événement `ESCALATION.*` (CA-09).
+- **Matrice** (`escalation-rules.ts`) : SLA dépassé → affectataire + N+1, puis N+2, puis N+3 ; blocage → responsable
+  d'étape + N+1, puis N+2 ; contrôle en retard → contrôleurs + responsable, puis leurs N+1 ; etc. En haut de hiérarchie,
+  on remonte au dernier supérieur disponible.
+
 ## Prochains lots
 
-- **L3** : notifications (interne, e-mail), relances et escalades planifiées (job asynchrone), matrice §17.
 - **L4** : GED (stockage objet, versions, hash de fichier), contrôles structurés par checklist, non-conformités, contre-contrôle, prérequis de clôture RM-012.
 - **L5** : coûts, budget, temps imputé, facturation, encaissement, marge.
 - **L6** : géométries PostGIS (`geometry(MultiPolygon, 4326)`), carte, import/export.

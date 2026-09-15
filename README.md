@@ -1,9 +1,10 @@
 # SIGTAF — Système Intégré de Gestion, Traçabilité, Administration et Foncier
 
 Plateforme métier d'un cabinet de Géomètre-Expert et de ses succursales, réalisée d'après le
-[cahier des charges maître V1.0](CDC_SIGTAF_MAITRE_V1_0-1.docx). Ce dépôt couvre les **lots L0 → L2**
+[cahier des charges maître V1.0](CDC_SIGTAF_MAITRE_V1_0-1.docx). Ce dépôt couvre les **lots L0 → L3**
 du backlog (§32) : IAM et référentiels, création/qualification/registre des dossiers, workflow,
-affectations, statuts horodatés et Event Log — plus une première Control Tower (L3 allégé).
+affectations, statuts horodatés, Event Log, Control Tower, **notifications multi-canal, relances et
+escalades hiérarchiques planifiées** (matrice §17).
 
 ## Pile technique
 
@@ -19,6 +20,7 @@ affectations, statuts horodatés et Event Log — plus une première Control Tow
 cp .env.example .env            # puis changer POSTGRES_PASSWORD / JWT_ACCESS_SECRET
 npm install
 npm run db:up                   # PostgreSQL + PostGIS sur 127.0.0.1:54329
+docker compose up -d mailpit    # SMTP de dev : e-mails capturés sur http://localhost:8026
 npm run migrate:dev -w apps/api # crée le schéma + triggers d'intégrité
 npm run seed -w apps/api        # référentiels, organisation et dossiers de démonstration
 npm run dev:api                 # http://localhost:4100  (Swagger : /docs)
@@ -67,6 +69,8 @@ apps/api/src/modules/scope         moteur de visibilité (périmètre hiérarchi
 apps/api/src/modules/dossiers      création, origine, doublons, checklist, qualification, annulation
 apps/api/src/modules/workflow      étapes, affectations, transitions, contrôle/validation, réaffectation
 apps/api/src/modules/supervision   Control Tower, suivi par employé, « attirer l'attention »
+apps/api/src/modules/notifications notifications internes + file d'e-mails (outbox, envoi planifié), préférences
+apps/api/src/modules/monitoring    détection des seuils (flags.ts), matrice d'escalade (escalation-rules.ts), job cron
 apps/api/src/modules/audit         recherche d'événements, chronologie, vérification de la chaîne
 apps/web/app                       écrans E01 (tableau de bord), E02 (Control Tower), E03/E04/E05/E06/E07, E15, E16
 docs/                              architecture, correspondance CDC ↔ implémentation, API

@@ -4,6 +4,7 @@ import { EventLogService, EventTypes } from '../../common/events/event-log.servi
 import { PrismaService, Tx } from '../../common/prisma/prisma.service';
 import { userPublicSelect } from '../../common/selects';
 import { AuthUser, hasPermission } from '../auth/auth.types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ScopeService } from '../scope/scope.service';
 import { SettingsService } from '../settings/settings.service';
 import { applyDecision, applyTransition, TERMINAL_STATUSES, TransitionAction, TransitionError, TransitionResult } from './assignment-transitions';
@@ -33,13 +34,14 @@ export class WorkflowService {
     private readonly events: EventLogService,
     private readonly scope: ScopeService,
     private readonly settings: SettingsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // --- Étapes ----------------------------------------------------------------
 
   /** Active une étape (RM-003 : responsable obligatoire) et calcule son échéance. */
   async activateStep(tx: Tx, actor: AuthUser, stepId: string, responsibleId: string, extra?: Record<string, unknown>) {
-    const step = await tx.dossierStep.findUniqueOrThrow({ where: { id: stepId } });
+    const step = await tx.dossierStep.findUniqueOrThrow({ where: { id: stepId }, include: { dossier: { select: { reference: true, title: true } } } });
     const slaHours = step.slaHours ?? (await this.settings.getNumber('workflow.default_step_sla_hours'));
     const now = new Date();
     const updated = await tx.dossierStep.update({
@@ -54,6 +56,16 @@ export class WorkflowService {
       dossierId: step.dossierId,
       oldState: { status: step.status },
       newState: { status: 'ACTIVE', position: step.position, name: step.name, responsibleId, dueAt: updated.dueAt, ...extra },
+    });
+    await this.notifications.notify(tx, {
+      userIds: [responsibleId],
+      excludeUserId: actor.id,
+      category: 'WORKFLOW',
+      type: 'STEP.ACTIVATED',
+      title: `Vous êtes responsable de l’étape ${step.position} « ${step.name} » — ${step.dossier.reference}`,
+      body: `${step.dossier.title}\nÉchéance de l’étape : ${fmt(updated.dueAt)}. Désignez un exécutant si nécessaire.`,
+      link: `/dossiers/${step.dossierId}?tab=workflow`,
+      dossierId: step.dossierId,
     });
     return updated;
   }
@@ -76,6 +88,17 @@ export class WorkflowService {
         newState: { responsibleId: userId },
         reason,
       });
+      const dossier = await tx.dossier.findUniqueOrThrow({ where: { id: step.dossierId }, select: { reference: true, title: true } });
+      await this.notifications.notify(tx, {
+        userIds: [userId],
+        excludeUserId: actor.id,
+        category: 'WORKFLOW',
+        type: 'STEP.RESPONSIBLE_CHANGED',
+        title: `Vous êtes désormais responsable de l’étape ${step.position} « ${step.name} » — ${dossier.reference}`,
+        body: `${dossier.title}${reason ? `\nMotif : ${reason}` : ''}`,
+        link: `/dossiers/${step.dossierId}?tab=workflow`,
+        dossierId: step.dossierId,
+      });
       return updated;
     });
   }
@@ -83,7 +106,7 @@ export class WorkflowService {
   // --- Affectations ----------------------------------------------------------
 
   async createAssignment(tx: Tx, actor: AuthUser, input: CreateAssignmentInput) {
-    const step = await tx.dossierStep.findUnique({ where: { id: input.stepId }, include: { dossier: { select: { id: true, status: true } } } });
+    const step = await tx.dossierStep.findUnique({ where: { id: input.stepId }, include: { dossier: { select: { id: true, status: true, reference: true, title: true } } } });
     if (!step || step.dossierId !== input.dossierId) throw new NotFoundException({ error: 'NOT_FOUND', message: 'Étape introuvable' });
     if (step.status !== 'ACTIVE') throw new ConflictException({ error: 'STEP_NOT_ACTIVE', message: "L'étape n'est pas active" });
     if (step.dossier.status !== 'EN_COURS') throw new ConflictException({ error: 'DOSSIER_NOT_IN_PROGRESS', message: 'Le dossier doit être en cours' });
@@ -122,6 +145,20 @@ export class WorkflowService {
       entityId: assignment.id,
       dossierId: input.dossierId,
       newState: { userId: input.userId, role: input.role, stepId: input.stepId, stepName: step.name, status: 'OUVERT', dueAt: assignment.dueAt, instructions: input.instructions ?? undefined },
+    });
+    // Matrice §17 « Dossier reçu » : exécutant + N+1.
+    const roleLabel = { EXECUTANT: 'exécutant', CONTROLEUR: 'contrôleur', VALIDEUR: 'valideur', OBSERVATEUR: 'observateur', SUPPLEANT: 'suppléant' }[input.role];
+    await this.notifications.notify(tx, {
+      userIds: [input.userId, await this.notifications.managerOf(tx, input.userId)],
+      excludeUserId: actor.id,
+      category: 'WORKFLOW',
+      type: 'ASSIGNMENT.CREATED',
+      title: `Nouvelle affectation (${roleLabel}) — ${step.dossier.reference}`,
+      body: `${step.dossier.title}\nÉtape ${step.position} · ${step.name} — affecté(e) par ${actor.firstName} ${actor.lastName}.${assignment.dueAt ? ` Échéance : ${fmt(assignment.dueAt)}.` : ''}${input.instructions ? `\nConsignes : ${input.instructions}` : ''}`,
+      link: `/dossiers/${input.dossierId}?tab=workflow`,
+      priority: assignment.dossier.urgent ? 'HAUTE' : 'NORMALE',
+      dossierId: input.dossierId,
+      assignmentId: assignment.id,
     });
     return assignment;
   }
@@ -165,6 +202,27 @@ export class WorkflowService {
         newState: { assignmentId: replacement.id, userId: toUserId, role: old.role, stepName: old.step.name },
         reason,
       });
+      await this.notifications.notify(tx, {
+        userIds: [toUserId, await this.notifications.managerOf(tx, toUserId)],
+        excludeUserId: actor.id,
+        category: 'WORKFLOW',
+        type: 'ASSIGNMENT.REASSIGNED',
+        title: `Affectation reçue par réaffectation — ${old.dossier.reference}`,
+        body: `${old.dossier.title}\nÉtape ${old.step.position} · ${old.step.name}, précédemment confiée à ${old.user.firstName} ${old.user.lastName}.\nMotif : ${reason}`,
+        link: `/dossiers/${old.dossierId}?tab=workflow`,
+        dossierId: old.dossierId,
+        assignmentId: replacement.id,
+      });
+      await this.notifications.notify(tx, {
+        userIds: [old.userId],
+        excludeUserId: actor.id,
+        category: 'WORKFLOW',
+        type: 'ASSIGNMENT.REMOVED',
+        title: `Affectation retirée — ${old.dossier.reference}`,
+        body: `Étape ${old.step.position} · ${old.step.name} réaffectée par ${actor.firstName} ${actor.lastName}.\nMotif : ${reason}`,
+        link: `/dossiers/${old.dossierId}?tab=workflow`,
+        dossierId: old.dossierId,
+      });
       return replacement;
     });
   }
@@ -185,6 +243,18 @@ export class WorkflowService {
     }
     return this.prisma.$transaction(async (tx) => {
       const updated = await this.persistTransition(tx, actor, a, result, reason ?? comment ?? null, action);
+      const link = `/dossiers/${a.dossierId}?tab=workflow`;
+      const head = `${a.dossier.reference} — étape ${a.step.position} · ${a.step.name}`;
+      if (action === 'BLOCK') {
+        // Matrice §17 « Blocage » : responsable d'étape + N+1.
+        await this.notifications.notify(tx, { userIds: [a.step.responsibleId, await this.notifications.managerOf(tx, a.userId)], excludeUserId: actor.id, category: 'WORKFLOW', type: 'ASSIGNMENT.BLOCKED', title: `Blocage signalé par ${a.user.firstName} ${a.user.lastName} — ${head}`, body: `${a.dossier.title}\nMotif : ${reason}`, link, priority: 'HAUTE', dossierId: a.dossierId, assignmentId: a.id });
+      } else if (action === 'WAIT') {
+        await this.notifications.notify(tx, { userIds: [a.step.responsibleId], excludeUserId: actor.id, category: 'WORKFLOW', type: 'ASSIGNMENT.WAITING', title: `Mise en attente — ${head}`, body: `${a.user.firstName} ${a.user.lastName} : ${reason}`, link, dossierId: a.dossierId, assignmentId: a.id });
+      } else if (action === 'CANCEL' && actor.id !== a.userId) {
+        await this.notifications.notify(tx, { userIds: [a.userId], category: 'WORKFLOW', type: 'ASSIGNMENT.CANCELLED', title: `Affectation annulée — ${head}`, body: `Par ${actor.firstName} ${actor.lastName}. Motif : ${reason}`, link, dossierId: a.dossierId });
+      } else if (action === 'SUBMIT') {
+        await this.notifyReviewers(tx, actor, updated);
+      }
       if (result.terminal) await this.onAssignmentTerminated(tx, actor, updated);
       return tx.assignment.findUniqueOrThrow({ where: { id: a.id }, include: assignmentInclude });
     });
@@ -225,6 +295,16 @@ export class WorkflowService {
         reason: comment,
       });
       let updated = await this.persistTransition(tx, actor, a, outcome, comment ?? null, `${type}:${result}`);
+      const link = `/dossiers/${a.dossierId}?tab=workflow`;
+      const head = `${a.dossier.reference} — étape ${a.step.position} · ${a.step.name}`;
+      if (outcome.status === 'A_CORRIGER') {
+        // Matrice §17 « Correction demandée » : correcteur + responsable d'étape.
+        await this.notifications.notify(tx, { userIds: [a.userId, a.step.responsibleId], excludeUserId: actor.id, category: type === 'CONTROLE' ? 'CONTROLE' : 'VALIDATION', type: 'CORRECTION.REQUESTED', title: `Correction demandée (${type === 'CONTROLE' ? 'contrôle non conforme' : 'validation rejetée'}) — ${head}`, body: `Par ${actor.firstName} ${actor.lastName} — cycle ${cycle}.\nObservations : ${comment}`, link, priority: 'HAUTE', dossierId: a.dossierId, assignmentId: a.id });
+      } else if (outcome.status === 'EN_VALIDATION') {
+        await this.notifyReviewers(tx, actor, updated);
+      } else if (outcome.status === 'VALIDE') {
+        await this.notifications.notify(tx, { userIds: [a.userId, a.step.responsibleId], excludeUserId: actor.id, category: 'VALIDATION', type: 'VALIDATION.APPROVED', title: `Livrable validé — ${head}`, body: `Validé par ${actor.firstName} ${actor.lastName}.${comment ? `\n${comment}` : ''}`, link, dossierId: a.dossierId, assignmentId: a.id });
+      }
       if (outcome.status === 'VALIDE') {
         // VALIDÉ (étape approuvée) puis TERMINÉ (responsabilité de l'employé achevée) — CDC §9.
         const now = new Date();
@@ -244,6 +324,30 @@ export class WorkflowService {
       await this.events.append(tx, { eventType: EventTypes.ASSIGNMENT_STATUS_CHANGED, entityType: 'ASSIGNMENT', entityId: a.id, dossierId, oldState: { status: a.status }, newState: { status: 'ANNULE', userId: a.userId }, reason });
     }
     await tx.dossierStep.updateMany({ where: { dossierId, status: { in: ['ACTIVE', 'A_VENIR'] } }, data: { status: 'ANNULEE' } });
+    if (active.length) {
+      const dossier = await tx.dossier.findUniqueOrThrow({ where: { id: dossierId }, select: { reference: true, title: true } });
+      await this.notifications.notify(tx, { userIds: active.map((a) => a.userId), excludeUserId: actor.id, category: 'DOSSIER', type: 'DOSSIER.CANCELLED', title: `Dossier annulé — ${dossier.reference}`, body: `${dossier.title}\nVos affectations sur ce dossier sont closes. Motif : ${reason}`, link: `/dossiers/${dossierId}`, dossierId });
+    }
+  }
+
+  /** Matrice §17 « Contrôle à effectuer » / « Validation requise » : désignés sur l'étape, à défaut le responsable d'étape. */
+  private async notifyReviewers(tx: Tx, actor: AuthUser, a: AssignmentFull): Promise<void> {
+    if (a.status !== 'A_CONTROLER' && a.status !== 'EN_VALIDATION') return;
+    const control = a.status === 'A_CONTROLER';
+    const reviewers = await tx.assignment.findMany({ where: { stepId: a.stepId, active: true, role: control ? 'CONTROLEUR' : 'VALIDEUR', status: { notIn: TERMINAL_STATUSES } }, select: { userId: true } });
+    const targets = reviewers.length ? reviewers.map((r) => r.userId) : [a.step.responsibleId];
+    await this.notifications.notify(tx, {
+      userIds: targets,
+      excludeUserId: actor.id,
+      category: control ? 'CONTROLE' : 'VALIDATION',
+      type: control ? 'CONTROL.REQUESTED' : 'VALIDATION.REQUESTED',
+      title: `${control ? 'Contrôle à effectuer' : 'Validation requise'} — ${a.dossier.reference} — étape ${a.step.position} · ${a.step.name}`,
+      body: `${a.dossier.title}\nTravail soumis par ${a.user.firstName} ${a.user.lastName}${a.correctionCycles ? ` (cycle de correction ${a.correctionCycles})` : ''}.${reviewers.length ? '' : ' Aucun ' + (control ? 'contrôleur' : 'valideur') + ' désigné : à affecter ou traiter.'}`,
+      link: `/dossiers/${a.dossierId}?tab=workflow`,
+      priority: a.dossier.urgent ? 'HAUTE' : 'NORMALE',
+      dossierId: a.dossierId,
+      assignmentId: a.id,
+    });
   }
 
   // --- Lectures --------------------------------------------------------------
@@ -314,6 +418,16 @@ export class WorkflowService {
 
     const next = await tx.dossierStep.findFirst({ where: { dossierId: step.dossierId, position: { gt: step.position }, status: 'A_VENIR' }, orderBy: { position: 'asc' } });
     const dossier = await tx.dossier.findUniqueOrThrow({ where: { id: step.dossierId } });
+    await this.notifications.notify(tx, {
+      userIds: [dossier.ownerId, step.responsibleId],
+      excludeUserId: actor.id,
+      category: 'WORKFLOW',
+      type: 'STEP.COMPLETED',
+      title: `Étape ${step.position} « ${step.name} » terminée — ${dossier.reference}`,
+      body: `${dossier.title}\n${next ? `Étape suivante activée : ${next.position} · ${next.name}.` : 'Toutes les étapes sont terminées.'}`,
+      link: `/dossiers/${dossier.id}?tab=workflow`,
+      dossierId: dossier.id,
+    });
     if (next) {
       await this.activateStep(tx, actor, next.id, dossier.ownerId);
       return;
@@ -323,6 +437,7 @@ export class WorkflowService {
     if (remaining === 0 && dossier.status === 'EN_COURS') {
       await tx.dossier.update({ where: { id: dossier.id }, data: { status: 'TERMINE', closedAt: now, lastActivityAt: now, version: { increment: 1 } } });
       await this.events.append(tx, { eventType: EventTypes.DOSSIER_CLOSED, entityType: 'DOSSIER', entityId: dossier.id, dossierId: dossier.id, oldState: { status: 'EN_COURS' }, newState: { status: 'TERMINE' } });
+      await this.notifications.notify(tx, { userIds: [dossier.ownerId, dossier.createdById], excludeUserId: actor.id, category: 'DOSSIER', type: 'DOSSIER.CLOSED', title: `Dossier terminé — ${dossier.reference}`, body: dossier.title, link: `/dossiers/${dossier.id}`, dossierId: dossier.id });
     }
   }
 
@@ -338,6 +453,10 @@ export class WorkflowService {
     const u = await tx.user.findUnique({ where: { id: userId }, select: { deactivatedAt: true } });
     if (!u || u.deactivatedAt) throw new BadRequestException({ error: 'INVALID_USER', message: 'Utilisateur inexistant ou inactif' });
   }
+}
+
+function fmt(d: Date | null | undefined): string {
+  return d ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' }).format(d) + ' UTC' : '—';
 }
 
 function serializableStamps(data: Record<string, unknown>): Record<string, unknown> {

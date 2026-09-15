@@ -2,13 +2,15 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
+import { KeyRound, Mail, Play, Plus, UserMinus, UserPlus } from 'lucide-react';
 import { FormEvent, useState } from 'react';
-import { Card, Empty, ErrorBox, Field, Modal, PageHeader } from '@/components/ui';
+import { useToast } from '@/components/toast';
+import { Card, Empty, ErrorBox, Field, Modal, PageHeader, Skeleton, Tabs, UserChip } from '@/components/ui';
 import { api, qs } from '@/lib/api';
-import { fmtDateTime, fullName } from '@/lib/labels';
+import { fmtDateTime, relativeTime } from '@/lib/labels';
 import type { HierarchyLevel, Paged, Ref, UserPublic } from '@/lib/types';
 
-type Tab = 'users' | 'clients' | 'referentials' | 'settings';
+type Tab = 'users' | 'clients' | 'referentials' | 'settings' | 'monitoring';
 interface UserRow extends UserPublic { hierarchyLevel: HierarchyLevel; matricule?: string | null; deactivatedAt?: string | null; lastLoginAt?: string | null; orgUnit?: Ref | null; branch?: Ref | null; manager?: { firstName: string; lastName: string } | null; roles: { role: { code: string; name: string } }[] }
 interface Role { id: string; code: string; name: string; description?: string | null; permissions: { permissionCode: string }[]; _count: { users: number } }
 const LEVELS: HierarchyLevel[] = ['EMPLOYE', 'N1', 'N2', 'DIRECTION', 'DG', 'DGG', 'PDG'];
@@ -17,22 +19,20 @@ export default function AdminPage() {
   const [tab, setTab] = useState<Tab>('users');
   return (
     <>
-      <PageHeader title="Administration" subtitle="Référentiels, organisation, rôles et paramètres (M01)" />
-      <nav className="mb-4 flex gap-1 border-b border-slate-200">
-        {([['users', 'Utilisateurs & rôles'], ['clients', 'Clients, partenaires, apporteurs'], ['referentials', 'Prestations & workflows'], ['settings', 'Paramètres']] as [Tab, string][]).map(([k, l]) => (
-          <button key={k} type="button" onClick={() => setTab(k)} className={clsx('-mb-px border-b-2 px-3 py-2 text-sm', tab === k ? 'border-brand-700 font-medium text-brand-800' : 'border-transparent text-slate-500')}>{l}</button>
-        ))}
-      </nav>
+      <PageHeader title="Administration" subtitle="Référentiels, organisation, rôles, paramètres et surveillance (M01, M11)" />
+      <Tabs current={tab} onChange={(k) => setTab(k as Tab)} tabs={[{ key: 'users', label: 'Utilisateurs & rôles' }, { key: 'clients', label: 'Clients, partenaires, apporteurs' }, { key: 'referentials', label: 'Prestations & workflows' }, { key: 'settings', label: 'Paramètres' }, { key: 'monitoring', label: 'Surveillance & e-mails' }]} />
       {tab === 'users' && <Users />}
       {tab === 'clients' && <Clients />}
       {tab === 'referentials' && <Referentials />}
       {tab === 'settings' && <Settings />}
+      {tab === 'monitoring' && <Monitoring />}
     </>
   );
 }
 
 function Users() {
   const qc = useQueryClient();
+  const toast = useToast();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [f, setF] = useState<Record<string, string>>({ hierarchyLevel: 'EMPLOYE' });
@@ -44,65 +44,63 @@ function Users() {
   const branches = useQuery({ queryKey: ['branches'], queryFn: () => api<Ref[]>('/branches') });
   const all = useQuery({ queryKey: ['users', 'active'], queryFn: () => api<Paged<UserPublic>>('/users?pageSize=200&active=true') });
   const invalidate = () => qc.invalidateQueries({ queryKey: ['admin', 'users'] });
-  const create = useMutation({ mutationFn: (body: unknown) => api<{ temporaryPassword?: string }>('/users', { method: 'POST', json: body }), onSuccess: (r) => { setOpen(false); setTemp(r.temporaryPassword ?? null); invalidate(); } });
-  const toggle = useMutation({ mutationFn: ({ id, active }: { id: string; active: boolean }) => api(`/users/${id}/${active ? 'reactivate' : 'deactivate'}`, { method: 'POST', json: {} }), onSuccess: invalidate });
-  const reset = useMutation({ mutationFn: (id: string) => api<{ temporaryPassword: string }>(`/users/${id}/reset-password`, { method: 'POST' }), onSuccess: (r) => setTemp(r.temporaryPassword) });
+  const create = useMutation({ mutationFn: (body: unknown) => api<{ temporaryPassword?: string }>('/users', { method: 'POST', json: body }), onSuccess: (r) => { setOpen(false); setTemp(r.temporaryPassword ?? null); invalidate(); toast.success('Utilisateur créé'); } });
+  const toggle = useMutation({ mutationFn: ({ id, active }: { id: string; active: boolean }) => api(`/users/${id}/${active ? 'reactivate' : 'deactivate'}`, { method: 'POST', json: {} }), onSuccess: () => { invalidate(); toast.success('Statut mis à jour'); }, onError: (e) => toast.error(e) });
+  const reset = useMutation({ mutationFn: (id: string) => api<{ temporaryPassword: string }>(`/users/${id}/reset-password`, { method: 'POST' }), onSuccess: (r) => setTemp(r.temporaryPassword), onError: (e) => toast.error(e) });
   const submit = (e: FormEvent) => { e.preventDefault(); create.mutate({ ...f, orgUnitId: f.orgUnitId || null, branchId: f.branchId || null, managerId: f.managerId || null, roleCodes }); };
   const set = (k: string) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   return (
-    <div className="space-y-4">
-      {temp && <div className="rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">Mot de passe temporaire (affiché une seule fois) : <code className="rounded bg-white px-1 font-mono">{temp}</code> — l’utilisateur devra le changer à sa première connexion. <button type="button" className="ml-2 underline" onClick={() => setTemp(null)}>Fermer</button></div>}
-      <Card title="Utilisateurs" actions={<div className="flex gap-2"><input className="input w-56 py-1" placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} /><button type="button" className="btn-primary btn-sm" onClick={() => setOpen(true)}>+ Utilisateur</button></div>}>
-        <ErrorBox error={toggle.error ?? reset.error} />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px]">
-            <thead><tr><th className="th">Nom</th><th className="th">Fonction</th><th className="th">Niveau</th><th className="th">Unité</th><th className="th">N+1</th><th className="th">Rôles</th><th className="th">Dernière connexion</th><th className="th">Actions</th></tr></thead>
-            <tbody className="divide-y divide-slate-100">
-              {users.data?.items.map((u) => (
-                <tr key={u.id} className={clsx(u.deactivatedAt && 'opacity-50')}>
-                  <td className="td text-sm">{fullName(u)}<div className="text-xs text-slate-400">{u.email}</div></td>
-                  <td className="td text-xs">{u.jobTitle}</td>
-                  <td className="td text-xs">{u.hierarchyLevel}</td>
-                  <td className="td text-xs">{u.orgUnit?.name ?? '—'}</td>
-                  <td className="td text-xs">{fullName(u.manager)}</td>
-                  <td className="td text-xs">{u.roles.map((r) => r.role.code).join(', ')}</td>
-                  <td className="td text-xs">{fmtDateTime(u.lastLoginAt)}</td>
-                  <td className="td"><div className="flex gap-1"><button type="button" className="btn-secondary btn-sm" onClick={() => reset.mutate(u.id)}>Réinitialiser MDP</button><button type="button" className={u.deactivatedAt ? 'btn-secondary btn-sm' : 'btn-danger btn-sm'} onClick={() => toggle.mutate({ id: u.id, active: !!u.deactivatedAt })}>{u.deactivatedAt ? 'Réactiver' : 'Désactiver'}</button></div></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+    <div className="space-y-6">
+      {temp && <div className="flex flex-wrap items-center gap-3 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"><KeyRound className="h-4 w-4" /> Mot de passe temporaire (affiché une seule fois) : <code className="rounded bg-white px-2 py-0.5 font-mono font-semibold">{temp}</code><span className="text-xs">À changer à la première connexion.</span><button type="button" className="btn-ghost btn-xs ml-auto" onClick={() => setTemp(null)}>Fermer</button></div>}
+      <Card title="Utilisateurs" padded={false} actions={<div className="flex gap-2"><input className="input w-56" placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher un utilisateur" /><button type="button" className="btn-primary" onClick={() => setOpen(true)}><UserPlus className="h-4 w-4" /> Utilisateur</button></div>}>
+        {users.isLoading ? <Skeleton rows={6} className="p-5" /> : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1000px]">
+              <thead><tr><th className="th">Nom</th><th className="th">Niveau</th><th className="th">Unité</th><th className="th">N+1</th><th className="th">Rôles</th><th className="th">Dernière connexion</th><th className="th text-right">Actions</th></tr></thead>
+              <tbody className="divide-y divide-slate-100">
+                {users.data?.items.map((u) => (
+                  <tr key={u.id} className={clsx('tr-hover', u.deactivatedAt && 'opacity-50')}>
+                    <td className="td"><UserChip user={u} meta={<>{u.jobTitle ? `${u.jobTitle} · ` : ''}{u.email}</>} /></td>
+                    <td className="td text-xs">{u.hierarchyLevel}</td>
+                    <td className="td text-xs">{u.orgUnit?.name ?? '—'}</td>
+                    <td className="td text-xs">{u.manager ? `${u.manager.firstName} ${u.manager.lastName}` : '—'}</td>
+                    <td className="td"><div className="flex flex-wrap gap-1">{u.roles.map((r) => <span key={r.role.code} className="badge border-slate-200 bg-slate-50 text-slate-600">{r.role.code}</span>)}</div></td>
+                    <td className="td text-xs text-slate-500">{relativeTime(u.lastLoginAt)}</td>
+                    <td className="td"><div className="flex justify-end gap-1"><button type="button" className="btn-ghost btn-sm" onClick={() => reset.mutate(u.id)} title="Réinitialiser le mot de passe"><KeyRound className="h-3.5 w-3.5" /> MDP</button><button type="button" className={u.deactivatedAt ? 'btn-secondary btn-sm' : 'btn-danger btn-sm'} onClick={() => toggle.mutate({ id: u.id, active: !!u.deactivatedAt })}><UserMinus className="h-3.5 w-3.5" /> {u.deactivatedAt ? 'Réactiver' : 'Désactiver'}</button></div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
-      <Card title="Rôles et permissions">
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+      <Card title="Rôles et permissions" subtitle="Matrice RBAC (CDC §22) — un rôle regroupe des permissions ; un utilisateur cumule ses rôles">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {roles.data?.map((r) => (
-            <div key={r.id} className="rounded-md border border-slate-200 p-3 text-sm">
-              <div className="font-medium">{r.name} <span className="text-xs text-slate-400">({r.code}) · {r._count.users} utilisateur(s)</span></div>
-              <div className="mt-1 flex flex-wrap gap-1">{r.permissions.map((p) => <span key={p.permissionCode} className="badge bg-slate-100 font-mono text-[10px]">{p.permissionCode}</span>)}</div>
+            <div key={r.id} className="rounded-lg border border-slate-200 p-3 text-sm">
+              <div className="font-medium text-slate-900">{r.name}</div>
+              <div className="text-xs text-slate-500">{r.code} · {r._count.users} utilisateur(s)</div>
+              <div className="mt-2 flex flex-wrap gap-1">{r.permissions.map((p) => <span key={p.permissionCode} className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">{p.permissionCode}</span>)}</div>
             </div>
           ))}
         </div>
       </Card>
-      <Modal title="Nouvel utilisateur" open={open} onClose={() => setOpen(false)}>
-        <form onSubmit={submit} className="space-y-3">
+      <Modal title="Nouvel utilisateur" description="Un mot de passe temporaire est généré et affiché une seule fois." open={open} onClose={() => setOpen(false)} size="lg"
+        footer={<><button type="button" className="btn-secondary" onClick={() => setOpen(false)}>Fermer</button><button className="btn-primary" form="user-form" disabled={create.isPending}>Créer</button></>}>
+        <form id="user-form" onSubmit={submit} className="space-y-4">
           <ErrorBox error={create.error} />
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Prénom"><input className="input" required value={f.firstName ?? ''} onChange={set('firstName')} /></Field>
-            <Field label="Nom"><input className="input" required value={f.lastName ?? ''} onChange={set('lastName')} /></Field>
-          </div>
-          <Field label="E-mail"><input className="input" type="email" required value={f.email ?? ''} onChange={set('email')} /></Field>
-          <Field label="Fonction"><input className="input" value={f.jobTitle ?? ''} onChange={set('jobTitle')} /></Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Prénom" required><input className="input" required value={f.firstName ?? ''} onChange={set('firstName')} /></Field>
+            <Field label="Nom" required><input className="input" required value={f.lastName ?? ''} onChange={set('lastName')} /></Field>
+            <Field label="E-mail" required><input className="input" type="email" required value={f.email ?? ''} onChange={set('email')} /></Field>
+            <Field label="Fonction"><input className="input" value={f.jobTitle ?? ''} onChange={set('jobTitle')} /></Field>
             <Field label="Niveau hiérarchique"><select className="input" value={f.hierarchyLevel} onChange={set('hierarchyLevel')}>{LEVELS.map((l) => <option key={l}>{l}</option>)}</select></Field>
             <Field label="N+1"><select className="input" value={f.managerId ?? ''} onChange={set('managerId')}><option value="">—</option>{all.data?.items.map((u) => <option key={u.id} value={u.id}>{u.lastName} {u.firstName}</option>)}</select></Field>
             <Field label="Succursale"><select className="input" value={f.branchId ?? ''} onChange={set('branchId')}><option value="">—</option>{branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
             <Field label="Unité"><select className="input" value={f.orgUnitId ?? ''} onChange={set('orgUnitId')}><option value="">—</option>{units.data?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
           </div>
-          <Field label="Rôles"><div className="flex flex-wrap gap-2">{roles.data?.map((r) => <label key={r.code} className="flex items-center gap-1 text-xs"><input type="checkbox" checked={roleCodes.includes(r.code)} onChange={(e) => setRoleCodes(e.target.checked ? [...roleCodes, r.code] : roleCodes.filter((c) => c !== r.code))} />{r.code}</label>)}</div></Field>
-          <p className="text-xs text-slate-500">Un mot de passe temporaire est généré et affiché une seule fois.</p>
-          <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" onClick={() => setOpen(false)}>Fermer</button><button className="btn-primary" disabled={create.isPending}>Créer</button></div>
+          <Field label="Rôles"><div className="flex flex-wrap gap-2">{roles.data?.map((r) => <label key={r.code} className={clsx('badge cursor-pointer', roleCodes.includes(r.code) ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 bg-white text-slate-600')}><input type="checkbox" className="hidden" checked={roleCodes.includes(r.code)} onChange={(e) => setRoleCodes(e.target.checked ? [...roleCodes, r.code] : roleCodes.filter((c) => c !== r.code))} />{r.code}</label>)}</div></Field>
         </form>
       </Modal>
     </div>
@@ -111,39 +109,41 @@ function Users() {
 
 function Clients() {
   const qc = useQueryClient();
+  const toast = useToast();
   const [q, setQ] = useState('');
   const [f, setF] = useState<Record<string, string>>({ type: 'PERSONNE_PHYSIQUE' });
   const clients = useQuery({ queryKey: ['clients', q], queryFn: () => api<Paged<{ id: string; code: string; type: string; name: string; firstName?: string | null; phone?: string | null; city?: string | null; _count: { dossiers: number } }>>(`/clients${qs({ q, pageSize: 50 })}`) });
   const partners = useQuery({ queryKey: ['partners'], queryFn: () => api<Paged<Ref & { conventionRef?: string | null }>>('/partners?pageSize=100') });
   const referrers = useQuery({ queryKey: ['referrers'], queryFn: () => api<Paged<Ref & { remunerationRules?: string | null }>>('/referrers?pageSize=100') });
-  const create = useMutation({ mutationFn: () => api('/clients', { method: 'POST', json: { ...f, email: f.email || null } }), onSuccess: () => { setF({ type: 'PERSONNE_PHYSIQUE' }); qc.invalidateQueries({ queryKey: ['clients'] }); } });
+  const create = useMutation({ mutationFn: () => api('/clients', { method: 'POST', json: { ...f, email: f.email || null } }), onSuccess: () => { setF({ type: 'PERSONNE_PHYSIQUE' }); qc.invalidateQueries({ queryKey: ['clients'] }); toast.success('Client créé'); } });
   const set = (k: string) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <Card title="Clients" className="lg:col-span-2" actions={<input className="input w-56 py-1" placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} />}>
-        <table className="w-full">
-          <thead><tr><th className="th">Code</th><th className="th">Nom</th><th className="th">Type</th><th className="th">Téléphone</th><th className="th">Ville</th><th className="th">Dossiers</th></tr></thead>
-          <tbody className="divide-y divide-slate-100">
-            {clients.data?.items.map((c) => <tr key={c.id}><td className="td font-mono text-xs">{c.code}</td><td className="td text-sm">{c.name} {c.firstName}</td><td className="td text-xs">{c.type}</td><td className="td text-xs">{c.phone}</td><td className="td text-xs">{c.city}</td><td className="td text-xs">{c._count.dossiers}</td></tr>)}
-          </tbody>
-        </table>
-        {clients.data?.items.length === 0 && <Empty>Aucun client.</Empty>}
+    <div className="grid gap-6 lg:grid-cols-3">
+      <Card title="Clients" className="lg:col-span-2" padded={false} actions={<input className="input w-56" placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher un client" />}>
+        {clients.isLoading ? <Skeleton rows={5} className="p-5" /> : !clients.data?.items.length ? <Empty>Aucun client.</Empty> : (
+          <table className="w-full">
+            <thead><tr><th className="th">Code</th><th className="th">Nom</th><th className="th">Type</th><th className="th">Téléphone</th><th className="th">Ville</th><th className="th text-right">Dossiers</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {clients.data.items.map((c) => <tr key={c.id} className="tr-hover"><td className="td font-mono text-xs">{c.code}</td><td className="td font-medium text-slate-900">{c.name} {c.firstName}</td><td className="td text-xs">{c.type.replace('_', ' ')}</td><td className="td text-xs">{c.phone ?? '—'}</td><td className="td text-xs">{c.city ?? '—'}</td><td className="td text-right">{c._count.dossiers}</td></tr>)}
+            </tbody>
+          </table>
+        )}
       </Card>
-      <div className="space-y-4">
+      <div className="space-y-6">
         <Card title="Nouveau client">
-          <form onSubmit={(e) => { e.preventDefault(); create.mutate(); }} className="space-y-2">
+          <form onSubmit={(e) => { e.preventDefault(); create.mutate(); }} className="space-y-3">
             <ErrorBox error={create.error} />
-            <select className="input" value={f.type} onChange={set('type')}><option value="PERSONNE_PHYSIQUE">Personne physique</option><option value="PERSONNE_MORALE">Personne morale</option><option value="ADMINISTRATION">Administration</option></select>
+            <select className="input" value={f.type} onChange={set('type')} aria-label="Type"><option value="PERSONNE_PHYSIQUE">Personne physique</option><option value="PERSONNE_MORALE">Personne morale</option><option value="ADMINISTRATION">Administration</option></select>
             <input className="input" placeholder="Nom / raison sociale *" required value={f.name ?? ''} onChange={set('name')} />
             <input className="input" placeholder="Prénom" value={f.firstName ?? ''} onChange={set('firstName')} />
             <input className="input" placeholder="Téléphone" value={f.phone ?? ''} onChange={set('phone')} />
             <input className="input" placeholder="E-mail" type="email" value={f.email ?? ''} onChange={set('email')} />
             <input className="input" placeholder="Ville" value={f.city ?? ''} onChange={set('city')} />
-            <button className="btn-primary w-full justify-center" disabled={create.isPending}>Créer</button>
+            <button className="btn-primary w-full" disabled={create.isPending}><Plus className="h-4 w-4" /> Créer</button>
           </form>
         </Card>
-        <Card title="Partenaires"><ul className="text-sm">{partners.data?.items.map((p) => <li key={p.id}>{p.name} <span className="text-xs text-slate-400">{p.conventionRef}</span></li>)}</ul></Card>
-        <Card title="Apporteurs / prescripteurs"><ul className="text-sm">{referrers.data?.items.map((p) => <li key={p.id}>{p.name} <span className="text-xs text-slate-400">{p.remunerationRules}</span></li>)}</ul></Card>
+        <Card title="Partenaires"><ul className="space-y-1 text-sm">{partners.data?.items.map((p) => <li key={p.id}>{p.name} <span className="text-xs text-slate-400">{p.conventionRef}</span></li>)}</ul></Card>
+        <Card title="Apporteurs / prescripteurs"><ul className="space-y-1 text-sm">{referrers.data?.items.map((p) => <li key={p.id}>{p.name} <span className="block text-xs text-slate-400">{p.remunerationRules}</span></li>)}</ul></Card>
       </div>
     </div>
   );
@@ -153,20 +153,20 @@ function Referentials() {
   const services = useQuery({ queryKey: ['service-types'], queryFn: () => api<(Ref & { defaultSlaDays?: number | null; workflowTemplate?: Ref | null; checklistItems: { id: string; label: string; mandatory: boolean }[] })[]>('/service-types') });
   const workflows = useQuery({ queryKey: ['workflow-templates'], queryFn: () => api<(Ref & { steps: { id: string; position: number; name: string; slaHours?: number | null; requiresControl: boolean; requiresValidation: boolean }[] })[]>('/workflow-templates') });
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card title="Types de prestation">
+    <div className="grid gap-6 lg:grid-cols-2">
+      <Card title="Types de prestation" subtitle="Checklist de qualification et workflow associés" padded={false}>
         {services.data?.map((s) => (
-          <div key={s.id} className="border-b border-slate-100 py-2 text-sm last:border-0">
-            <div className="font-medium">{s.name} <span className="text-xs text-slate-400">({s.code}) · SLA {s.defaultSlaDays ?? '—'} j · workflow {s.workflowTemplate?.code ?? '—'}</span></div>
-            <ul className="mt-1 text-xs text-slate-600">{s.checklistItems.map((c) => <li key={c.id}>• {c.label}{c.mandatory && <span className="text-red-600"> *</span>}</li>)}</ul>
+          <div key={s.id} className="border-b border-slate-100 px-5 py-3 text-sm last:border-0">
+            <div className="flex flex-wrap items-center gap-2"><span className="font-medium text-slate-900">{s.name}</span><span className="badge border-slate-200 bg-slate-50 text-slate-500">{s.code}</span><span className="text-xs text-slate-500">SLA {s.defaultSlaDays ?? '—'} j · workflow {s.workflowTemplate?.code ?? '—'}</span></div>
+            <ul className="mt-1.5 grid gap-0.5 text-xs text-slate-600 sm:grid-cols-2">{s.checklistItems.map((c) => <li key={c.id}>• {c.label}{c.mandatory && <span className="text-red-600"> *</span>}</li>)}</ul>
           </div>
         ))}
       </Card>
-      <Card title="Modèles de workflow">
+      <Card title="Modèles de workflow" subtitle="Étapes, SLA, contrôle et validation requis" padded={false}>
         {workflows.data?.map((w) => (
-          <div key={w.id} className="border-b border-slate-100 py-2 text-sm last:border-0">
-            <div className="font-medium">{w.name} <span className="text-xs text-slate-400">({w.code})</span></div>
-            <ol className="mt-1 text-xs text-slate-600">{w.steps.map((s) => <li key={s.id}>{s.position}. {s.name} — SLA {s.slaHours ?? '—'} h{s.requiresControl ? ' · contrôle' : ''}{s.requiresValidation ? ' · validation' : ''}</li>)}</ol>
+          <div key={w.id} className="border-b border-slate-100 px-5 py-3 text-sm last:border-0">
+            <div className="flex items-center gap-2"><span className="font-medium text-slate-900">{w.name}</span><span className="badge border-slate-200 bg-slate-50 text-slate-500">{w.code}</span></div>
+            <ol className="mt-1.5 space-y-0.5 text-xs text-slate-600">{w.steps.map((s) => <li key={s.id}><span className="font-medium text-slate-800">{s.position}. {s.name}</span> — SLA {s.slaHours ?? '—'} h{s.requiresControl ? ' · contrôle' : ''}{s.requiresValidation ? ' · validation' : ''}</li>)}</ol>
           </div>
         ))}
       </Card>
@@ -176,25 +176,55 @@ function Referentials() {
 
 function Settings() {
   const qc = useQueryClient();
+  const toast = useToast();
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<{ key: string; value: unknown; defaultValue: unknown; description: string; updatedAt?: string | null }[]>('/settings') });
-  const save = useMutation({ mutationFn: ({ key, value }: { key: string; value: unknown }) => api(`/settings/${key}`, { method: 'PUT', json: { value } }), onSuccess: () => qc.invalidateQueries({ queryKey: ['settings'] }) });
+  const save = useMutation({ mutationFn: ({ key, value }: { key: string; value: unknown }) => api(`/settings/${key}`, { method: 'PUT', json: { value } }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); toast.success('Paramètre enregistré'); }, onError: (e) => toast.error(e) });
+  const groups = [['security.', 'Sécurité'], ['monitoring.', 'Seuils de surveillance'], ['escalation.', 'Escalades et relances'], ['workflow.', 'Workflow']] as const;
   return (
-    <Card title="Seuils et délais (PN-07)">
-      <ErrorBox error={save.error} />
-      <table className="w-full">
-        <thead><tr><th className="th">Paramètre</th><th className="th">Description</th><th className="th">Valeur</th><th className="th">Défaut</th><th className="th">Modifié</th></tr></thead>
-        <tbody className="divide-y divide-slate-100">
-          {settings.data?.map((s) => (
-            <tr key={s.key}>
-              <td className="td font-mono text-xs">{s.key}</td>
-              <td className="td text-sm">{s.description}</td>
-              <td className="td"><input className="input w-24 py-1" type="number" defaultValue={String(s.value)} onBlur={(e) => Number(e.target.value) !== s.value && save.mutate({ key: s.key, value: Number(e.target.value) })} /></td>
-              <td className="td text-xs text-slate-400">{String(s.defaultValue)}</td>
-              <td className="td text-xs text-slate-400">{fmtDateTime(s.updatedAt)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Card>
+    <div className="space-y-6">
+      {groups.map(([prefix, title]) => (
+        <Card key={prefix} title={title} padded={false}>
+          <table className="w-full">
+            <thead><tr><th className="th">Paramètre</th><th className="th">Description</th><th className="th w-32">Valeur</th><th className="th w-24">Défaut</th><th className="th">Modifié</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {settings.data?.filter((s) => s.key.startsWith(prefix)).map((s) => (
+                <tr key={s.key} className="tr-hover">
+                  <td className="td font-mono text-xs">{s.key}</td>
+                  <td className="td">{s.description}</td>
+                  <td className="td"><input className="input h-8 w-24" type="number" defaultValue={String(s.value)} onBlur={(e) => Number(e.target.value) !== s.value && save.mutate({ key: s.key, value: Number(e.target.value) })} aria-label={s.key} /></td>
+                  <td className="td text-xs text-slate-400">{String(s.defaultValue)}</td>
+                  <td className="td text-xs text-slate-400">{fmtDateTime(s.updatedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+function Monitoring() {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const status = useQuery({ queryKey: ['admin', 'monitoring'], queryFn: () => api<{ lastRun: { startedAt: string; durationMs: number; scanned: number; created: number; raised: number; reminded: number; resolved: number; notified: number } | null; email: { configured: boolean; host: string | null; byStatus: Record<string, number> } }>('/admin/monitoring/status'), refetchInterval: 30_000 });
+  const run = useMutation({ mutationFn: () => api<{ scanned: number; created: number; raised: number; reminded: number; resolved: number; notified: number; emails: { sent: number; failed: number } }>('/admin/monitoring/run', { method: 'POST' }), onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['admin', 'monitoring'] }); qc.invalidateQueries({ queryKey: ['supervision'] }); toast.success('Surveillance exécutée', `${r.scanned} affectations · +${r.created} escalades · ${r.raised} remontées · ${r.notified} notifications · ${r.emails.sent} e-mails`); }, onError: (e) => toast.error(e) });
+  const last = status.data?.lastRun;
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <Card title="Job de surveillance SLA / escalades" subtitle="Planifié par MONITORING_CRON ; exécutable à la demande" actions={<button type="button" className="btn-primary btn-sm" onClick={() => run.mutate()} disabled={run.isPending}><Play className="h-3.5 w-3.5" /> Exécuter maintenant</button>}>
+        {last ? (
+          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+            {[['Dernière exécution', relativeTime(last.startedAt)], ['Durée', `${last.durationMs} ms`], ['Affectations scannées', last.scanned], ['Escalades créées', last.created], ['Remontées de niveau', last.raised], ['Relances', last.reminded], ['Résolues', last.resolved], ['Notifications émises', last.notified]].map(([k, v]) => <div key={String(k)}><dt className="eyebrow">{k}</dt><dd className="mt-0.5 font-medium">{v}</dd></div>)}
+          </dl>
+        ) : <Empty>Aucune exécution depuis le démarrage.</Empty>}
+      </Card>
+      <Card title="File d’envoi des e-mails" subtitle={status.data?.email.configured ? `SMTP configuré (${status.data.email.host})` : 'SMTP non configuré : notifications internes uniquement'}>
+        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          {['PENDING', 'SENT', 'FAILED', 'SKIPPED'].map((s) => <div key={s}><dt className="eyebrow">{s}</dt><dd className={clsx('mt-0.5 text-xl font-semibold', s === 'FAILED' && (status.data?.email.byStatus[s] ?? 0) > 0 && 'text-red-700')}>{status.data?.email.byStatus[s] ?? 0}</dd></div>)}
+        </dl>
+        <p className="mt-4 flex items-center gap-2 text-xs text-slate-500"><Mail className="h-3.5 w-3.5" /> En développement, les e-mails sont capturés par Mailpit : <a className="link" href="http://localhost:8026" target="_blank" rel="noreferrer">http://localhost:8026</a></p>
+      </Card>
+    </div>
   );
 }

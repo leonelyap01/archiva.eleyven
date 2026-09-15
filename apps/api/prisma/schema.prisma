@@ -128,6 +128,8 @@ model User {
   assignedByMe      Assignment[] @relation("AssignmentAssigner")
   decisions         StepDecision[]
   checkedItems      DossierChecklistItem[]
+  notifications     Notification[]
+  notificationPrefs NotificationPreference[]
 
   @@index([managerId])
   @@index([orgUnitId])
@@ -414,6 +416,7 @@ model Dossier {
   steps       DossierStep[]
   assignments Assignment[]
   decisions   StepDecision[]
+  escalations Escalation[]
 
   @@index([status])
   @@index([branchId])
@@ -623,6 +626,7 @@ model Assignment {
   replaces   Assignment? @relation("AssignmentReplacement", fields: [replacesId], references: [id])
   replacedBy Assignment? @relation("AssignmentReplacement")
   statusHistory StatusHistory[]
+  escalations   Escalation[]
 
   @@index([userId, active])
   @@index([dossierId])
@@ -677,6 +681,132 @@ model StepDecision {
 
   @@index([stepId])
   @@map("step_decisions")
+}
+
+// ============================================================================
+// L3 — Notifications, relances et escalades (M11, CDC §17)
+// ============================================================================
+
+enum NotificationCategory {
+  DOSSIER
+  WORKFLOW
+  CONTROLE
+  VALIDATION
+  ESCALADE
+  ATTENTION
+  SYSTEME
+}
+
+enum EscalationTrigger {
+  NOT_RECEIVED
+  SLA_NEAR
+  SLA_OVERDUE
+  INACTIVE
+  BLOCKED
+  WAITING_LONG
+  CONTROL_LATE
+  CORRECTION_LATE
+  VALIDATION_LATE
+  REPEATED_CORRECTIONS
+}
+
+enum EmailStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+/// Notification interne (canal « in-app ») ; l'e-mail est dérivé selon les préférences.
+model Notification {
+  id           String               @id @default(uuid()) @db.Uuid
+  userId       String               @db.Uuid
+  category     NotificationCategory
+  type         String               @db.VarChar(60)
+  title        String
+  body         String?
+  link         String?
+  priority     Priority             @default(NORMALE)
+  dossierId    String?              @db.Uuid
+  assignmentId String?              @db.Uuid
+  escalationId String?              @db.Uuid
+  /// Empêche la répétition d'une même notification (ex. même escalade, même niveau).
+  dedupKey     String?              @db.VarChar(160)
+  readAt       DateTime?            @db.Timestamptz(3)
+  emailStatus  EmailStatus          @default(SKIPPED)
+  createdAt    DateTime             @default(now()) @db.Timestamptz(3)
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  escalation Escalation? @relation(fields: [escalationId], references: [id])
+
+  @@unique([userId, dedupKey])
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  userId   String               @db.Uuid
+  category NotificationCategory
+  internal Boolean              @default(true)
+  email    Boolean              @default(true)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, category])
+  @@map("notification_preferences")
+}
+
+/// ESCALATION — trace d'un dépassement de seuil et de sa remontée hiérarchique (CA-09).
+model Escalation {
+  id                 String            @id @default(uuid()) @db.Uuid
+  dossierId          String            @db.Uuid
+  assignmentId       String?           @db.Uuid
+  stepId             String?           @db.Uuid
+  trigger            EscalationTrigger
+  level              Int               @default(1)
+  maxLevel           Int
+  /// Destinataires du niveau courant.
+  targetUserIds      String[]          @db.Uuid
+  detail             Json?
+  firstDetectedAt    DateTime          @default(now()) @db.Timestamptz(3)
+  lastNotifiedAt     DateTime          @default(now()) @db.Timestamptz(3)
+  /// Prochaine relance ou passage au niveau supérieur.
+  nextActionAt       DateTime?         @db.Timestamptz(3)
+  notificationCount  Int               @default(0)
+  acknowledgedAt     DateTime?         @db.Timestamptz(3)
+  acknowledgedById   String?           @db.Uuid
+  acknowledgeComment String?
+  resolvedAt         DateTime?         @db.Timestamptz(3)
+  createdAt          DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @db.Timestamptz(3)
+
+  dossier       Dossier        @relation(fields: [dossierId], references: [id])
+  assignment    Assignment?    @relation(fields: [assignmentId], references: [id])
+  notifications Notification[]
+
+  @@index([assignmentId, trigger, resolvedAt])
+  @@index([dossierId, resolvedAt])
+  @@index([resolvedAt, nextActionAt])
+  @@map("escalations")
+}
+
+/// File d'envoi des e-mails (traitée par un job ; tolérante aux pannes SMTP).
+model EmailOutbox {
+  id             String      @id @default(uuid()) @db.Uuid
+  toEmail        String
+  toUserId       String?     @db.Uuid
+  subject        String
+  text           String
+  html           String?
+  notificationId String?     @db.Uuid
+  status         EmailStatus @default(PENDING)
+  attempts       Int         @default(0)
+  lastError      String?
+  sentAt         DateTime?   @db.Timestamptz(3)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@map("email_outbox")
 }
 
 /// EVENT — Event Log métier et audit (CDC §21). Append-only, chaîné par SHA-256.
