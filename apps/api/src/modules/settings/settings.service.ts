@@ -1,0 +1,59 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../../common/prisma/prisma.service';
+
+/** Paramètres par défaut (PN-07 : seuils et délais configurables sans développement). */
+export const DEFAULT_SETTINGS: Record<string, { value: unknown; description: string }> = {
+  'security.max_failed_logins': { value: 5, description: 'Tentatives de connexion avant verrouillage' },
+  'security.lock_minutes': { value: 15, description: 'Durée de verrouillage du compte (minutes)' },
+  'monitoring.inactivity_hours': { value: 48, description: 'Seuil « sans activité » (heures)' },
+  'monitoring.sla_risk_percent': { value: 80, description: '% du SLA consommé déclenchant « à risque »' },
+  'monitoring.blocked_hours': { value: 24, description: 'Seuil de blocage prolongé (heures)' },
+  'monitoring.waiting_hours': { value: 72, description: 'Seuil d’attente longue (heures)' },
+  'monitoring.control_delay_hours': { value: 24, description: 'Délai de contrôle après soumission (heures)' },
+  'monitoring.max_correction_cycles': { value: 2, description: 'Cycles de correction avant alerte' },
+  'workflow.default_step_sla_hours': { value: 72, description: 'SLA par défaut d’une étape sans SLA (heures)' },
+};
+
+@Injectable()
+export class SettingsService {
+  private cache = new Map<string, { value: unknown; expires: number }>();
+  private static readonly TTL_MS = 30_000;
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  async get<T>(key: string): Promise<T> {
+    const hit = this.cache.get(key);
+    if (hit && hit.expires > Date.now()) return hit.value as T;
+    const row = await this.prisma.setting.findUnique({ where: { key } });
+    const value = row ? row.value : DEFAULT_SETTINGS[key]?.value;
+    this.cache.set(key, { value, expires: Date.now() + SettingsService.TTL_MS });
+    return value as T;
+  }
+
+  async getNumber(key: string): Promise<number> {
+    const v = await this.get<unknown>(key);
+    return typeof v === 'number' ? v : Number(v);
+  }
+
+  async list() {
+    const rows = await this.prisma.setting.findMany({ orderBy: { key: 'asc' } });
+    const known = new Map(rows.map((r) => [r.key, r]));
+    return Object.entries(DEFAULT_SETTINGS).map(([key, def]) => ({
+      key,
+      value: known.get(key)?.value ?? def.value,
+      defaultValue: def.value,
+      description: def.description,
+      updatedAt: known.get(key)?.updatedAt ?? null,
+    }));
+  }
+
+  async set(key: string, value: unknown, description?: string) {
+    const row = await this.prisma.setting.upsert({
+      where: { key },
+      create: { key, value: value as never, description: description ?? DEFAULT_SETTINGS[key]?.description },
+      update: { value: value as never, ...(description ? { description } : {}) },
+    });
+    this.cache.delete(key);
+    return row;
+  }
+}

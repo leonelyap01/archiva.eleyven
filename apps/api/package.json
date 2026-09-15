@@ -1,0 +1,53 @@
+{
+  "name": "@sigtaf/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "prisma generate && nest build",
+    "start": "node dist/main.js",
+    "start:dev": "nest start --watch",
+    "prisma:generate": "node --env-file-if-exists=../../.env ../../node_modules/prisma/build/index.js generate",
+    "migrate:dev": "node --env-file-if-exists=../../.env ../../node_modules/prisma/build/index.js migrate dev",
+    "migrate:deploy": "node --env-file-if-exists=../../.env ../../node_modules/prisma/build/index.js migrate deploy",
+    "seed": "node --env-file-if-exists=../../.env -r ts-node/register/transpile-only prisma/seed.ts",
+    "test": "node --env-file-if-exists=../../.env ../../node_modules/jest/bin/jest.js --runInBand",
+    "test:unit": "node ../../node_modules/jest/bin/jest.js --runInBand --testPathPatterns src/",
+    "test:e2e": "node --env-file-if-exists=../../.env ../../node_modules/jest/bin/jest.js --runInBand --testPathPatterns test/",
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "migrate:status": "node --env-file-if-exists=../../.env ../../node_modules/prisma/build/index.js migrate status"
+  },
+  "prisma": {
+    "seed": "node --env-file-if-exists=../../.env -r ts-node/register/transpile-only prisma/seed.ts"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/jwt": "^11.0.0",
+    "@nestjs/platform-express": "^11.1.0",
+    "@nestjs/swagger": "^11.2.0",
+    "@nestjs/throttler": "^6.4.0",
+    "@node-rs/argon2": "^2.0.2",
+    "@prisma/client": "~6.19.0",
+    "cookie-parser": "^1.4.7",
+    "helmet": "^8.1.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.0",
+    "@nestjs/schematics": "^11.0.0",
+    "@nestjs/testing": "^11.1.0",
+    "@types/cookie-parser": "^1.4.8",
+    "@types/express": "^5.0.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.15.0",
+    "@types/supertest": "^6.0.3",
+    "jest": "^30.0.0",
+    "prisma": "~6.19.0",
+    "supertest": "^7.1.0",
+    "ts-jest": "^29.4.0",
+    "ts-node": "^10.9.2",
+    "typescript": "~5.9.3"
+  }
+}

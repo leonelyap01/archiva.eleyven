@@ -1,0 +1,43 @@
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { EventLogModule } from './common/events/event-log.module';
+import { PrismaModule } from './common/prisma/prisma.module';
+import { AuditModule } from './modules/audit/audit.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
+import { DossiersModule } from './modules/dossiers/dossiers.module';
+import { HealthController } from './modules/health.controller';
+import { OrgModule } from './modules/org/org.module';
+import { ReferentialsModule } from './modules/referentials/referentials.module';
+import { ScopeModule } from './modules/scope/scope.module';
+import { SettingsModule } from './modules/settings/settings.module';
+import { SupervisionModule } from './modules/supervision/supervision.module';
+import { UsersModule } from './modules/users/users.module';
+import { WorkflowModule } from './modules/workflow/workflow.module';
+
+@Module({
+  imports: [
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
+    PrismaModule,
+    EventLogModule,
+    SettingsModule,
+    AuthModule,
+    ScopeModule,
+    UsersModule,
+    OrgModule,
+    ReferentialsModule,
+    DossiersModule,
+    WorkflowModule,
+    SupervisionModule,
+    AuditModule,
+  ],
+  controllers: [HealthController],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
+  ],
+})
+export class AppModule {}

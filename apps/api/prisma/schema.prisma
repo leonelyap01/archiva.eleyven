@@ -1,0 +1,709 @@
+// SIGTAF — Modèle de données logique (CDC §20), lots L0 → L2.
+// Conventions :
+//  - identifiants UUID, horodatages timestamptz(3) produits côté serveur (PN-01, ENF-05) ;
+//  - aucune suppression physique des objets métier (RM-013) : champs deactivatedAt / cancelledAt ;
+//  - la table events est append-only et chaînée par empreinte (trigger SQL, cf. migration).
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgcrypto, postgis]
+}
+
+// ============================================================================
+// L0 — Organisation, IAM, référentiels (M01, M14)
+// ============================================================================
+
+/// Niveaux hiérarchiques de référence (CDC §6). L'ordre de l'enum = ordre croissant.
+enum HierarchyLevel {
+  EMPLOYE
+  N1
+  N2
+  DIRECTION
+  DG
+  DGG
+  PDG
+}
+
+enum OrgUnitType {
+  SIEGE
+  DIRECTION
+  DEPARTEMENT
+  SERVICE
+  SUCCURSALE
+  EQUIPE
+}
+
+model Branch {
+  id           String    @id @default(uuid()) @db.Uuid
+  code         String    @unique @db.VarChar(10)
+  name         String
+  city         String?
+  address      String?
+  phone        String?
+  isHeadOffice Boolean   @default(false)
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+
+  orgUnits        OrgUnit[]
+  users           User[]
+  dossiers        Dossier[]
+  originDossiers  DossierOrigin[]
+  sequences       DossierSequence[]
+
+  @@map("branches")
+}
+
+/// Structure hiérarchique paramétrable (ORGANIZATION). Arbre via parentId.
+model OrgUnit {
+  id        String      @id @default(uuid()) @db.Uuid
+  code      String      @unique @db.VarChar(30)
+  name      String
+  type      OrgUnitType
+  parentId  String?     @db.Uuid
+  branchId  String?     @db.Uuid
+  managerId String?     @db.Uuid
+  active    Boolean     @default(true)
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime    @updatedAt @db.Timestamptz(3)
+
+  parent   OrgUnit?  @relation("OrgTree", fields: [parentId], references: [id])
+  children OrgUnit[] @relation("OrgTree")
+  branch   Branch?   @relation(fields: [branchId], references: [id])
+  manager  User?     @relation("OrgUnitManager", fields: [managerId], references: [id])
+  members  User[]    @relation("OrgUnitMembers")
+  dossiers Dossier[]
+  originDossiers DossierOrigin[]
+
+  @@index([parentId])
+  @@map("org_units")
+}
+
+/// USER / EMPLOYEE : compte et identité métier.
+model User {
+  id             String         @id @default(uuid()) @db.Uuid
+  email          String         @unique
+  passwordHash   String
+  firstName      String
+  lastName       String
+  jobTitle       String?
+  phone          String?
+  matricule      String?        @unique
+  hierarchyLevel HierarchyLevel @default(EMPLOYE)
+  orgUnitId      String?        @db.Uuid
+  branchId       String?        @db.Uuid
+  /// N+1 direct. La chaîne N+1 → N+2 → … est obtenue récursivement.
+  managerId      String?        @db.Uuid
+  hourlyCost     Decimal?       @db.Decimal(12, 2)
+  mustChangePassword Boolean    @default(true)
+  failedLogins   Int            @default(0)
+  lockedUntil    DateTime?      @db.Timestamptz(3)
+  lastLoginAt    DateTime?      @db.Timestamptz(3)
+  deactivatedAt  DateTime?      @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+
+  orgUnit      OrgUnit?  @relation("OrgUnitMembers", fields: [orgUnitId], references: [id])
+  branch       Branch?   @relation(fields: [branchId], references: [id])
+  manager      User?     @relation("UserManager", fields: [managerId], references: [id])
+  subordinates User[]    @relation("UserManager")
+  managedUnits OrgUnit[] @relation("OrgUnitManager")
+
+  roles             UserRole[]
+  sessions          Session[]
+  delegationsGiven  Delegation[] @relation("DelegationFrom")
+  delegationsTaken  Delegation[] @relation("DelegationTo")
+  ownedDossiers     Dossier[]    @relation("DossierOwner")
+  createdDossiers   Dossier[]    @relation("DossierCreator")
+  qualifiedDossiers Dossier[]    @relation("DossierQualifier")
+  initiatedOrigins  DossierOrigin[]
+  responsibleSteps  DossierStep[]
+  assignments       Assignment[] @relation("AssignmentUser")
+  assignedByMe      Assignment[] @relation("AssignmentAssigner")
+  decisions         StepDecision[]
+  checkedItems      DossierChecklistItem[]
+
+  @@index([managerId])
+  @@index([orgUnitId])
+  @@map("users")
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique @db.VarChar(50)
+  name        String
+  description String?
+  /// Rôle système non supprimable (ex. ADMIN).
+  system      Boolean  @default(false)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@map("roles")
+}
+
+/// Catalogue des permissions (codes stables, ex. "dossier.create"). Alimenté par le seed.
+model Permission {
+  code        String @id @db.VarChar(80)
+  module      String @db.VarChar(10)
+  description String
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId         String @db.Uuid
+  permissionCode String @db.VarChar(80)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionCode], references: [code])
+
+  @@id([roleId, permissionCode])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId    String   @db.Uuid
+  roleId    String   @db.Uuid
+  grantedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id])
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+/// Suppléance / délégation temporaire de périmètre et de droits (CDC §8 « Suppléant »).
+model Delegation {
+  id         String    @id @default(uuid()) @db.Uuid
+  fromUserId String    @db.Uuid
+  toUserId   String    @db.Uuid
+  startsAt   DateTime  @db.Timestamptz(3)
+  endsAt     DateTime  @db.Timestamptz(3)
+  reason     String
+  revokedAt  DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  fromUser User @relation("DelegationFrom", fields: [fromUserId], references: [id])
+  toUser   User @relation("DelegationTo", fields: [toUserId], references: [id])
+
+  @@index([toUserId, startsAt, endsAt])
+  @@map("delegations")
+}
+
+/// Session d'authentification (refresh token rotatif, stocké haché). session_id de l'Event Log.
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  refreshTokenHash String    @unique
+  ip               String?
+  userAgent        String?
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  lastUsedAt       DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt        DateTime  @db.Timestamptz(3)
+  revokedAt        DateTime? @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+// ----------------------------------------------------------------------------
+// Référentiels métier
+// ----------------------------------------------------------------------------
+
+enum ClientType {
+  PERSONNE_PHYSIQUE
+  PERSONNE_MORALE
+  ADMINISTRATION
+}
+
+model Client {
+  id          String     @id @default(uuid()) @db.Uuid
+  code        String     @unique @db.VarChar(20)
+  type        ClientType
+  name        String
+  firstName   String?
+  idDocument  String?
+  taxNumber   String?
+  phone       String?
+  email       String?
+  address     String?
+  city        String?
+  notes       String?
+  deactivatedAt DateTime? @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @db.Timestamptz(3)
+
+  dossiers Dossier[]
+
+  @@index([name])
+  @@map("clients")
+}
+
+model Partner {
+  id            String    @id @default(uuid()) @db.Uuid
+  code          String    @unique @db.VarChar(20)
+  name          String
+  conventionRef String?
+  contactName   String?
+  phone         String?
+  email         String?
+  deactivatedAt DateTime? @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+
+  origins DossierOrigin[]
+
+  @@map("partners")
+}
+
+/// Apporteur / intermédiaire / prescripteur (REFERRER).
+model Referrer {
+  id                String    @id @default(uuid()) @db.Uuid
+  code              String    @unique @db.VarChar(20)
+  name              String
+  phone             String?
+  email             String?
+  remunerationRules String?
+  deactivatedAt     DateTime? @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
+
+  origins DossierOrigin[]
+
+  @@map("referrers")
+}
+
+/// Type de prestation (bornage, morcellement, lotissement, levé topographique…).
+model ServiceType {
+  id                 String    @id @default(uuid()) @db.Uuid
+  code               String    @unique @db.VarChar(20)
+  name               String
+  description        String?
+  defaultSlaDays     Int?
+  workflowTemplateId String?   @db.Uuid
+  active             Boolean   @default(true)
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @db.Timestamptz(3)
+
+  workflowTemplate WorkflowTemplate? @relation(fields: [workflowTemplateId], references: [id])
+  checklistItems   ServiceChecklistItem[]
+  dossiers         Dossier[]
+
+  @@map("service_types")
+}
+
+/// Pièces et informations obligatoires à la qualification, par type de prestation (CDC §7.2).
+model ServiceChecklistItem {
+  id            String  @id @default(uuid()) @db.Uuid
+  serviceTypeId String  @db.Uuid
+  label         String
+  mandatory     Boolean @default(true)
+  position      Int     @default(0)
+
+  serviceType ServiceType @relation(fields: [serviceTypeId], references: [id], onDelete: Cascade)
+
+  @@map("service_checklist_items")
+}
+
+/// Paramètres configurables (seuils, délais…) — PN-07.
+model Setting {
+  key         String   @id @db.VarChar(80)
+  value       Json
+  description String?
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("settings")
+}
+
+// ============================================================================
+// L1 — Dossier & qualification (M03), origine (M02)
+// ============================================================================
+
+enum DossierStatus {
+  EN_QUALIFICATION
+  EN_COURS
+  TERMINE
+  ANNULE
+}
+
+enum Priority {
+  BASSE
+  NORMALE
+  HAUTE
+  CRITIQUE
+}
+
+enum OriginCode {
+  SIEGE
+  SUCCURSALE
+  CLIENT
+  RECOMMANDATION
+  PARTENAIRE
+  APPORTEUR
+  INTERNE
+}
+
+/// DOSSIER : objet métier central (vue 360°).
+model Dossier {
+  id                 String        @id @default(uuid()) @db.Uuid
+  /// Identifiant unique non ambigu : SIG-{BRANCHE}-{AAAA}-{NNNNN} (CA-01).
+  reference          String        @unique @db.VarChar(40)
+  title              String
+  description        String?
+  status             DossierStatus @default(EN_QUALIFICATION)
+  priority           Priority      @default(NORMALE)
+  urgent             Boolean       @default(false)
+  clientId           String        @db.Uuid
+  serviceTypeId      String        @db.Uuid
+  branchId           String        @db.Uuid
+  orgUnitId          String        @db.Uuid
+  ownerId            String        @db.Uuid
+  createdById        String        @db.Uuid
+
+  // Localisation administrative & foncière (préparation L6 SIG)
+  landReference      String?       @db.VarChar(80)
+  region             String?
+  department         String?
+  district           String?
+  locality           String?
+  latitude           Decimal?      @db.Decimal(10, 7)
+  longitude          Decimal?      @db.Decimal(10, 7)
+  areaSqm            Decimal?      @db.Decimal(14, 2)
+
+  estimatedCost      Decimal?      @db.Decimal(14, 2)
+  estimatedDelayDays Int?
+  quotedPrice        Decimal?      @db.Decimal(14, 2)
+  dueAt              DateTime?     @db.Timestamptz(3)
+
+  qualifiedAt        DateTime?     @db.Timestamptz(3)
+  qualifiedById      String?       @db.Uuid
+  closedAt           DateTime?     @db.Timestamptz(3)
+  cancelledAt        DateTime?     @db.Timestamptz(3)
+  cancelReason       String?
+  reopenCount        Int           @default(0)
+  lastActivityAt     DateTime      @default(now()) @db.Timestamptz(3)
+  /// Verrouillage optimiste.
+  version            Int           @default(1)
+  createdAt          DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
+
+  client      Client      @relation(fields: [clientId], references: [id])
+  serviceType ServiceType @relation(fields: [serviceTypeId], references: [id])
+  branch      Branch      @relation(fields: [branchId], references: [id])
+  orgUnit     OrgUnit     @relation(fields: [orgUnitId], references: [id])
+  owner       User        @relation("DossierOwner", fields: [ownerId], references: [id])
+  createdBy   User        @relation("DossierCreator", fields: [createdById], references: [id])
+  qualifiedBy User?       @relation("DossierQualifier", fields: [qualifiedById], references: [id])
+
+  origin      DossierOrigin?
+  checklist   DossierChecklistItem[]
+  steps       DossierStep[]
+  assignments Assignment[]
+  decisions   StepDecision[]
+
+  @@index([status])
+  @@index([branchId])
+  @@index([orgUnitId])
+  @@index([ownerId])
+  @@index([clientId])
+  @@index([landReference])
+  @@map("dossiers")
+}
+
+/// DOSSIER_ORIGIN (CDC §7.1) — obligatoire (RM-001). Champs requis selon le code, validés par l'API.
+model DossierOrigin {
+  dossierId         String     @id @db.Uuid
+  code              OriginCode
+  channel           String?
+  originBranchId    String?    @db.Uuid
+  originOrgUnitId   String?    @db.Uuid
+  initiatorUserId   String?    @db.Uuid
+  campaign          String?
+  recommendedByName String?
+  relationship      String?
+  partnerId         String?    @db.Uuid
+  partnerReference  String?
+  referrerId        String?    @db.Uuid
+  referrerReference String?
+  notes             String?
+  occurredAt        DateTime   @default(now()) @db.Timestamptz(3)
+
+  dossier       Dossier   @relation(fields: [dossierId], references: [id])
+  originBranch  Branch?   @relation(fields: [originBranchId], references: [id])
+  originOrgUnit OrgUnit?  @relation(fields: [originOrgUnitId], references: [id])
+  initiator     User?     @relation(fields: [initiatorUserId], references: [id])
+  partner       Partner?  @relation(fields: [partnerId], references: [id])
+  referrer      Referrer? @relation(fields: [referrerId], references: [id])
+
+  @@index([code])
+  @@map("dossier_origins")
+}
+
+/// Compteur atomique des références par succursale et par année.
+model DossierSequence {
+  branchId  String @db.Uuid
+  year      Int
+  lastValue Int    @default(0)
+
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@id([branchId, year])
+  @@map("dossier_sequences")
+}
+
+model DossierChecklistItem {
+  id          String    @id @default(uuid()) @db.Uuid
+  dossierId   String    @db.Uuid
+  label       String
+  mandatory   Boolean   @default(true)
+  position    Int       @default(0)
+  checked     Boolean   @default(false)
+  checkedById String?   @db.Uuid
+  checkedAt   DateTime? @db.Timestamptz(3)
+  comment     String?
+
+  dossier   Dossier @relation(fields: [dossierId], references: [id])
+  checkedBy User?   @relation(fields: [checkedById], references: [id])
+
+  @@index([dossierId])
+  @@map("dossier_checklist_items")
+}
+
+// ============================================================================
+// L2 — Workflow, affectations, statuts, horodatage (M04), Event Log (M06)
+// ============================================================================
+
+model WorkflowTemplate {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique @db.VarChar(30)
+  name        String
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  steps        WorkflowStepTemplate[]
+  serviceTypes ServiceType[]
+
+  @@map("workflow_templates")
+}
+
+model WorkflowStepTemplate {
+  id                   String  @id @default(uuid()) @db.Uuid
+  templateId           String  @db.Uuid
+  position             Int
+  code                 String  @db.VarChar(30)
+  name                 String
+  description          String?
+  slaHours             Int?
+  requiresControl      Boolean @default(false)
+  requiresValidation   Boolean @default(false)
+  /// PN-04 : l'exécutant ne peut pas contrôler / valider son propre travail.
+  segregationOfDuties  Boolean @default(true)
+
+  template WorkflowTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  steps    DossierStep[]
+
+  @@unique([templateId, position])
+  @@map("workflow_step_templates")
+}
+
+enum StepStatus {
+  A_VENIR
+  ACTIVE
+  TERMINEE
+  ANNULEE
+}
+
+/// Instance d'étape de workflow pour un dossier (WORKFLOW_STEP).
+model DossierStep {
+  id                  String     @id @default(uuid()) @db.Uuid
+  dossierId           String     @db.Uuid
+  templateStepId      String?    @db.Uuid
+  position            Int
+  code                String     @db.VarChar(30)
+  name                String
+  status              StepStatus @default(A_VENIR)
+  /// Responsable d'étape (RM-003) — obligatoire lorsque l'étape est ACTIVE.
+  responsibleId       String?    @db.Uuid
+  slaHours            Int?
+  requiresControl     Boolean    @default(false)
+  requiresValidation  Boolean    @default(false)
+  segregationOfDuties Boolean    @default(true)
+  dueAt               DateTime?  @db.Timestamptz(3)
+  activatedAt         DateTime?  @db.Timestamptz(3)
+  completedAt         DateTime?  @db.Timestamptz(3)
+  createdAt           DateTime   @default(now()) @db.Timestamptz(3)
+
+  dossier      Dossier               @relation(fields: [dossierId], references: [id])
+  templateStep WorkflowStepTemplate? @relation(fields: [templateStepId], references: [id])
+  responsible  User?                 @relation(fields: [responsibleId], references: [id])
+  assignments  Assignment[]
+  decisions    StepDecision[]
+
+  @@unique([dossierId, position])
+  @@map("dossier_steps")
+}
+
+enum AssignmentRole {
+  EXECUTANT
+  CONTROLEUR
+  VALIDEUR
+  OBSERVATEUR
+  SUPPLEANT
+}
+
+/// Statuts d'affectation (CDC §9).
+enum AssignmentStatus {
+  OUVERT
+  RECU
+  EN_COURS
+  EN_ATTENTE
+  BLOQUE
+  A_CONTROLER
+  A_CORRIGER
+  EN_VALIDATION
+  VALIDE
+  TERMINE
+  ANNULE
+}
+
+/// ASSIGNMENT : affectation et responsabilité, avec tous les horodatages du §9.1.
+/// Une réaffectation clôt l'affectation (active=false) et en crée une nouvelle (RM-005).
+model Assignment {
+  id              String           @id @default(uuid()) @db.Uuid
+  dossierId       String           @db.Uuid
+  stepId          String           @db.Uuid
+  userId          String           @db.Uuid
+  role            AssignmentRole
+  status          AssignmentStatus @default(OUVERT)
+  active          Boolean          @default(true)
+  assignedById    String           @db.Uuid
+  instructions    String?
+  statusReason    String?
+  correctionCycles Int             @default(0)
+  replacesId      String?          @unique @db.Uuid
+  endReason       String?
+
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  receivedAt      DateTime? @db.Timestamptz(3)
+  acknowledgedAt  DateTime? @db.Timestamptz(3)
+  startedAt       DateTime? @db.Timestamptz(3)
+  pausedAt        DateTime? @db.Timestamptz(3)
+  resumedAt       DateTime? @db.Timestamptz(3)
+  submittedAt     DateTime? @db.Timestamptz(3)
+  controlledAt    DateTime? @db.Timestamptz(3)
+  returnedAt      DateTime? @db.Timestamptz(3)
+  correctedAt     DateTime? @db.Timestamptz(3)
+  validatedAt     DateTime? @db.Timestamptz(3)
+  completedAt     DateTime? @db.Timestamptz(3)
+  endedAt         DateTime? @db.Timestamptz(3)
+  dueAt           DateTime? @db.Timestamptz(3)
+  lastActivityAt  DateTime  @default(now()) @db.Timestamptz(3)
+  version         Int       @default(1)
+
+  dossier    Dossier     @relation(fields: [dossierId], references: [id])
+  step       DossierStep @relation(fields: [stepId], references: [id])
+  user       User        @relation("AssignmentUser", fields: [userId], references: [id])
+  assignedBy User        @relation("AssignmentAssigner", fields: [assignedById], references: [id])
+  replaces   Assignment? @relation("AssignmentReplacement", fields: [replacesId], references: [id])
+  replacedBy Assignment? @relation("AssignmentReplacement")
+  statusHistory StatusHistory[]
+
+  @@index([userId, active])
+  @@index([dossierId])
+  @@index([stepId])
+  @@map("assignments")
+}
+
+/// STATUS_HISTORY — trace avant/après de chaque changement de statut d'affectation (CA-03).
+model StatusHistory {
+  id           String            @id @default(uuid()) @db.Uuid
+  assignmentId String            @db.Uuid
+  fromStatus   AssignmentStatus?
+  toStatus     AssignmentStatus
+  actorId      String            @db.Uuid
+  reason       String?
+  occurredAt   DateTime          @default(now()) @db.Timestamptz(3)
+
+  assignment Assignment @relation(fields: [assignmentId], references: [id])
+
+  @@index([assignmentId, occurredAt])
+  @@map("status_history")
+}
+
+enum DecisionType {
+  CONTROLE
+  VALIDATION
+}
+
+enum DecisionResult {
+  CONFORME
+  NON_CONFORME
+  VALIDE
+  REJETE
+}
+
+/// Décision de contrôle ou de validation (VALIDATION, forme minimale L2 ; enrichie en L4).
+model StepDecision {
+  id           String         @id @default(uuid()) @db.Uuid
+  dossierId    String         @db.Uuid
+  stepId       String         @db.Uuid
+  assignmentId String         @db.Uuid
+  type         DecisionType
+  result       DecisionResult
+  actorId      String         @db.Uuid
+  comment      String?
+  cycle        Int
+  decidedAt    DateTime       @default(now()) @db.Timestamptz(3)
+
+  dossier Dossier     @relation(fields: [dossierId], references: [id])
+  step    DossierStep @relation(fields: [stepId], references: [id])
+  actor   User        @relation(fields: [actorId], references: [id])
+
+  @@index([stepId])
+  @@map("step_decisions")
+}
+
+/// EVENT — Event Log métier et audit (CDC §21). Append-only, chaîné par SHA-256.
+/// Les colonnes seq, prev_hash, hash et occurred_at sont renseignées par trigger SQL.
+model Event {
+  id            String   @id @default(uuid()) @db.Uuid
+  seq           BigInt   @unique @default(autoincrement())
+  eventType     String   @db.VarChar(80)
+  entityType    String   @db.VarChar(40)
+  entityId      String   @db.Uuid
+  dossierId     String?  @db.Uuid
+  actorId       String?  @db.Uuid
+  occurredAt    DateTime @default(now()) @db.Timestamptz(6)
+  oldState      Json?
+  newState      Json?
+  reason        String?
+  requestId     String?  @db.VarChar(64)
+  correlationId String?  @db.VarChar(64)
+  sessionId     String?  @db.Uuid
+  ip            String?  @db.VarChar(64)
+  userAgent     String?
+  prevHash      String?  @db.Char(64)
+  hash          String   @default("") @db.Char(64)
+
+  @@index([dossierId, occurredAt])
+  @@index([entityType, entityId])
+  @@index([actorId, occurredAt])
+  @@index([eventType])
+  @@map("events")
+}
