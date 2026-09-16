@@ -2,7 +2,7 @@
 
 Plateforme SaaS **multi-cabinets** pour les Géomètres-Experts de **Côte d’Ivoire** (chaque cabinet, avec ses succursales,
 dispose de son espace et de **sa propre base de données**), réalisée d'après le
-[cahier des charges maître V1.0](CDC_SIGTAF_MAITRE_V1_0-1.docx). Ce dépôt couvre les **lots L0 → L6**
+[cahier des charges maître V1.0](CDC_SIGTAF_MAITRE_V1_0-1.docx). Ce dépôt couvre les **lots L0 → L7**
 du backlog (§32) : IAM et référentiels, création/qualification/registre des dossiers, workflow,
 affectations, statuts horodatés, Event Log, Control Tower, notifications multi-canal, relances et
 escalades hiérarchiques planifiées (matrice §17), GED versionnée avec empreintes, contrôle qualité
@@ -10,7 +10,9 @@ structuré (checklists, non-conformités, corrections rattachées, contre-contr�
 RM-012), gestion financière (budget, engagements, dépenses, temps, alertes, facturation, encaissements,
 marge, reporting, export comptable) et **SIG** : objets fonciers avec géométries PostGIS versionnées,
 carte des dossiers, recherche par zone ou identifiant foncier, couches paramétrables, plans rattachés,
-import/export GeoJSON.
+import/export GeoJSON, et **reporting / Control Tower consolidée** : KPI du §18 par période et par
+niveau hiérarchique, tendances, comparatif des succursales, prestations, équipes et contrôleurs,
+drill-down jusqu’au dossier et export CSV.
 
 ## Plateforme multi-cabinets
 
@@ -60,7 +62,7 @@ docker compose up -d mailpit    # SMTP de dev : e-mails capturés sur http://loc
 npm run prisma:generate -w apps/api          # clients Prisma cabinet + plateforme
 npm run platform:migrate:deploy -w apps/api  # base plateforme (créée par infra/postgres/init sur un volume neuf)
 npm run migrate:dev -w apps/api              # base du cabinet de démonstration (DATABASE_URL)
-npm run seed -w apps/api                     # référentiels, organisation et dossiers de démonstration
+npm run seed -w apps/api                     # référentiels, organisation, dossiers et 12 mois d’historique de démonstration
 npm run platform:seed -w apps/api            # opérateur plateforme + enregistrement du cabinet « demo »
 npm run dev:api                              # http://localhost:4100  (Swagger : /docs)
 npm run dev:web                              # http://localhost:3100
@@ -91,10 +93,15 @@ Comptes du cabinet `demo` (mot de passe commun : `SEED_DEFAULT_PASSWORD`, `Chang
 | `auditeur@sigtaf.local` | Auditeur | lecture globale, vérification d'intégrité |
 | `compta@sigtaf.local` | Comptable | factures, règlements, reporting, export comptable |
 
+Le reporting (`/reporting`) s’adapte au périmètre : vision consolidée pour `admin`, `dg`, `pdg` et `auditeur`,
+succursale pour `resp.yam` / `resp.bke`, équipe pour `chef.topo` / `chef.foncier`, activité personnelle pour les agents.
+Le seed ajoute environ 110 dossiers clôturés sur 12 mois (étapes, contrôles, blocages, temps, dépenses, factures,
+règlements) pour que les tendances soient lisibles.
+
 ## Tests
 
 ```bash
-npm run test:unit -w apps/api   # règles pures : affectations, escalades, qualité, finance, SIG, SaaS (sans base)
+npm run test:unit -w apps/api   # règles pures : affectations, escalades, qualité, finance, SIG, reporting, SaaS (sans base)
 npm run test:e2e  -w apps/api   # CA-01 → CA-10 (cabinet demo) + inscription, provisionnement, cloisonnement, quotas
 ```
 

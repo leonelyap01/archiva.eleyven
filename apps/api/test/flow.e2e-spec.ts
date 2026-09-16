@@ -297,6 +297,8 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
   it('L3 / CA-09 : le job de surveillance crée des escalades tracées et notifie la hiérarchie', async () => {
     const run = await as('admin').post('/admin/monitoring/run').expect(201);
     expect(run.body.scanned).toBeGreaterThan(0);
+    // Relance immédiate : les notifications déjà émises (même dedupKey) sont ignorées sans annuler la transaction.
+    await as('admin').post('/admin/monitoring/run').expect(201);
 
     const list = await as('chef.topo').get('/supervision/escalations?active=true').expect(200);
     expect(list.body.total).toBeGreaterThan(0);
@@ -605,5 +607,63 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     const types = (await as('chef.topo').get(`/dossiers/${dossierId}/timeline`).expect(200)).body.map((e: { eventType: string }) => e.eventType);
     expect(types).toEqual(expect.arrayContaining(['LAND_OBJECT.CREATED', 'LAND_OBJECT.LINKED', 'LAND_GEOMETRY.VERSION_ADDED', 'LAND_OBJECT.IMPORTED', 'LAND_OBJECT.UNLINKED']));
     expect((await as('auditeur').get('/audit/verify').expect(200)).body.ok).toBe(true);
+  });
+
+  it('L7 / §18 — reporting : KPI par périmètre, tendances, comparatif, drill-down, export', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    type Row = { key: string; label: string; slaRate: number | null; dossiersActive: number };
+
+    // Vision consolidée (administrateur) : tous les indicateurs, finances comprises.
+    const s = await as('admin').get('/reporting/summary').expect(200);
+    expect(s.body.scope.level).toBe('CABINET');
+    expect(s.body.finance).toBe(true);
+    expect(s.body.indicators.dossiersCreated).toBeGreaterThan(0);
+    expect(s.body.indicators.controls).toBeGreaterThan(0);
+    expect(s.body.indicators.correctionRate).toBeGreaterThan(0);
+    expect(s.body.indicators.revenue).toBeGreaterThan(0);
+    expect(s.body.trend.length).toBeGreaterThanOrEqual(12);
+    expect(s.body.previous).toHaveProperty('slaRate');
+    expect(s.body.backlog.dossiers.length).toBeGreaterThan(0);
+
+    // Drill-down : le contrôle non conforme du parcours L4 et le dossier clôturé sont retrouvés.
+    const nc = await as('admin').get('/reporting/drilldown').query({ metric: 'non-conforming', from: today }).expect(200);
+    expect(nc.body.items.map((i: { dossier: { id: string } }) => i.dossier.id)).toContain(ctx.l4DossierId);
+    const closed = await as('admin').get('/reporting/drilldown').query({ metric: 'closed', from: today }).expect(200);
+    expect(closed.body.items.find((i: { dossier: { id: string } }) => i.dossier.id === ctx.l4DossierId)?.amounts).toBeDefined();
+
+    // Comparatif des succursales et filtre par ligne.
+    const branches = await as('admin').get('/reporting/breakdown').query({ dimension: 'branch' }).expect(200);
+    expect(branches.body.rows.length).toBeGreaterThanOrEqual(2);
+    const sg = branches.body.rows.find((r: Row) => r.label.includes('(SG)'));
+    expect(sg.dossiersActive).toBeGreaterThan(0);
+    const sgOnly = await as('admin').get('/reporting/drilldown').query({ metric: 'closed', dimension: 'branch', key: sg.key }).expect(200);
+    expect(sgOnly.body.items.every((i: { dossier: { reference: string } }) => i.dossier.reference.startsWith('SIG-SG-'))).toBe(true);
+
+    // Registre : dossiers actifs sur la période (cible du drill-down).
+    const reg = await as('admin').get('/dossiers').query({ periodFrom: today, pageSize: 100 }).expect(200);
+    expect(reg.body.items.map((d: { id: string }) => d.id)).toContain(ctx.dossierId);
+
+    // Périmètres : le N+1 ne voit que son équipe ; l'agent ne voit que son activité, sans montants ni export.
+    const team = await as('chef.topo').get('/reporting/breakdown').query({ dimension: 'employee' }).expect(200);
+    const names = team.body.rows.map((r: Row) => r.label);
+    expect(names).toEqual(expect.arrayContaining(['Franck Tanoh']));
+    expect(names).not.toContain('Christelle Brou');
+    const mine = await as('agent1').get('/reporting/summary').expect(200);
+    expect(mine.body.scope.level).toBe('PERSONNEL');
+    expect(mine.body.finance).toBe(false);
+    expect(mine.body.indicators.revenue).toBeNull();
+    expect(mine.body.revenueByOrigin).toEqual([]);
+    expect(mine.body.indicators.dossiersActive).toBeLessThan(s.body.indicators.dossiersActive);
+    await as('agent1').get('/reporting/export.csv').expect(403);
+
+    // Export CSV (auditeur) et contrôles de saisie.
+    const csv = await as('auditeur').get('/reporting/export.csv').query({ dimension: 'serviceType' }).expect(200);
+    expect(csv.headers['content-type']).toContain('text/csv');
+    expect(csv.text).toContain('taux_respect_sla');
+    expect(csv.text).toContain('ca_ht');
+    const bad = await as('admin').get('/reporting/summary').query({ from: '2026-09-10', to: '2026-09-01' }).expect(400);
+    expect(bad.body.error).toBe('PERIOD_INVERTED');
+    await as('admin').get('/reporting/breakdown').query({ dimension: 'inconnu' }).expect(400);
+    await as('admin').get('/reporting/drilldown').query({ metric: 'closed', key: 'x' }).expect(400);
   });
 });

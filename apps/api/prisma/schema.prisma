@@ -463,6 +463,8 @@ model Dossier {
   @@index([ownerId])
   @@index([clientId])
   @@index([landReference])
+  @@index([createdAt])
+  @@index([closedAt])
   @@map("dossiers")
 }
 
@@ -603,6 +605,7 @@ model DossierStep {
   timeEntries  TimeEntry[]
 
   @@unique([dossierId, position])
+  @@index([completedAt])
   @@map("dossier_steps")
 }
 
@@ -677,6 +680,7 @@ model Assignment {
   @@index([userId, active])
   @@index([dossierId])
   @@index([stepId])
+  @@index([completedAt])
   @@map("assignments")
 }
 
@@ -693,6 +697,7 @@ model StatusHistory {
   assignment Assignment @relation(fields: [assignmentId], references: [id])
 
   @@index([assignmentId, occurredAt])
+  @@index([toStatus, occurredAt])
   @@map("status_history")
 }
 
@@ -910,6 +915,7 @@ model Control {
 
   @@index([assignmentId, status])
   @@index([dossierId])
+  @@index([completedAt])
   @@map("controls")
 }
 
@@ -1287,6 +1293,7 @@ model Invoice {
   @@index([dossierId])
   @@index([clientId, status])
   @@index([status, dueAt])
+  @@index([issuedAt])
   @@map("invoices")
 }
 

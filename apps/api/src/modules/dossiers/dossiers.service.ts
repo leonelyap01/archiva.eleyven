@@ -92,6 +92,8 @@ export class DossiersService {
         q.priority ? { priority: q.priority } : {},
         q.urgent === undefined ? {} : { urgent: q.urgent },
         q.overdue ? { dueAt: { lt: now }, status: { in: OPEN_STATUSES } } : {},
+        q.periodTo ? { createdAt: { lte: new Date(q.periodTo.getTime() + 86_399_999) } } : {},
+        q.periodFrom ? { AND: [{ OR: [{ closedAt: null }, { closedAt: { gte: q.periodFrom } }] }, { OR: [{ cancelledAt: null }, { cancelledAt: { gte: q.periodFrom } }] }] } : {},
         q.q
           ? {
               OR: [

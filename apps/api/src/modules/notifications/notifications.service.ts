@@ -61,9 +61,11 @@ export class NotificationsService {
     for (const u of users) {
       const pref = u.notificationPrefs[0];
       const wantsEmail = pref ? pref.email : true;
-      try {
-        const n = await tx.notification.create({
-          data: {
+      // ON CONFLICT DO NOTHING : un doublon de dedupKey (notification déjà émise) est ignoré sans
+      // interrompre la transaction appelante (une erreur d'unicité l'annulerait côté PostgreSQL).
+      const [n] = await tx.notification.createManyAndReturn({
+        data: [
+          {
             userId: u.id,
             category: input.category,
             type: input.type,
@@ -77,22 +79,22 @@ export class NotificationsService {
             dedupKey: input.dedupKey ?? null,
             emailStatus: wantsEmail && this.email.configured ? 'PENDING' : 'SKIPPED',
           },
+        ],
+        skipDuplicates: true,
+        select: { id: true },
+      });
+      if (!n) continue;
+      created++;
+      if (wantsEmail && u.email) {
+        const url = appUrl(this.env, input.link ?? '/', maybeTenant()?.slug);
+        await this.email.enqueue(tx, {
+          toEmail: u.email,
+          toUserId: u.id,
+          notificationId: n.id,
+          subject: `[SIGTAF] ${input.title}`,
+          text: `Bonjour ${u.firstName},\n\n${input.title}\n${input.body ? `\n${input.body}\n` : ''}\nOuvrir dans SIGTAF : ${url}\n\n— Notification automatique, ne pas répondre.`,
+          html: renderHtml(u.firstName, input.title, input.body ?? null, url, input.priority ?? 'NORMALE'),
         });
-        created++;
-        if (wantsEmail && u.email) {
-          const url = appUrl(this.env, input.link ?? '/', maybeTenant()?.slug);
-          await this.email.enqueue(tx, {
-            toEmail: u.email,
-            toUserId: u.id,
-            notificationId: n.id,
-            subject: `[SIGTAF] ${input.title}`,
-            text: `Bonjour ${u.firstName},\n\n${input.title}\n${input.body ? `\n${input.body}\n` : ''}\nOuvrir dans SIGTAF : ${url}\n\n— Notification automatique, ne pas répondre.`,
-            html: renderHtml(u.firstName, input.title, input.body ?? null, url, input.priority ?? 'NORMALE'),
-          });
-        }
-      } catch (err) {
-        // Doublon de dedupKey pour ce destinataire : notification déjà émise, on ignore.
-        if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err;
       }
     }
     return created;

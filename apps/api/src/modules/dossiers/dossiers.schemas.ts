@@ -82,6 +82,9 @@ export const listDossiersSchema = pagination.extend({
   priority: z.nativeEnum(Priority).optional(),
   urgent: bool.optional(),
   overdue: bool.optional(),
+  /** Dossiers actifs sur une période (drill-down du reporting) : créés avant la fin, non clos avant le début. */
+  periodFrom: isoDate.optional(),
+  periodTo: isoDate.optional(),
   sort: z.enum(['createdAt', 'dueAt', 'lastActivityAt', 'reference', 'priority']).default('createdAt'),
   dir: z.enum(['asc', 'desc']).default('desc'),
 });

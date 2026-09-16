@@ -7,6 +7,7 @@
 import { AssignmentStatus, OriginCode, Prisma, PrismaClient } from '@prisma/client';
 import { hash } from '@node-rs/argon2';
 import { bootstrapReferenceData } from '../src/modules/platform/tenant-bootstrap';
+import { seedHistory } from './seed-history';
 
 const prisma = new PrismaClient();
 const PASSWORD = process.env.SEED_DEFAULT_PASSWORD ?? 'ChangeMoi!2026';
@@ -121,9 +122,21 @@ async function main() {
     }
   };
 
+  const history = () =>
+    seedHistory(prisma, {
+      domain: DOMAIN,
+      ids,
+      branches: { SG: SG.id, YAM: YAM.id, BKE: BKE.id },
+      units: { TOPO: uTOPO.id, FONC: uFONC.id, DC: uDC.id, YAM: uYAM.id, BKE: uBKE.id },
+      clients: [c1.id, c2.id, c3.id, c4.id, c5.id, c6.id],
+      partnerId: partner.id,
+      referrerId: referrer.id,
+    });
+
   if ((await prisma.dossier.count()) > 0) {
     console.log('→ Dossiers de démonstration déjà présents, aucun ajout.');
     await seedLandObjects();
+    await history();
     return;
   }
   console.log('→ Dossiers de démonstration');
@@ -276,6 +289,7 @@ async function main() {
     console.log(`   ${reference} — ${d.title} [${status}]`);
   }
   await seedLandObjects();
+  await history();
 }
 
 main()

@@ -708,3 +708,82 @@ export interface Escalation {
   dossier: { id: string; reference: string; title: string; priority: Priority; urgent: boolean };
   assignment?: { id: string; status: AssignmentStatus; role: AssignmentRole; dueAt?: string | null; user: UserPublic; step: { id: string; name: string; position: number } } | null;
 }
+
+// --- L7 : reporting / Control Tower consolidée (CDC §18) -----------------------------
+
+export type ReportDimension = 'branch' | 'orgUnit' | 'serviceType' | 'employee' | 'controller' | 'origin' | 'client' | 'priority';
+export type DrillMetric = 'closed' | 'late-steps' | 'blocked' | 'non-conforming' | 'inactive';
+export type ScopeLevel = 'CABINET' | 'SUCCURSALE' | 'EQUIPE' | 'PERSONNEL';
+
+export interface Indicators {
+  dossiersCreated: number;
+  dossiersClosed: number;
+  dossiersActive: number;
+  backlog: number;
+  averageLeadDays: number | null;
+  stepsClosed: number;
+  slaRate: number | null;
+  openTasks: number;
+  averageIdleHours: number | null;
+  inactiveTasks: number;
+  controls: number;
+  correctionRate: number | null;
+  tasksCompleted: number;
+  averageCorrectionCycles: number | null;
+  hoursLogged: number;
+  contributors: number;
+  tasksPerContributor: number | null;
+  blockedDossiers: number;
+  blockedRate: number | null;
+  averageCost: number | null;
+  averageMargin: number | null;
+  marginRate: number | null;
+  revenue: number | null;
+}
+
+export interface TrendPoint {
+  key: string;
+  created: number;
+  closed: number;
+  stepsClosed: number;
+  slaRate: number | null;
+  controls: number;
+  correctionRate: number | null;
+  revenue: number;
+  collected: number;
+}
+
+export interface ReportingSummary {
+  generatedAt: string;
+  period: { from: string; to: string; previous: { from: string; to: string }; granularity: 'week' | 'month' };
+  scope: { level: ScopeLevel; global: boolean; users: number; orgUnits: number; branches: number };
+  finance: boolean;
+  truncated: boolean;
+  thresholds: { inactivityHours: number };
+  indicators: Indicators;
+  previous: Indicators;
+  deltas: Record<keyof Indicators, number | null>;
+  trend: TrendPoint[];
+  backlog: { dossiers: { status: DossierStatus; priority: Priority; count: number }[]; tasks: Partial<Record<AssignmentStatus, number>> };
+  revenueByOrigin: { key: string; label: string; amount: number; dossiers: number }[];
+}
+
+export type BreakdownRow = Indicators & { key: string; label: string };
+
+export interface ReportingBreakdown {
+  period: { from: string; to: string };
+  dimension: ReportDimension;
+  finance: boolean;
+  truncated: boolean;
+  rows: BreakdownRow[];
+}
+
+export interface DrillItem {
+  dossier: { id: string; reference: string; title: string; status: DossierStatus };
+  step: string | null;
+  user: string | null;
+  at: string;
+  value: number | null;
+  detail: string;
+  amounts?: { cost: number; billed: number; margin: number } | null;
+}

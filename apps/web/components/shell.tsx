@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { AlertTriangle, Bell, Building2, ChevronDown, Coins, FolderKanban, KeyRound, LayoutDashboard, LogOut, Map, Menu, Plus, Radar, Search, Settings, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, BarChart3, Bell, Building2, ChevronDown, Coins, FolderKanban, KeyRound, LayoutDashboard, LogOut, Map, Menu, Plus, Radar, Search, Settings, ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -15,6 +15,7 @@ const NAV = [
   { href: '/', label: 'Tableau de bord', icon: LayoutDashboard },
   { href: '/dossiers', label: 'Dossiers', icon: FolderKanban, permission: 'dossier.read' },
   { href: '/supervision', label: 'Control Tower', icon: Radar, permission: 'supervision.view' },
+  { href: '/reporting', label: 'Reporting', icon: BarChart3, permission: 'reporting.view' },
   { href: '/carte', label: 'Carte', icon: Map, permission: 'sig.read' },
   { href: '/finance', label: 'Finances', icon: Coins, permission: 'finance.read' },
   { href: '/notifications', label: 'Notifications', icon: Bell },

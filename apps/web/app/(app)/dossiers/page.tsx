@@ -1,13 +1,13 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { FolderSearch, RotateCcw, Search } from 'lucide-react';
+import { BarChart3, FolderSearch, RotateCcw, Search, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { Card, DossierLink, DossierStatusBadge, DueDate, Empty, PageHeader, Pagination, PriorityBadge, Skeleton, UserChip } from '@/components/ui';
 import { api, qs } from '@/lib/api';
-import { dossierStatusLabel, originLabel, relativeTime } from '@/lib/labels';
-import type { DossierListItem, DossierStatus, OriginCode, Paged, Ref } from '@/lib/types';
+import { dossierStatusLabel, fmtDate, originLabel, priorityLabel, relativeTime } from '@/lib/labels';
+import type { DossierListItem, DossierStatus, OriginCode, Paged, Priority, Ref } from '@/lib/types';
 
 function Registry() {
   const router = useRouter();
@@ -64,6 +64,16 @@ function Registry() {
           {filtered && <button type="button" className="btn-ghost btn-sm" onClick={() => router.replace('/dossiers')}><RotateCcw className="h-3.5 w-3.5" /> Réinitialiser</button>}
         </div>
       </Card>
+      {(params.periodFrom || params.periodTo || params.ownerId || params.orgUnitId || params.clientId || params.priority) && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+          <span className="flex items-center gap-1 text-slate-500"><BarChart3 className="h-4 w-4" /> Filtres issus du reporting :</span>
+          {(params.periodFrom || params.periodTo) && <Chip onClear={() => set({ periodFrom: undefined, periodTo: undefined })}>Actifs {params.periodFrom ? `du ${fmtDate(params.periodFrom)}` : ''} {params.periodTo ? `au ${fmtDate(params.periodTo)}` : ''}</Chip>}
+          {params.ownerId && <Chip onClear={() => set({ ownerId: undefined })}>Propriétaire sélectionné</Chip>}
+          {params.orgUnitId && <Chip onClear={() => set({ orgUnitId: undefined })}>Unité sélectionnée</Chip>}
+          {params.clientId && <Chip onClear={() => set({ clientId: undefined })}>Client sélectionné</Chip>}
+          {params.priority && <Chip onClear={() => set({ priority: undefined })}>Priorité {priorityLabel[params.priority as Priority] ?? params.priority}</Chip>}
+        </div>
+      )}
       <Card padded={false}>
         {list.isLoading ? <Skeleton rows={6} className="p-5" /> : !list.data?.items.length ? <Empty icon={FolderSearch}>Aucun dossier ne correspond à ces critères.</Empty> : (
           <div className="overflow-x-auto">
@@ -89,6 +99,15 @@ function Registry() {
         {list.data && <Pagination page={list.data.page} pageCount={list.data.pageCount} total={list.data.total} onChange={(p) => set({ page: String(p) })} />}
       </Card>
     </>
+  );
+}
+
+function Chip({ children, onClear }: { children: React.ReactNode; onClear: () => void }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 py-0.5 pr-1 pl-2.5 text-xs font-medium text-brand-800 ring-1 ring-brand-200 ring-inset">
+      {children}
+      <button type="button" className="rounded-full p-0.5 hover:bg-brand-100" onClick={onClear} aria-label="Retirer le filtre"><X className="h-3 w-3" /></button>
+    </span>
   );
 }
 

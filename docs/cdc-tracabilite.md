@@ -57,7 +57,31 @@
 | E10 GED | `/dossiers/[id]?tab=documents` |
 | E11 Coûts · E12 Facturation | `/dossiers/[id]?tab=finance` ; consolidé : `/finance` (KPI, rentabilité par axe, factures, budgets à risque, export CSV) |
 | E13 Carte SIG | `/carte` (dossiers et objets fonciers du périmètre, recherche par zone / identifiant, export) ; `/dossiers/[id]?tab=foncier` (objets liés, dessin, versions, import) |
-| E14 Reporting | lot L7 |
+| E14 Reporting | `/reporting` (KPI §18 avec évolution, tendances, backlog, CA par origine, comparatif par axe, drill-down, export CSV) |
+
+## Reporting et KPI (§18) → implémentation
+
+| KPI | Dimensions demandées | Calcul (`reporting-rules.ts`) | Axes disponibles |
+|---|---|---|---|
+| Nombre de dossiers | global, direction, succursale, période | dossiers actifs sur la période (créés avant la fin, non clos avant le début), dont créés / clôturés | tous |
+| Délai moyen | prestation, équipe, employé | création → clôture des dossiers clôturés sur la période (jours) | prestation, unité, collaborateur, succursale… |
+| Taux de respect SLA | équipe, succursale, prestation | étapes terminées avant leur échéance / étapes terminées | idem |
+| Temps d’inactivité | employé, dossier, étape | âge de la dernière activité des tâches ouvertes ; drill-down par dossier et étape | collaborateur |
+| Taux de correction | prestation, équipe, contrôleur | contrôles non conformes / contrôles réalisés | prestation, unité, **contrôleur**, collaborateur contrôlé |
+| Cycles de correction moyens | prestation / équipe | moyenne des cycles des travaux soumis à contrôle | prestation, unité |
+| Coût moyen par dossier | prestation / succursale | dépenses + personnel des dossiers clôturés | prestation, succursale |
+| Marge par dossier | client / prestation / origine | facturé HT − coût total, dossiers clôturés | client, prestation, origine |
+| CA par origine | direct / succursale / recommandation / partenaire / apporteur | factures émises sur la période (HT) | origine |
+| Productivité | employé / équipe | tâches d’exécution terminées, heures imputées, tâches par collaborateur actif | collaborateur, unité |
+| Backlog | statut et priorité | dossiers ouverts (matrice statut × priorité) et tâches ouvertes par statut | — |
+| Taux de dossiers bloqués | période / responsable | dossiers ayant connu un blocage (historique + blocages en cours) / dossiers actifs | propriétaire (responsable), succursale… |
+
+- **Cockpits par niveau (M12)** : le périmètre est celui du moteur de visibilité (§6) — cabinet, succursale/direction, équipe, personnel ;
+  hors vision globale, l’activité individuelle se limite aux collaborateurs supervisés. Les montants exigent `finance.report`.
+- **Drill-down (§10)** : indicateur → dossiers → étape → collaborateur → date → problème (`GET /reporting/drilldown`), puis registre
+  filtré (`/dossiers?periodFrom=…&periodTo=…&branchId=…`).
+- **Évolution** : chaque KPI est comparé à la période précédente de même durée ; séries hebdomadaires ou mensuelles continues.
+- Permissions `reporting.view` (tous les rôles standards, périmètre appliqué) et `reporting.export` (direction, managers, comptable, auditeur).
 
 ## Composante géospatiale (§16) → implémentation
 

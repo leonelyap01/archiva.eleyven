@@ -170,8 +170,21 @@ DG/DGG/PDG et la permission `dossier.read_all` donnent la vision consolidée.
 - Web : page `/carte` (Leaflet, recherche, liste des dossiers dans la vue, sélection), onglet « Foncier & carte » du dossier
   (dessin polygone / point, saisie GeoJSON, nouvelle version, liaison d'un objet existant, import, historique, export).
 
+## Reporting / Control Tower consolidée (L7, M12, CDC §18)
+
+- `ReportingService` charge une fois les faits d'une période, restreints au périmètre (`ScopeService.dossierWhere`) :
+  dossiers actifs, étapes terminées, travaux terminés, tâches ouvertes, contrôles, blocages (`status_history` + blocages
+  en cours), temps imputé, factures émises, règlements, coûts des dossiers clôturés. Les requêtes filtrent par relation
+  (`dossier: …`) plutôt que par listes d'identifiants, et s'appuient sur des index de bornes de période
+  (migration `l7_reporting`).
+- `reporting-rules.ts` (pur, testé) transforme ces faits en indicateurs (`computeIndicators`) et les répartit par axe
+  (`splitFacts`) : l'activité d'une personne lui est attribuée sur l'axe « collaborateur », les contrôles au contrôleur.
+- Endpoints : `GET /reporting/summary` (KPI, évolution vs période précédente, tendances, backlog, CA par origine),
+  `/reporting/breakdown?dimension=…`, `/reporting/drilldown?metric=…[&dimension&key]`, `/reporting/export.csv`.
+- Web : `/reporting` (filtres dans l'URL, graphiques SVG sans dépendance `components/charts.tsx`).
+
 ## Prochains lots
 
-- **L7** : reporting consolidé et Control Tower (KPI §18). **L8** : couche IA assistive. **L9** : mobile et intégrations.
+- **L8** : couche IA assistive. **L9** : mobile et intégrations.
 - Plateforme : facturation automatisée des abonnements (paiement mobile), MFA des opérateurs, sauvegarde et
   restauration par cabinet, export complet des données d'un cabinet résilié.
