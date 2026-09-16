@@ -1,20 +1,17 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { FolderSearch, Plus, RotateCcw, Search } from 'lucide-react';
-import Link from 'next/link';
+import { FolderSearch, RotateCcw, Search } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { Card, DossierLink, DossierStatusBadge, DueDate, Empty, PageHeader, Pagination, PriorityBadge, Skeleton, UserChip } from '@/components/ui';
 import { api, qs } from '@/lib/api';
-import { useCan } from '@/lib/auth';
 import { dossierStatusLabel, originLabel, relativeTime } from '@/lib/labels';
 import type { DossierListItem, DossierStatus, OriginCode, Paged, Ref } from '@/lib/types';
 
 function Registry() {
   const router = useRouter();
   const sp = useSearchParams();
-  const can = useCan();
   const params = Object.fromEntries(sp.entries());
   const set = (patch: Record<string, string | undefined>) => {
     const next = { ...params, ...patch };
@@ -30,7 +27,7 @@ function Registry() {
 
   return (
     <>
-      <PageHeader title="Registre des dossiers" subtitle={list.data ? `${list.data.total} dossier${list.data.total > 1 ? 's' : ''} dans votre périmètre` : 'Recherche, filtres et suivi'} actions={can('dossier.create') && <Link href="/dossiers/new" className="btn-primary"><Plus className="h-4 w-4" /> Nouveau dossier</Link>} />
+      <PageHeader title="Registre des dossiers" subtitle={list.data ? `${list.data.total} dossier${list.data.total > 1 ? 's' : ''} dans votre périmètre` : 'Recherche, filtres et suivi'} />
       <Card className="mb-4">
         <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
           <label className="relative xl:col-span-2">

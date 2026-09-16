@@ -64,11 +64,6 @@ export function Shell({ children }: { children: ReactNode }) {
             {n.label}
           </Link>
         ))}
-        {can('dossier.create') && (
-          <div className="pt-4">
-            <Link href="/dossiers/new" className="btn-primary w-full"><Plus className="h-4 w-4" /> Nouveau dossier</Link>
-          </div>
-        )}
       </nav>
       <div className="border-t border-white/10 p-3">
         <div className="flex items-center gap-3 rounded-lg px-2 py-1.5">
@@ -99,6 +94,12 @@ export function Shell({ children }: { children: ReactNode }) {
             <input name="q" className="input pl-9" placeholder="Rechercher un dossier, une référence, un client…" aria-label="Recherche" />
           </form>
           <div className="ml-auto flex items-center gap-1">
+            {can('dossier.create') && (
+              <Link href="/dossiers/new" className="btn-primary mr-2" aria-label="Nouveau dossier">
+                <Plus className="h-4 w-4" />
+                <span className="hidden sm:inline">Nouveau dossier</span>
+              </Link>
+            )}
             <NotificationBell />
             <div className="relative" ref={menuRef}>
               <button type="button" className="btn-ghost h-9 gap-2 px-2" onClick={() => setMenu((m) => !m)} aria-haspopup="menu" aria-expanded={menu}>

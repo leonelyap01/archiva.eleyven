@@ -51,7 +51,7 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader title={`${greeting}, ${user.firstName}`} subtitle={new Intl.DateTimeFormat('fr-FR', { dateStyle: 'full' }).format(new Date())} actions={can('dossier.create') && <Link href="/dossiers/new" className="btn-primary">Nouveau dossier</Link>} />
+      <PageHeader title={`${greeting}, ${user.firstName}`} subtitle={new Intl.DateTimeFormat('fr-FR', { dateStyle: 'full' }).format(new Date())} />
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi icon={ClipboardList} tone="brand" value={mine.isLoading ? '…' : toDo.length} label="Tâches à traiter" hint={toDo.filter((a) => a.status === 'OUVERT').length ? `${toDo.filter((a) => a.status === 'OUVERT').length} à accuser réception` : undefined} />
