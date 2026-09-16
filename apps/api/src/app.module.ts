@@ -8,6 +8,7 @@ import { EventLogModule } from './common/events/event-log.module';
 import { PrismaModule } from './common/prisma/prisma.module';
 import { StorageModule } from './common/storage/storage.module';
 import { DocumentsModule } from './modules/documents/documents.module';
+import { FinanceModule } from './modules/finance/finance.module';
 import { QualityModule } from './modules/quality/quality.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -44,6 +45,7 @@ import { WorkflowModule } from './modules/workflow/workflow.module';
     StorageModule,
     DocumentsModule,
     QualityModule,
+    FinanceModule,
   ],
   controllers: [HealthController],
   providers: [

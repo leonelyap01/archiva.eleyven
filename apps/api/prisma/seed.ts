@@ -45,31 +45,41 @@ const PERMISSIONS: [string, string, string][] = [
   ['document.delete', 'M08', 'Supprimer logiquement un document'],
   ['document.validate', 'M08', 'Valider / signer une version de document'],
   ['document.confidential', 'M08', 'Accéder aux documents confidentiels'],
+  ['finance.read', 'M09', 'Consulter budget, coûts, factures et marge'],
+  ['finance.budget', 'M09', 'Définir et réviser le budget d’un dossier'],
+  ['finance.cost', 'M09', 'Saisir engagements et dépenses'],
+  ['finance.time', 'M09', 'Imputer du temps pour d’autres collaborateurs'],
+  ['finance.invoice', 'M09', 'Préparer, émettre et annuler des factures'],
+  ['finance.payment', 'M09', 'Enregistrer les règlements'],
+  ['finance.report', 'M09', 'Reporting financier et rentabilité'],
+  ['finance.export', 'M09', 'Export comptable'],
 ];
 const DOC_ALL = ['document.read', 'document.upload', 'document.download', 'document.delete', 'document.validate', 'document.confidential'];
 const DOC_BASIC = ['document.read', 'document.upload', 'document.download'];
+const FIN_ALL = ['finance.read', 'finance.budget', 'finance.cost', 'finance.time', 'finance.invoice', 'finance.payment', 'finance.report', 'finance.export'];
 
 const ROLES: Record<string, { name: string; description: string; permissions: string[] }> = {
   ADMIN: { name: 'Administrateur fonctionnel', description: 'Toutes les permissions', permissions: PERMISSIONS.map((p) => p[0]) },
   DIRECTION: {
     name: 'Direction',
     description: 'Pilotage, arbitrage, validation',
-    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'dossier.reopen', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL],
+    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'dossier.reopen', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, ...FIN_ALL],
   },
   MANAGER: {
     name: 'Responsable d’équipe (N+1 / N+2)',
     description: 'Supervise, affecte, contrôle',
-    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL],
+    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, 'finance.read', 'finance.budget', 'finance.cost', 'finance.time', 'finance.report'],
   },
   GEOMETRE_EXPERT: {
     name: 'Géomètre-Expert',
     description: 'Valide les livrables réglementés',
-    permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.update', 'dossier.qualify', 'workflow.assign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL],
+    permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.update', 'dossier.qualify', 'workflow.assign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, 'finance.read', 'finance.cost', 'finance.time'],
   },
   CONTROLEUR: { name: 'Contrôleur qualité', description: 'Contrôle les travaux soumis', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', 'workflow.control', 'audit.read', ...DOC_BASIC] },
   AGENT: { name: 'Agent / technicien', description: 'Traite ses affectations', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', ...DOC_BASIC] },
-  COMMERCIAL: { name: 'Commercial', description: 'Crée dossiers, clients, origines', permissions: ['user.read', 'referential.read', 'referential.manage', 'dossier.create', 'dossier.read', 'dossier.update', ...DOC_BASIC] },
-  AUDITEUR: { name: 'Auditeur', description: 'Lecture globale et audit', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'audit.read', 'audit.verify', 'document.read', 'document.download', 'document.confidential'] },
+  COMMERCIAL: { name: 'Commercial', description: 'Crée dossiers, clients, origines, factures', permissions: ['user.read', 'referential.read', 'referential.manage', 'dossier.create', 'dossier.read', 'dossier.update', ...DOC_BASIC, 'finance.read', 'finance.invoice'] },
+  COMPTABLE: { name: 'Comptable', description: 'Facturation, encaissements, export comptable', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'document.read', 'document.download', 'finance.read', 'finance.cost', 'finance.invoice', 'finance.payment', 'finance.report', 'finance.export'] },
+  AUDITEUR: { name: 'Auditeur', description: 'Lecture globale et audit', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'audit.read', 'audit.verify', 'document.read', 'document.download', 'document.confidential', 'finance.read', 'finance.report', 'finance.export'] },
 };
 
 async function main() {
@@ -99,6 +109,7 @@ async function main() {
   const uTOPO = await unit('SRV-TOPO', 'Service Topographie', 'SERVICE', uDT.id, SG.id);
   const uFONC = await unit('SRV-FONC', 'Service Foncier', 'SERVICE', uDT.id, SG.id);
   const uDC = await unit('DC', 'Direction Commerciale', 'DIRECTION', uDG.id, SG.id);
+  const uDAF = await unit('DAF', 'Direction Administrative et Financière', 'DIRECTION', uDG.id, SG.id);
   const uYDE = await unit('SUC-YDE', 'Succursale Yaoundé', 'SUCCURSALE', uDG.id, YDE.id);
   const uBAF = await unit('SUC-BAF', 'Succursale Bafoussam', 'SUCCURSALE', uDG.id, BAF.id);
 
@@ -122,6 +133,7 @@ async function main() {
     { email: `agent.yde@${DOMAIN}`, firstName: 'Sandrine', lastName: 'Nana', jobTitle: 'Technicienne, Yaoundé', level: 'EMPLOYE', unit: uYDE.id, branch: YDE.id, manager: `resp.yde@${DOMAIN}`, roles: ['AGENT'], hourlyCost: 8000 },
     { email: `resp.baf@${DOMAIN}`, firstName: 'Christian', lastName: 'Djoumessi', jobTitle: 'Responsable de la succursale de Bafoussam', level: 'DIRECTION', unit: uBAF.id, branch: BAF.id, manager: `dg@${DOMAIN}`, roles: ['DIRECTION', 'MANAGER'], hourlyCost: 15000 },
     { email: `auditeur@${DOMAIN}`, firstName: 'Fanny', lastName: 'Ngo Bell', jobTitle: 'Auditrice interne', level: 'N2', unit: uDG.id, branch: SG.id, manager: `dg@${DOMAIN}`, roles: ['AUDITEUR'] },
+    { email: `compta@${DOMAIN}`, firstName: 'Élise', lastName: 'Mvondo', jobTitle: 'Comptable', level: 'N1', unit: uDAF.id, branch: SG.id, manager: `dg@${DOMAIN}`, roles: ['COMPTABLE'], hourlyCost: 10000 },
   ];
   const ids: Record<string, string> = {};
   for (const u of USERS) {
@@ -135,7 +147,7 @@ async function main() {
     await prisma.userRole.createMany({ data: u.roles.map((code) => ({ userId: row.id, roleId: roleIds[code] })) });
   }
   for (const u of USERS) if (u.manager) await prisma.user.update({ where: { id: ids[u.email] }, data: { managerId: ids[u.manager] } });
-  const managers: [string, string][] = [[uDG.id, `dg@${DOMAIN}`], [uDT.id, `dir.technique@${DOMAIN}`], [uTOPO.id, `chef.topo@${DOMAIN}`], [uFONC.id, `chef.foncier@${DOMAIN}`], [uDC.id, `commercial@${DOMAIN}`], [uYDE.id, `resp.yde@${DOMAIN}`], [uBAF.id, `resp.baf@${DOMAIN}`]];
+  const managers: [string, string][] = [[uDG.id, `dg@${DOMAIN}`], [uDT.id, `dir.technique@${DOMAIN}`], [uTOPO.id, `chef.topo@${DOMAIN}`], [uFONC.id, `chef.foncier@${DOMAIN}`], [uDC.id, `commercial@${DOMAIN}`], [uDAF.id, `compta@${DOMAIN}`], [uYDE.id, `resp.yde@${DOMAIN}`], [uBAF.id, `resp.baf@${DOMAIN}`]];
   for (const [unitId, email] of managers) await prisma.orgUnit.update({ where: { id: unitId }, data: { managerId: ids[email] } });
 
   console.log('→ Workflows & prestations');
@@ -230,6 +242,20 @@ async function main() {
   const partner = await prisma.partner.upsert({ where: { code: 'PA-000001' }, create: { code: 'PA-000001', name: 'Coopérative Foncière du Littoral', conventionRef: 'CONV-2025-07', contactName: 'M. Fouda' }, update: {} });
   const referrer = await prisma.referrer.upsert({ where: { code: 'AP-000001' }, create: { code: 'AP-000001', name: 'Étude notariale Nguele & Associés', remunerationRules: '3 % du montant HT facturé, payable à l’encaissement' }, update: {} });
 
+  console.log('→ Catégories de coûts');
+  const COST_CATEGORIES: [string, string, 'PERSONNEL' | 'TERRAIN' | 'TRANSPORT' | 'MATERIEL' | 'SOUS_TRAITANCE' | 'ADMINISTRATIF' | 'AUTRE'][] = [
+    ['PERSONNEL', 'Personnel (temps imputé)', 'PERSONNEL'],
+    ['TERRAIN', 'Missions et déplacements terrain', 'TERRAIN'],
+    ['TRANSPORT', 'Transport, véhicules et carburant', 'TRANSPORT'],
+    ['MATERIEL', 'Matériel, location et consommables', 'MATERIEL'],
+    ['SOUS_TRAITANCE', 'Sous-traitance et prestataires', 'SOUS_TRAITANCE'],
+    ['ADMINISTRATIF', 'Droits, formalités et frais administratifs', 'ADMINISTRATIF'],
+    ['AUTRE', 'Autres frais', 'AUTRE'],
+  ];
+  for (const [i, [code, name, kind]] of COST_CATEGORIES.entries()) {
+    await prisma.costCategory.upsert({ where: { code }, create: { code, name, kind, position: i + 1 }, update: { name, kind, position: i + 1 } });
+  }
+
   console.log('→ Paramètres');
   const settings: [string, unknown, string][] = [
     ['security.max_failed_logins', 5, 'Tentatives de connexion avant verrouillage'],
@@ -241,6 +267,11 @@ async function main() {
     ['monitoring.control_delay_hours', 24, 'Délai de contrôle après soumission (heures)'],
     ['monitoring.max_correction_cycles', 2, 'Cycles de correction avant alerte'],
     ['workflow.default_step_sla_hours', 72, 'SLA par défaut d’une étape (heures)'],
+    ['finance.budget_alert_percent', 90, '% du budget consommé déclenchant l’alerte'],
+    ['finance.default_hourly_cost', 5000, 'Coût horaire par défaut (FCFA)'],
+    ['billing.default_tax_rate', 19.25, 'Taux de TVA par défaut (%)'],
+    ['billing.default_due_days', 30, 'Délai de paiement par défaut (jours)'],
+    ['billing.currency', 'XAF', 'Devise des factures'],
   ];
   for (const [key, value, description] of settings) {
     await prisma.setting.upsert({ where: { key }, create: { key, value: value as never, description }, update: {} });

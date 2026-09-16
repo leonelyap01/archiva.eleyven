@@ -23,7 +23,7 @@ export interface NotifyInput {
   excludeUserId?: string | null;
 }
 
-export const CATEGORIES: NotificationCategory[] = ['DOSSIER', 'WORKFLOW', 'CONTROLE', 'VALIDATION', 'ESCALADE', 'ATTENTION', 'SYSTEME'];
+export const CATEGORIES: NotificationCategory[] = ['DOSSIER', 'WORKFLOW', 'CONTROLE', 'VALIDATION', 'ESCALADE', 'ATTENTION', 'FINANCE', 'SYSTEME'];
 
 const CATEGORY_LABELS: Record<NotificationCategory, string> = {
   DOSSIER: 'Dossiers (création, qualification, clôture)',
@@ -32,6 +32,7 @@ const CATEGORY_LABELS: Record<NotificationCategory, string> = {
   VALIDATION: 'Validations à effectuer',
   ESCALADE: 'Alertes SLA, relances et escalades',
   ATTENTION: 'Demandes d’attention de la hiérarchie',
+  FINANCE: 'Budget, factures et encaissements',
   SYSTEME: 'Messages système',
 };
 

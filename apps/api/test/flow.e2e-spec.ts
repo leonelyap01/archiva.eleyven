@@ -282,7 +282,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.DATABASE_URL || proces
     expect((await as('agent1').get('/me/notifications/count').expect(200)).body.unread).toBe(0);
 
     const prefs = await as('agent1').get('/me/notification-preferences').expect(200);
-    expect(prefs.body).toHaveLength(7);
+    expect(prefs.body).toHaveLength(8);
     const updated = await as('agent1').put('/me/notification-preferences').send([{ category: 'ESCALADE', internal: true, email: false }]).expect(200);
     expect(updated.body.find((p: { category: string }) => p.category === 'ESCALADE').email).toBe(false);
   });
@@ -352,7 +352,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.DATABASE_URL || proces
     const service = (await as('chef.topo').get('/service-types').expect(200)).body.find((s: { code: string }) => s.code === 'LEVE_TOPO');
     const branch = (await as('chef.topo').get('/branches').expect(200)).body.find((b: { code: string }) => b.code === 'SG');
     const created = await as('chef.topo').post('/dossiers').send({ title: 'E2E L4 — contrôle qualité', clientId: client.id, serviceTypeId: service.id, branchId: branch.id, orgUnitId: ctx.unitId, origin: { code: 'CLIENT', channel: 'E-mail' } }).expect(201);
-    const dossierId = created.body.id;
+    const dossierId = (ctx.l4DossierId = created.body.id);
     for (const item of created.body.checklist) await as('chef.topo').patch(`/dossiers/${dossierId}/checklist/${item.id}`).send({ checked: true }).expect(200);
     const q = await as('chef.topo').post(`/dossiers/${dossierId}/qualify`).send({ executantId: ctx.agent1Id }).expect(201);
     const step1 = q.body.steps[0];
@@ -432,5 +432,82 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.DATABASE_URL || proces
     const controls = await as('chef.topo').get(`/dossiers/${dossierId}/controls`).expect(200);
     expect(controls.body.map((c: { cycle: number; result: string }) => `${c.cycle}:${c.result}`).sort()).toEqual(['1:NON_CONFORME', '2:CONFORME']);
     expect((await as('auditeur').get('/audit/verify').expect(200)).body.ok).toBe(true);
+  });
+
+  it('L5 / CA-07 / CA-08 / RM-011 — budget, engagements, dépenses, temps, alerte, facturation, encaissement, marge, reporting', async () => {
+    // Dossier encore en cours (agent2 y est affecté ; agent1 n'y est plus actif → hors périmètre).
+    const dossierId = ctx.dossierId;
+    await login('compta');
+    const now = new Date().toISOString();
+    expect((await as('chef.topo').get('/cost-categories').expect(200)).body.map((c: { code: string }) => c.code)).toEqual(expect.arrayContaining(['TERRAIN', 'SOUS_TRAITANCE', 'PERSONNEL']));
+
+    // Budget prévisionnel puis révisé (RM-011 : audité).
+    const budget = await as('chef.topo').put(`/dossiers/${dossierId}/budget`).send({ lines: [{ categoryCode: 'TERRAIN', initialAmount: 100000 }, { categoryCode: 'SOUS_TRAITANCE', initialAmount: 200000, revisedAmount: 150000 }], reason: 'Budget initial et révision sous-traitance' }).expect(200);
+    expect(budget.body).toHaveLength(2);
+    await as('agent1').get(`/dossiers/${dossierId}/finance`).expect(403); // pas de vision financière pour un agent
+
+    // Engagement soldé partiellement par une dépense, plus une dépense terrain.
+    const eng = await as('chef.topo').post(`/dossiers/${dossierId}/costs`).send({ type: 'ENGAGEMENT', categoryCode: 'SOUS_TRAITANCE', label: 'Sous-traitant GNSS', amount: 120000, incurredAt: now, supplier: 'GeoSat SARL' }).expect(201);
+    await as('chef.topo').post(`/dossiers/${dossierId}/costs`).send({ type: 'DEPENSE', categoryCode: 'SOUS_TRAITANCE', label: 'Facture GeoSat n°1', amount: 80000, incurredAt: now, engagementId: eng.body.id }).expect(201);
+    await as('chef.topo').post(`/dossiers/${dossierId}/costs`).send({ type: 'DEPENSE', categoryCode: 'TERRAIN', label: 'Carburant mission', amount: 30000, incurredAt: now }).expect(201);
+
+    // Temps imputé par l'agent affecté (coût figé au coût horaire 8 000, masqué pour lui) ; pas pour un tiers ; pas hors périmètre.
+    const t = await as('agent2').post(`/dossiers/${dossierId}/time`).send({ workDate: '2026-09-15', hours: 8, description: 'Levé de terrain' }).expect(201);
+    expect(Number(t.body.hours)).toBe(8);
+    expect(t.body.cost).toBeUndefined();
+    await as('agent2').post(`/dossiers/${dossierId}/time`).send({ userId: ctx.agent1Id, workDate: '2026-09-15', hours: 2 }).expect(403);
+    await as('agent1').post(`/dossiers/${dossierId}/time`).send({ workDate: '2026-09-15', hours: 2 }).expect(404);
+    expect((await as('agent2').get('/me/time').expect(200)).body.totalHours).toBeGreaterThanOrEqual(8);
+
+    let f = await as('chef.topo').get(`/dossiers/${dossierId}/finance`).expect(200);
+    expect(f.body.summary).toMatchObject({ budgetInitial: 300000, budgetRevised: 250000, committed: 120000, committedOutstanding: 40000, spent: 110000, laborCost: 64000, totalCost: 174000, projectedCost: 214000, consumptionPercent: 85.6 });
+    expect(f.body.summary.alertBand).toBe(0);
+
+    // Dépassement du seuil (90 %) → alerte tracée et notifiée au propriétaire + N+1.
+    await as('chef.topo').post(`/dossiers/${dossierId}/costs`).send({ type: 'DEPENSE', categoryCode: 'TERRAIN', label: 'Hébergement équipe', amount: 20000, incurredAt: now }).expect(201);
+    f = await as('chef.topo').get(`/dossiers/${dossierId}/finance`).expect(200);
+    expect(f.body.summary.consumptionPercent).toBe(93.6);
+    expect(f.body.summary.alertBand).toBe(1);
+    const dirNotif = await login('dir.technique').then(() => as('dir.technique').get('/me/notifications?category=FINANCE&pageSize=50').expect(200));
+    expect(dirNotif.body.items.some((n: { type: string; dossierId: string }) => n.type === 'BUDGET.WARNING' && n.dossierId === dossierId)).toBe(true);
+
+    // Facturation (CDC §15) : brouillon → émission numérotée → règlements → soldée ; marge (CA-08).
+    const inv = await as('compta').post(`/dossiers/${dossierId}/invoices`).send({ lines: [{ label: 'Levé topographique — forfait', quantity: 1, unitPrice: 400000 }], taxRate: 19.25 }).expect(201);
+    expect(inv.body.status).toBe('BROUILLON');
+    expect(Number(inv.body.total)).toBe(477000);
+    await as('compta').post(`/invoices/${inv.body.id}/payments`).send({ amount: 1000, paidAt: now, method: 'ESPECES' }).expect(409); // brouillon
+    const issued = await as('compta').post(`/invoices/${inv.body.id}/issue`).expect(201);
+    expect(issued.body.number).toMatch(/^FAC-\d{4}-\d{5}$/);
+    expect(issued.body.status).toBe('EMISE');
+    expect(issued.body.dueAt).toBeTruthy();
+    const p1 = await as('compta').post(`/invoices/${inv.body.id}/payments`).send({ amount: 200000, paidAt: now, method: 'VIREMENT', reference: 'VIR-2026-118' }).expect(201);
+    expect(p1.body.status).toBe('PARTIELLEMENT_PAYEE');
+    expect(Number(p1.body.paidAmount)).toBe(200000);
+    expect((await as('compta').post(`/invoices/${inv.body.id}/payments`).send({ amount: 400000, paidAt: now, method: 'ESPECES' }).expect(409)).body.error).toBe('OVERPAYMENT');
+    const p2 = await as('compta').post(`/invoices/${inv.body.id}/payments`).send({ amount: 277000, paidAt: now, method: 'MOBILE_MONEY' }).expect(201);
+    expect(p2.body.status).toBe('PAYEE');
+    expect(p2.body.payments).toHaveLength(2);
+    expect((await as('compta').post(`/invoices/${inv.body.id}/cancel`).send({ reason: 'x' }).expect(409)).body.error).toBe('HAS_PAYMENTS');
+
+    f = await as('chef.topo').get(`/dossiers/${dossierId}/finance`).expect(200);
+    expect(f.body.summary).toMatchObject({ invoiced: 477000, collected: 477000, outstanding: 0, totalCost: 194000, grossMargin: 283000, marginRate: 59.33 });
+
+    // Reporting multi-axes, KPI et export comptable (§14, §15, §18).
+    expect((await as('compta').get('/invoices?status=PAYEE').expect(200)).body.total).toBeGreaterThanOrEqual(1);
+    const ov = await as('compta').get('/finance/overview').expect(200);
+    expect(ov.body.invoiced).toBeGreaterThanOrEqual(477000);
+    expect(ov.body.averageCollectionDays).not.toBeNull();
+    const rep = await as('compta').get('/finance/report?groupBy=serviceType').expect(200);
+    const leve = rep.body.find((r: { label: string }) => r.label === 'Levé topographique');
+    expect(leve.invoiced).toBeGreaterThanOrEqual(477000);
+    expect(leve.marginRate).not.toBeNull();
+    const csv = await as('compta').get('/finance/export/invoices.csv').expect(200);
+    expect(csv.headers['content-type']).toContain('text/csv');
+    expect(csv.text).toContain(issued.body.number);
+    expect(csv.text).toContain('VIR-2026-118');
+    await as('agent1').get('/finance/overview').expect(403);
+
+    const types = (await as('chef.topo').get(`/dossiers/${dossierId}/timeline`).expect(200)).body.map((e: { eventType: string }) => e.eventType);
+    expect(types).toEqual(expect.arrayContaining(['BUDGET.UPDATED', 'COST.CREATED', 'TIME.CREATED', 'BUDGET.ALERT', 'INVOICE.CREATED', 'INVOICE.ISSUED', 'PAYMENT.RECORDED']));
   });
 });

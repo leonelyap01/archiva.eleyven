@@ -1,4 +1,17 @@
-import type { AssignmentRole, AssignmentStatus, ControlItemResult, DossierStatus, EscalationTrigger, Flag, NotificationCategory, ObservationStatus, OriginCode, Priority, Severity, StepStatus } from './types';
+import type { AssignmentRole, AssignmentStatus, ControlItemResult, CostKind, DossierStatus, EscalationTrigger, Flag, InvoiceStatus, NotificationCategory, ObservationStatus, OriginCode, PaymentMethod, Priority, Severity, StepStatus } from './types';
+
+export const costKindLabel: Record<CostKind, string> = { PERSONNEL: 'Personnel', TERRAIN: 'Terrain', TRANSPORT: 'Transport', MATERIEL: 'Matériel', SOUS_TRAITANCE: 'Sous-traitance', ADMINISTRATIF: 'Administratif', AUTRE: 'Autre' };
+export const invoiceStatusLabel: Record<InvoiceStatus | 'IMPAYEE', string> = { BROUILLON: 'Brouillon', EMISE: 'Émise', PARTIELLEMENT_PAYEE: 'Partiellement payée', PAYEE: 'Payée', IMPAYEE: 'Impayée (échue)', ANNULEE: 'Annulée' };
+export const invoiceStatusClass: Record<InvoiceStatus | 'IMPAYEE', string> = {
+  BROUILLON: 'border-slate-200 bg-slate-50 text-slate-600',
+  EMISE: 'border-sky-200 bg-sky-50 text-sky-800',
+  PARTIELLEMENT_PAYEE: 'border-amber-200 bg-amber-50 text-amber-800',
+  PAYEE: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  IMPAYEE: 'border-red-200 bg-red-50 text-red-800',
+  ANNULEE: 'border-slate-200 bg-slate-100 text-slate-500',
+};
+export const paymentMethodLabel: Record<PaymentMethod, string> = { ESPECES: 'Espèces', VIREMENT: 'Virement', CHEQUE: 'Chèque', MOBILE_MONEY: 'Mobile money', AUTRE: 'Autre' };
+export const fmtPct = (v?: number | null) => (v === null || v === undefined ? '—' : `${v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`);
 
 export const severityLabel: Record<Severity, string> = { MINEURE: 'Mineure', MAJEURE: 'Majeure', CRITIQUE: 'Critique' };
 export const severityClass: Record<Severity, string> = {
@@ -141,6 +154,7 @@ export const categoryLabel: Record<NotificationCategory, string> = {
   VALIDATION: 'Validation',
   ESCALADE: 'Escalade',
   ATTENTION: 'Attention',
+  FINANCE: 'Finance',
   SYSTEME: 'Système',
 };
 export const categoryClass: Record<NotificationCategory, string> = {
@@ -150,6 +164,7 @@ export const categoryClass: Record<NotificationCategory, string> = {
   VALIDATION: 'bg-fuchsia-100 text-fuchsia-700',
   ESCALADE: 'bg-red-100 text-red-700',
   ATTENTION: 'bg-amber-100 text-amber-800',
+  FINANCE: 'bg-emerald-100 text-emerald-800',
   SYSTEME: 'bg-slate-100 text-slate-600',
 };
 
@@ -190,6 +205,18 @@ export const eventTypeLabel: Record<string, string> = {
   'OBSERVATION.VERIFIED': 'Correction vérifiée',
   'OBSERVATION.REOPENED': 'Observation rouverte',
   'OBSERVATION.CLOSED': 'Observation close',
+  'BUDGET.UPDATED': 'Budget modifié',
+  'BUDGET.ALERT': 'Alerte budgétaire',
+  'COST.CREATED': 'Coût enregistré',
+  'COST.CANCELLED': 'Coût annulé',
+  'TIME.CREATED': 'Temps imputé',
+  'TIME.CANCELLED': 'Imputation annulée',
+  'INVOICE.CREATED': 'Facture préparée',
+  'INVOICE.UPDATED': 'Facture modifiée',
+  'INVOICE.ISSUED': 'Facture émise',
+  'INVOICE.CANCELLED': 'Facture annulée',
+  'PAYMENT.RECORDED': 'Règlement enregistré',
+  'PAYMENT.CANCELLED': 'Règlement annulé',
   'AUTH.LOGIN_SUCCESS': 'Connexion',
   'AUTH.LOGIN_FAILED': 'Échec de connexion',
   'AUTH.LOGOUT': 'Déconnexion',

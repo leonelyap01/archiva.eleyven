@@ -3,7 +3,8 @@ import { AssignmentStatus, Prisma } from '@prisma/client';
 import { EventLogService, EventTypes } from '../../common/events/event-log.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { userPublicSelect } from '../../common/selects';
-import { AuthUser } from '../auth/auth.types';
+import { AuthUser, hasPermission } from '../auth/auth.types';
+import { FinanceService } from '../finance/finance.service';
 import { detectTriggers, TRIGGER_TO_FLAG } from '../monitoring/flags';
 import { MonitoringService } from '../monitoring/monitoring.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -33,6 +34,7 @@ export class SupervisionService {
     private readonly monitoring: MonitoringService,
     private readonly notifications: NotificationsService,
     private readonly events: EventLogService,
+    private readonly finance: FinanceService,
   ) {}
 
   async overview(user: AuthUser) {
@@ -80,8 +82,11 @@ export class SupervisionService {
     const assignmentsByStatus: Partial<Record<AssignmentStatus, number>> = {};
     for (const a of assignments) assignmentsByStatus[a.status] = (assignmentsByStatus[a.status] ?? 0) + 1;
     const byFlag = (flag: Flag) => items.filter((i) => i.flags.includes(flag));
+    // Indicateur « Budget à risque » (CDC §10) — réservé aux profils ayant accès aux données financières.
+    const budgetAtRisk = hasPermission(user, 'finance.read') ? await this.finance.budgetAtRisk(user) : [];
 
     return {
+      budgetAtRisk,
       generatedAt: now,
       scope: { global: scope.global, userCount: scope.userIds.length, orgUnitCount: scope.orgUnitIds.length, branchCount: scope.branchIds.length },
       thresholds,

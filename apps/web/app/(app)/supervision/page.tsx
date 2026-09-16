@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { useToast } from '@/components/toast';
 import { AssignmentStatusBadge, Card, DossierLink, DueDate, Empty, Field, FlagBadge, Kpi, Modal, PageHeader, Pagination, PriorityBadge, Skeleton, Tabs, UserChip } from '@/components/ui';
 import { api, qs } from '@/lib/api';
-import { assignmentStatusLabel, dossierStatusLabel, flagLabel, fullName, relativeTime, roleLabel, triggerLabel } from '@/lib/labels';
+import { assignmentStatusLabel, dossierStatusLabel, flagLabel, fmtMoney, fmtPct, fullName, relativeTime, roleLabel, triggerLabel } from '@/lib/labels';
 import type { AssignmentStatus, DossierStatus, Escalation, Flag, Overview, Paged, TeamRow } from '@/lib/types';
 
 const FLAG_META: { flag: Flag; icon: typeof AlertTriangle; tone: 'red' | 'amber' | 'slate' | 'violet' | 'sky' }[] = [
@@ -25,7 +25,7 @@ const FLAG_META: { flag: Flag; icon: typeof AlertTriangle; tone: 'red' | 'amber'
 ];
 
 export default function SupervisionPage() {
-  const [tab, setTab] = useState<'attention' | 'escalations' | 'team'>('attention');
+  const [tab, setTab] = useState<'attention' | 'escalations' | 'team' | 'budget'>('attention');
   const [flag, setFlag] = useState<Flag | 'all'>('all');
   const o = useQuery({ queryKey: ['supervision', 'overview'], queryFn: () => api<Overview>('/supervision/overview'), refetchInterval: 60_000 });
   const data = o.data;
@@ -49,7 +49,7 @@ export default function SupervisionPage() {
         ))}
       </div>
 
-      <Tabs current={tab} onChange={(k) => setTab(k as typeof tab)} tabs={[{ key: 'attention', label: flag === 'all' ? 'Dossiers à traiter' : flagLabel[flag], count: items.length }, { key: 'escalations', label: 'Escalades', count: data?.escalations.open }, { key: 'team', label: 'Suivi par collaborateur' }]} />
+      <Tabs current={tab} onChange={(k) => setTab(k as typeof tab)} tabs={[{ key: 'attention', label: flag === 'all' ? 'Dossiers à traiter' : flagLabel[flag], count: items.length }, { key: 'escalations', label: 'Escalades', count: data?.escalations.open }, { key: 'team', label: 'Suivi par collaborateur' }, ...(data?.budgetAtRisk?.length ? [{ key: 'budget', label: 'Budget à risque', count: data.budgetAtRisk.length }] : [])]} />
 
       {tab === 'attention' && (
         <div className="grid gap-6 lg:grid-cols-4">
@@ -90,6 +90,23 @@ export default function SupervisionPage() {
       )}
       {tab === 'escalations' && <Escalations />}
       {tab === 'team' && <Team />}
+      {tab === 'budget' && (
+        <Card title="Budget à risque" subtitle="Dossiers en cours dont le coût projeté (réel + engagé restant) atteint le seuil d’alerte (CDC §10, §14)" padded={false}>
+          <table className="w-full">
+            <thead><tr><th className="th">Dossier</th><th className="th text-right">Budget</th><th className="th text-right">Projeté</th><th className="th text-right">Consommation</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {data?.budgetAtRisk.map((r) => (
+                <tr key={r.dossierId} className="tr-hover">
+                  <td className="td"><DossierLink id={r.dossierId} reference={r.reference} title={r.title} tab="finance" /></td>
+                  <td className="td text-right tabular-nums">{fmtMoney(r.budget)}</td>
+                  <td className="td text-right tabular-nums">{fmtMoney(r.projectedCost)}</td>
+                  <td className={clsx('td text-right font-semibold tabular-nums', r.consumptionPercent >= 100 ? 'text-red-700' : 'text-amber-700')}>{fmtPct(r.consumptionPercent)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
     </>
   );
 }

@@ -24,6 +24,11 @@ export const DEFAULT_SETTINGS: Record<string, { value: unknown; description: str
   'quality.correction_due_hours': { value: 48, description: 'Échéance par défaut d’une action corrective (heures)' },
   'closure.require_documents': { value: true, description: 'Clôture du dossier conditionnée aux documents exigés par la prestation (RM-012)' },
   'closure.block_on_open_observations': { value: true, description: 'Clôture du dossier bloquée par une observation bloquante non close (RM-007)' },
+  'finance.budget_alert_percent': { value: 90, description: '% du budget consommé (réel + engagé) déclenchant l’alerte de dépassement' },
+  'finance.default_hourly_cost': { value: 5000, description: 'Coût horaire par défaut si l’employé n’en a pas (FCFA)' },
+  'billing.default_tax_rate': { value: 19.25, description: 'Taux de TVA par défaut des factures (%)' },
+  'billing.default_due_days': { value: 30, description: 'Délai de paiement par défaut (jours après émission)' },
+  'billing.currency': { value: 'XAF', description: 'Devise des factures (code ISO)' },
 };
 
 @Injectable()

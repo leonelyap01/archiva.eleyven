@@ -14,8 +14,8 @@
 | RM-008 pas de suppression de version | `document_versions` immuables (fichier `wx`, SHA-256) ; correction = nouvelle version rattachée à l'observation | e2e CA-06 |
 | RM-009 alerte SLA | `detectTriggers` (SLA_NEAR / SLA_OVERDUE) → escalade + notifications interne/e-mail, relances, remontée N+1 → N+2 → N+3 | unit + e2e CA-09 |
 | RM-010 périmètre du supérieur | `ScopeService` + `/supervision/*` | e2e CA-04 |
-| RM-011 audit budgétaire | L5 | — |
-| RM-012 prérequis de clôture | toutes étapes terminées **et** documents exigés présents **et** aucune observation bloquante (`evaluateClosure`, `CLOSURE_PREREQUISITES`) ; facturation : L5 | unit + e2e L4 |
+| RM-011 audit budgétaire | `PUT /dossiers/:id/budget` → événement `BUDGET.UPDATED` avant/après par catégorie, motif | e2e L5 |
+| RM-012 prérequis de clôture | toutes étapes terminées **et** documents exigés présents **et** aucune observation bloquante (`evaluateClosure`, `CLOSURE_PREREQUISITES`) | unit + e2e L4 |
 | RM-013 suppressions logiques | `deactivatedAt`, `cancelledAt`, aucune route DELETE | — |
 | RM-014 validation = utilisateur habilité + timestamp | `step_decisions` (acteur, `decidedAt`), permission `workflow.validate`, PN-04 | e2e US-007 |
 
@@ -29,8 +29,8 @@
 | CA-04 N+1 voit retards et inactivité | ✔ | `/supervision/overview` ; e2e |
 | CA-05 contrôle → observations → retour d'étape | ✔ | session de contrôle avec checklist, observations codées, décision dérivée → `A_CORRIGER` ; e2e L4 |
 | CA-06 nouvelle version sans suppression | ✔ | v1 toujours téléchargeable après dépôt de v2, empreintes distinctes ; e2e L4 |
-| CA-07 budget/engagé/réel/écart | L5 | — |
-| CA-08 marge | L5 | — |
+| CA-07 budget/engagé/réel/écart | ✔ | `computeFinancials` : budget révisé, engagé (+ restant), réel, personnel, projeté, écart, % ; onglet Finances ; e2e L5 |
+| CA-08 marge | ✔ | marge brute et taux à partir des factures émises et des coûts ; reporting par client / prestation / origine ; e2e L5 |
 | CA-09 escalade tracée | ✔ | table `escalations` + événements `ESCALATION.CREATED/RAISED/REMINDED/ACKNOWLEDGED/RESOLVED`, notifications par niveau ; e2e |
 | CA-10 chronologie complète reconstituable | ✔ | `/dossiers/:id/timeline`, `/audit/events`, `/audit/verify` ; e2e |
 
@@ -55,7 +55,8 @@
 | E08 Contrôle qualité | `/controls/[id]` (session de contrôle) |
 | E09 Corrections | `/dossiers/[id]?tab=qualite` (observations, corrections, contre-contrôles, prérequis de clôture) |
 | E10 GED | `/dossiers/[id]?tab=documents` |
-| E11–E14 | lots L5–L7 |
+| E11 Coûts · E12 Facturation | `/dossiers/[id]?tab=finance` ; consolidé : `/finance` (KPI, rentabilité par axe, factures, budgets à risque, export CSV) |
+| E13 Carte SIG · E14 Reporting | lots L6–L7 |
 
 ## Matrice de notification (§17) → implémentation
 

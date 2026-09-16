@@ -98,8 +98,26 @@ DG/DGG/PDG et la permission `dossier.read_all` donnent la vision consolidée.
   présentes et qu'aucune observation bloquante n'est non résolue (`evaluateClosure`) ; sinon la transaction est refusée
   (`CLOSURE_PREREQUISITES`) et `GET /dossiers/:id/closure-check` explique quoi corriger.
 
+## Gestion financière (L5, M09, CDC §14–15)
+
+- Le dossier est un **centre de coût analytique** : `budget_lines` (prévisionnel / révisé par catégorie de coût
+  paramétrable), `cost_entries` (ENGAGEMENT ou DEPENSE, une dépense pouvant solder un engagement, pièce justificative
+  GED optionnelle), `time_entries` (heures × coût horaire **figé à la saisie**), `invoices` + `invoice_lines` +
+  `payments`. Rien n'est supprimé : annulations motivées et auditées.
+- `computeFinancials` (pur, testé) consolide : budget initial / révisé, engagé, engagé restant, réel, personnel,
+  coût total, coût projeté (réel + engagé restant), écart, % de consommation, facturé, encaissé, reste dû,
+  factures échues, marge brute, taux de marge, marge projetée, ventilation par catégorie (CA-07, CA-08).
+- **Alerte de dépassement** : à chaque écriture, si la consommation atteint `finance.budget_alert_percent` (palier 1)
+  ou 100 % (palier 2), notification FINANCE au propriétaire et à son N+1 (une fois par palier) + événement `BUDGET.ALERT` ;
+  indicateur « Budget à risque » dans la Control Tower ; RM-011 : toute modification de budget est tracée avant/après.
+- **Facturation** : brouillon → émission (numéro `FAC-AAAA-NNNNN` par séquence atomique, échéance par défaut) →
+  règlements (mode, référence) → partiellement payée / payée ; statut effectif « impayée » quand l'échéance est dépassée ;
+  relance des factures échues par le job de surveillance ; annulation impossible avec règlement.
+- **Reporting** : `/finance/overview` (KPI dont délai moyen d'encaissement) et `/finance/report?groupBy=client|serviceType|branch|origin|orgUnit|owner|status`,
+  toujours limités au périmètre de visibilité ; export CSV factures + règlements pour la comptabilité.
+- Les agents imputent leur propre temps sans voir les coûts (permission `finance.read` requise pour les montants).
+
 ## Prochains lots
 
-- **L5** : coûts, budget, temps imputé, facturation, encaissement, marge.
 - **L6** : géométries PostGIS (`geometry(MultiPolygon, 4326)`), carte, import/export.
 - **L7/L8** : reporting consolidé, couche IA assistive.

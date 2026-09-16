@@ -5,10 +5,10 @@ import clsx from 'clsx';
 import { KeyRound, Mail, Play, Plus, UserMinus, UserPlus } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useToast } from '@/components/toast';
-import { Card, Empty, ErrorBox, Field, Modal, PageHeader, Skeleton, Tabs, UserChip } from '@/components/ui';
+import { Card, Empty, ErrorBox, Field, Modal, PageHeader, Skeleton, Tabs, Toggle, UserChip } from '@/components/ui';
 import { api, qs } from '@/lib/api';
-import { fmtDateTime, relativeTime, severityClass, severityLabel } from '@/lib/labels';
-import type { ControlChecklist, DocumentClass, HierarchyLevel, Paged, Ref, Severity, UserPublic } from '@/lib/types';
+import { costKindLabel, fmtDateTime, relativeTime, severityClass, severityLabel } from '@/lib/labels';
+import type { ControlChecklist, CostCategory, CostKind, DocumentClass, HierarchyLevel, Paged, Ref, Severity, UserPublic } from '@/lib/types';
 
 type Tab = 'users' | 'clients' | 'referentials' | 'settings' | 'monitoring';
 interface UserRow extends UserPublic { hierarchyLevel: HierarchyLevel; matricule?: string | null; deactivatedAt?: string | null; lastLoginAt?: string | null; orgUnit?: Ref | null; branch?: Ref | null; manager?: { firstName: string; lastName: string } | null; roles: { role: { code: string; name: string } }[] }
@@ -155,6 +155,9 @@ function Referentials() {
   const services = useQuery({ queryKey: ['service-types'], queryFn: () => api<(Ref & { defaultSlaDays?: number | null; workflowTemplate?: Ref | null; requiredDocumentClassCodes?: string[]; checklistItems: { id: string; label: string; mandatory: boolean }[] })[]>('/service-types') });
   const workflows = useQuery({ queryKey: ['workflow-templates'], queryFn: () => api<(Ref & { steps: { id: string; position: number; name: string; slaHours?: number | null; requiresControl: boolean; requiresValidation: boolean }[] })[]>('/workflow-templates') });
   const classes = useQuery({ queryKey: ['document-classes', 'all'], queryFn: () => api<DocumentClass[]>('/document-classes?includeInactive=true') });
+  const costCats = useQuery({ queryKey: ['cost-categories', 'all'], queryFn: () => api<CostCategory[]>('/cost-categories?includeInactive=true') });
+  const [cc, setCc] = useState<Record<string, string>>({ kind: 'AUTRE' });
+  const createCostCat = useMutation({ mutationFn: () => api('/cost-categories', { method: 'POST', json: { code: cc.code, name: cc.name, kind: cc.kind } }), onSuccess: () => { setCc({ kind: 'AUTRE' }); qc.invalidateQueries({ queryKey: ['cost-categories'] }); toast.success('Catégorie créée'); }, onError: (e) => toast.error(e) });
   const checklists = useQuery({ queryKey: ['control-checklists'], queryFn: () => api<ControlChecklist[]>('/control-checklists?includeInactive=true') });
   const [cls, setCls] = useState<Record<string, string>>({});
   const [ck, setCk] = useState<Record<string, string>>({});
@@ -187,6 +190,17 @@ function Referentials() {
           <input className="input sm:col-span-2" placeholder="Nom" required value={cls.name ?? ''} onChange={(e) => setCls({ ...cls, name: e.target.value })} />
           <input className="input" type="number" min="1" placeholder="Ans" value={cls.retentionYears ?? ''} onChange={(e) => setCls({ ...cls, retentionYears: e.target.value })} />
           <button className="btn-primary" disabled={createClass.isPending}><Plus className="h-4 w-4" /> Classe</button>
+        </form>
+      </Card>
+      <Card title="Catégories de coûts" subtitle="Axes analytiques du budget et des écritures (CDC §14)" padded={false} className="lg:col-span-2">
+        <div className="flex flex-wrap gap-2 p-4">
+          {costCats.data?.map((c) => <span key={c.id} className={clsx('badge', c.active ? 'border-slate-200 bg-white text-slate-700' : 'border-slate-200 bg-slate-100 text-slate-400')}><span className="font-mono">{c.code}</span> · {c.name} <span className="text-slate-400">({costKindLabel[c.kind]})</span></span>)}
+        </div>
+        <form className="grid gap-2 border-t border-slate-100 p-4 md:grid-cols-5" onSubmit={(e) => { e.preventDefault(); createCostCat.mutate(); }}>
+          <input className="input" placeholder="CODE" required value={cc.code ?? ''} onChange={(e) => setCc({ ...cc, code: e.target.value.toUpperCase() })} />
+          <input className="input md:col-span-2" placeholder="Nom" required value={cc.name ?? ''} onChange={(e) => setCc({ ...cc, name: e.target.value })} />
+          <select className="input" value={cc.kind} onChange={(e) => setCc({ ...cc, kind: e.target.value })} aria-label="Nature">{(Object.keys(costKindLabel) as CostKind[]).map((k) => <option key={k} value={k}>{costKindLabel[k]}</option>)}</select>
+          <button className="btn-primary" disabled={createCostCat.isPending}><Plus className="h-4 w-4" /> Catégorie</button>
         </form>
       </Card>
       <Card title="Checklists de contrôle" subtitle="Critères par étape (code d’étape) et/ou prestation — gravité et caractère obligatoire" padded={false} className="lg:col-span-2">
@@ -224,7 +238,7 @@ function Settings() {
   const toast = useToast();
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<{ key: string; value: unknown; defaultValue: unknown; description: string; updatedAt?: string | null }[]>('/settings') });
   const save = useMutation({ mutationFn: ({ key, value }: { key: string; value: unknown }) => api(`/settings/${key}`, { method: 'PUT', json: { value } }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); toast.success('Paramètre enregistré'); }, onError: (e) => toast.error(e) });
-  const groups = [['security.', 'Sécurité'], ['monitoring.', 'Seuils de surveillance'], ['escalation.', 'Escalades et relances'], ['workflow.', 'Workflow']] as const;
+  const groups = [['security.', 'Sécurité'], ['monitoring.', 'Seuils de surveillance'], ['escalation.', 'Escalades et relances'], ['workflow.', 'Workflow'], ['documents.', 'GED'], ['quality.', 'Contrôle qualité'], ['closure.', 'Clôture des dossiers'], ['finance.', 'Finances'], ['billing.', 'Facturation']] as const;
   return (
     <div className="space-y-6">
       {groups.map(([prefix, title]) => (
@@ -236,7 +250,17 @@ function Settings() {
                 <tr key={s.key} className="tr-hover">
                   <td className="td font-mono text-xs">{s.key}</td>
                   <td className="td">{s.description}</td>
-                  <td className="td"><input className="input h-8 w-24" type="number" defaultValue={String(s.value)} onBlur={(e) => Number(e.target.value) !== s.value && save.mutate({ key: s.key, value: Number(e.target.value) })} aria-label={s.key} /></td>
+                  <td className="td">
+                    {typeof s.defaultValue === 'boolean' ? (
+                      <Toggle checked={s.value === true} label={s.key} onChange={(v) => save.mutate({ key: s.key, value: v })} />
+                    ) : typeof s.defaultValue === 'number' ? (
+                      <input className="input h-8 w-24" type="number" step="any" defaultValue={String(s.value)} onBlur={(e) => e.target.value !== '' && Number(e.target.value) !== s.value && save.mutate({ key: s.key, value: Number(e.target.value) })} aria-label={s.key} />
+                    ) : s.key === 'quality.blocking_severity' ? (
+                      <select className="input h-8 w-32" value={String(s.value)} onChange={(e) => save.mutate({ key: s.key, value: e.target.value })} aria-label={s.key}>{['MINEURE', 'MAJEURE', 'CRITIQUE'].map((v) => <option key={v} value={v}>{v}</option>)}</select>
+                    ) : (
+                      <input className="input h-8 w-24" defaultValue={String(s.value)} onBlur={(e) => e.target.value.trim() && e.target.value !== s.value && save.mutate({ key: s.key, value: e.target.value.trim() })} aria-label={s.key} />
+                    )}
+                  </td>
                   <td className="td text-xs text-slate-400">{String(s.defaultValue)}</td>
                   <td className="td text-xs text-slate-400">{fmtDateTime(s.updatedAt)}</td>
                 </tr>

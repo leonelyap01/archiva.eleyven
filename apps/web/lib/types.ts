@@ -5,7 +5,10 @@ export type OriginCode = 'SIEGE' | 'SUCCURSALE' | 'CLIENT' | 'RECOMMANDATION' | 
 export type StepStatus = 'A_VENIR' | 'ACTIVE' | 'TERMINEE' | 'ANNULEE';
 export type AssignmentRole = 'EXECUTANT' | 'CONTROLEUR' | 'VALIDEUR' | 'OBSERVATEUR' | 'SUPPLEANT';
 export type AssignmentStatus = 'OUVERT' | 'RECU' | 'EN_COURS' | 'EN_ATTENTE' | 'BLOQUE' | 'A_CONTROLER' | 'A_CORRIGER' | 'EN_VALIDATION' | 'VALIDE' | 'TERMINE' | 'ANNULE';
-export type NotificationCategory = 'DOSSIER' | 'WORKFLOW' | 'CONTROLE' | 'VALIDATION' | 'ESCALADE' | 'ATTENTION' | 'SYSTEME';
+export type NotificationCategory = 'DOSSIER' | 'WORKFLOW' | 'CONTROLE' | 'VALIDATION' | 'ESCALADE' | 'ATTENTION' | 'FINANCE' | 'SYSTEME';
+export type CostKind = 'PERSONNEL' | 'TERRAIN' | 'TRANSPORT' | 'MATERIEL' | 'SOUS_TRAITANCE' | 'ADMINISTRATIF' | 'AUTRE';
+export type InvoiceStatus = 'BROUILLON' | 'EMISE' | 'PARTIELLEMENT_PAYEE' | 'PAYEE' | 'ANNULEE';
+export type PaymentMethod = 'ESPECES' | 'VIREMENT' | 'CHEQUE' | 'MOBILE_MONEY' | 'AUTRE';
 export type EscalationTrigger = 'NOT_RECEIVED' | 'SLA_NEAR' | 'SLA_OVERDUE' | 'INACTIVE' | 'BLOCKED' | 'WAITING_LONG' | 'CONTROL_LATE' | 'CORRECTION_LATE' | 'VALIDATION_LATE' | 'REPEATED_CORRECTIONS';
 export type Flag = 'overdue' | 'atRisk' | 'inactive' | 'blocked' | 'waitingLong' | 'controlLate' | 'correctionLate' | 'validationLate' | 'notReceived' | 'repeatedCorrections';
 
@@ -192,6 +195,7 @@ export interface Overview {
   indicators: Record<Flag, number>;
   lists: Record<Flag, SupervisionItem[]>;
   needsAttention: SupervisionItem[];
+  budgetAtRisk: BudgetRisk[];
 }
 
 export interface TeamRow {
@@ -385,6 +389,173 @@ export interface ControlChecklist {
   serviceType?: Ref | null;
   items: { id: string; position: number; label: string; mandatory: boolean; severity: Severity; guidance?: string | null }[];
   _count?: { controls: number };
+}
+
+export interface CostCategory {
+  id: string;
+  code: string;
+  name: string;
+  kind: CostKind;
+  position: number;
+  active: boolean;
+}
+
+export interface BudgetLine {
+  id: string;
+  categoryId: string;
+  initialAmount: string | number;
+  revisedAmount?: string | number | null;
+  comment?: string | null;
+  updatedAt: string;
+  category: CostCategory;
+  updatedBy: UserPublic;
+}
+
+export interface CostEntry {
+  id: string;
+  type: 'ENGAGEMENT' | 'DEPENSE';
+  label: string;
+  amount: string | number;
+  incurredAt: string;
+  supplier?: string | null;
+  reference?: string | null;
+  engagementId?: string | null;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
+  category: { id: string; code: string; name: string; kind: CostKind };
+  step?: { id: string; position: number; name: string } | null;
+  createdBy: UserPublic;
+  cancelledBy?: UserPublic | null;
+  documentVersion?: { id: string; version: number; fileName: string; documentId: string; document: { id: string; title: string } } | null;
+  engagement?: { id: string; label: string; amount: string | number } | null;
+}
+
+export interface TimeEntry {
+  id: string;
+  workDate: string;
+  hours: string | number;
+  hourlyCost?: string | number;
+  cost?: string | number;
+  description?: string | null;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
+  user: UserPublic;
+  createdBy: UserPublic;
+  step?: { id: string; position: number; name: string } | null;
+  dossier?: { id: string; reference: string; title: string };
+}
+
+export interface Payment {
+  id: string;
+  amount: string | number;
+  paidAt: string;
+  method: PaymentMethod;
+  reference?: string | null;
+  notes?: string | null;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
+  recordedBy: UserPublic;
+}
+
+export interface Invoice {
+  id: string;
+  number?: string | null;
+  status: InvoiceStatus;
+  effectiveStatus: InvoiceStatus | 'IMPAYEE';
+  overdue: boolean;
+  currency: string;
+  subtotal: string | number;
+  taxRate: string | number;
+  taxAmount: string | number;
+  total: string | number;
+  paidAmount: string | number;
+  remaining: number;
+  issuedAt?: string | null;
+  dueAt?: string | null;
+  notes?: string | null;
+  createdAt: string;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
+  client: { id: string; code: string; name: string; firstName?: string | null };
+  dossier: { id: string; reference: string; title: string };
+  createdBy: UserPublic;
+  lines: { id: string; position: number; label: string; quantity: string | number; unitPrice: string | number; amount: string | number }[];
+  payments: Payment[];
+}
+
+export interface FinancialSummary {
+  budgetInitial: number;
+  budgetRevised: number;
+  committed: number;
+  committedOutstanding: number;
+  spent: number;
+  laborHours: number;
+  laborCost: number;
+  totalCost: number;
+  projectedCost: number;
+  variance: number;
+  consumptionPercent: number | null;
+  invoiced: number;
+  collected: number;
+  outstanding: number;
+  overdueInvoices: number;
+  grossMargin: number;
+  marginRate: number | null;
+  projectedMargin: number;
+  alertPercent: number;
+  alertBand: 0 | 1 | 2;
+  byCategory: { categoryId: string; code: string; name: string; kind: string; budgetInitial: number; budgetRevised: number; committed: number; spent: number; variance: number }[];
+}
+
+export interface DossierFinance {
+  summary: FinancialSummary;
+  budgetLines: BudgetLine[];
+  costEntries: CostEntry[];
+  timeEntries: TimeEntry[];
+  invoices: Invoice[];
+}
+
+export interface FinanceOverview {
+  dossiers: number;
+  budget: number;
+  committed: number;
+  spent: number;
+  laborCost: number;
+  totalCost: number;
+  invoiced: number;
+  collected: number;
+  outstanding: number;
+  grossMargin: number;
+  overdueInvoices: number;
+  overdueAmount: number;
+  averageCollectionDays: number | null;
+  dossiersOverBudget: number;
+  alertPercent: number;
+}
+
+export interface ReportRow {
+  key: string;
+  label: string;
+  dossiers: number;
+  budget: number;
+  committed: number;
+  spent: number;
+  laborCost: number;
+  totalCost: number;
+  invoiced: number;
+  collected: number;
+  grossMargin: number;
+  marginRate: number | null;
+  averageCostPerDossier: number;
+}
+
+export interface BudgetRisk {
+  dossierId: string;
+  reference: string;
+  title: string;
+  budget: number;
+  projectedCost: number;
+  consumptionPercent: number;
 }
 
 export interface Escalation {

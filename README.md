@@ -1,12 +1,13 @@
 # SIGTAF — Système Intégré de Gestion, Traçabilité, Administration et Foncier
 
 Plateforme métier d'un cabinet de Géomètre-Expert et de ses succursales, réalisée d'après le
-[cahier des charges maître V1.0](CDC_SIGTAF_MAITRE_V1_0-1.docx). Ce dépôt couvre les **lots L0 → L4**
+[cahier des charges maître V1.0](CDC_SIGTAF_MAITRE_V1_0-1.docx). Ce dépôt couvre les **lots L0 → L5**
 du backlog (§32) : IAM et référentiels, création/qualification/registre des dossiers, workflow,
 affectations, statuts horodatés, Event Log, Control Tower, notifications multi-canal, relances et
-escalades hiérarchiques planifiées (matrice §17), **GED versionnée avec empreintes** et **contrôle
-qualité structuré** (checklists, non-conformités, corrections rattachées, contre-contrôle, prérequis
-de clôture RM-012).
+escalades hiérarchiques planifiées (matrice §17), GED versionnée avec empreintes, contrôle qualité
+structuré (checklists, non-conformités, corrections rattachées, contre-contrôle, prérequis de clôture
+RM-012) et **gestion financière** : budget par catégorie, engagements, dépenses, temps imputé, alertes de
+dépassement, facturation, encaissements, marge, reporting multi-axes et export comptable.
 
 ## Pile technique
 
@@ -43,6 +44,7 @@ Comptes de démonstration (mot de passe commun : `SEED_DEFAULT_PASSWORD`, `Chang
 | `resp.yde@…`, `resp.baf@…` | Direction de succursale | périmètre succursale |
 | `commercial@sigtaf.local` | Commercial | création de dossiers, clients |
 | `auditeur@sigtaf.local` | Auditeur | lecture globale, vérification d'intégrité |
+| `compta@sigtaf.local` | Comptable | factures, règlements, reporting, export comptable |
 
 ## Tests
 
@@ -75,6 +77,7 @@ apps/api/src/modules/notifications notifications internes + file d'e-mails (outb
 apps/api/src/modules/monitoring    détection des seuils (flags.ts), matrice d'escalade (escalation-rules.ts), job cron
 apps/api/src/modules/documents     GED : classes documentaires, documents, versions immuables (SHA-256), validation, téléchargement journalisé
 apps/api/src/modules/quality       checklists de contrôle, sessions de contrôle / contre-contrôle, observations, corrections, clôture
+apps/api/src/modules/finance       budget, engagements/dépenses, temps imputé, factures, règlements, reporting, export CSV (finance-rules.ts pur)
 apps/api/src/common/storage        stockage des fichiers (système de fichiers STORAGE_DIR ; remplaçable par S3/MinIO)
 apps/api/src/modules/audit         recherche d'événements, chronologie, vérification de la chaîne
 apps/web/app                       écrans E01 (tableau de bord), E02 (Control Tower), E03/E04/E05/E06/E07, E15, E16

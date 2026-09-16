@@ -142,6 +142,17 @@ model User {
   observationsVerified  Observation[]     @relation("ObservationVerifier")
   observationsClosed    Observation[]     @relation("ObservationCloser")
 
+  budgetLinesUpdated    BudgetLine[]      @relation("BudgetLineUpdater")
+  costEntriesCreated    CostEntry[]       @relation("CostCreator")
+  costEntriesCancelled  CostEntry[]       @relation("CostCanceller")
+  timeEntries           TimeEntry[]       @relation("TimeWorker")
+  timeEntriesCreated    TimeEntry[]       @relation("TimeCreator")
+  timeEntriesCancelled  TimeEntry[]       @relation("TimeCanceller")
+  invoicesCreated       Invoice[]         @relation("InvoiceCreator")
+  invoicesCancelled     Invoice[]         @relation("InvoiceCanceller")
+  paymentsRecorded      Payment[]         @relation("PaymentRecorder")
+  paymentsCancelled     Payment[]         @relation("PaymentCanceller")
+
   @@index([managerId])
   @@index([orgUnitId])
   @@map("users")
@@ -261,6 +272,7 @@ model Client {
   updatedAt   DateTime   @updatedAt @db.Timestamptz(3)
 
   dossiers Dossier[]
+  invoices Invoice[]
 
   @@index([name])
   @@map("clients")
@@ -434,6 +446,10 @@ model Dossier {
   documents    Document[]
   controls     Control[]
   observations Observation[]
+  budgetLines  BudgetLine[]
+  costEntries  CostEntry[]
+  timeEntries  TimeEntry[]
+  invoices     Invoice[]
 
   @@index([status])
   @@index([branchId])
@@ -577,6 +593,8 @@ model DossierStep {
   documents    Document[]
   controls     Control[]
   observations Observation[]
+  costEntries  CostEntry[]
+  timeEntries  TimeEntry[]
 
   @@unique([dossierId, position])
   @@map("dossier_steps")
@@ -648,6 +666,7 @@ model Assignment {
   statusHistory StatusHistory[]
   escalations   Escalation[]
   controls      Control[]
+  timeEntries   TimeEntry[]
 
   @@index([userId, active])
   @@index([dossierId])
@@ -809,6 +828,7 @@ model DocumentVersion {
   proofFor     Observation[] @relation("ObservationProof")
   correctedFor Observation[] @relation("ObservationCorrectionVersion")
   reportFor    Control[]
+  costEntries  CostEntry[]
 
   @@unique([documentId, version])
   @@map("document_versions")
@@ -967,6 +987,7 @@ enum NotificationCategory {
   VALIDATION
   ESCALADE
   ATTENTION
+  FINANCE
   SYSTEME
 }
 
@@ -1080,6 +1101,221 @@ model EmailOutbox {
 
   @@index([status, createdAt])
   @@map("email_outbox")
+}
+
+// ============================================================================
+// L5 — Coûts, budget, temps, facturation et encaissement (M09, CDC §14–15)
+// ============================================================================
+
+enum CostKind {
+  PERSONNEL
+  TERRAIN
+  TRANSPORT
+  MATERIEL
+  SOUS_TRAITANCE
+  ADMINISTRATIF
+  AUTRE
+}
+
+enum CostEntryType {
+  ENGAGEMENT
+  DEPENSE
+}
+
+enum InvoiceStatus {
+  BROUILLON
+  EMISE
+  PARTIELLEMENT_PAYEE
+  PAYEE
+  ANNULEE
+}
+
+enum PaymentMethod {
+  ESPECES
+  VIREMENT
+  CHEQUE
+  MOBILE_MONEY
+  AUTRE
+}
+
+/// Catégories de coûts (CDC §14) — paramétrables.
+model CostCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique @db.VarChar(30)
+  name      String
+  kind      CostKind
+  position  Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  budgetLines BudgetLine[]
+  costEntries CostEntry[]
+
+  @@map("cost_categories")
+}
+
+/// Budget par catégorie : prévisionnel et révisé (toute modification est auditée, RM-011).
+model BudgetLine {
+  id            String   @id @default(uuid()) @db.Uuid
+  dossierId     String   @db.Uuid
+  categoryId    String   @db.Uuid
+  initialAmount Decimal  @default(0) @db.Decimal(14, 2)
+  revisedAmount Decimal? @db.Decimal(14, 2)
+  comment       String?
+  updatedById   String   @db.Uuid
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+
+  dossier   Dossier      @relation(fields: [dossierId], references: [id])
+  category  CostCategory @relation(fields: [categoryId], references: [id])
+  updatedBy User         @relation("BudgetLineUpdater", fields: [updatedById], references: [id])
+
+  @@unique([dossierId, categoryId])
+  @@map("budget_lines")
+}
+
+/// Engagement (commande, contrat) ou dépense réelle ; une dépense peut solder un engagement.
+model CostEntry {
+  id                String        @id @default(uuid()) @db.Uuid
+  dossierId         String        @db.Uuid
+  stepId            String?       @db.Uuid
+  categoryId        String        @db.Uuid
+  type              CostEntryType
+  label             String
+  amount            Decimal       @db.Decimal(14, 2)
+  incurredAt        DateTime      @db.Timestamptz(3)
+  supplier          String?
+  reference         String?
+  documentVersionId String?       @db.Uuid
+  engagementId      String?       @db.Uuid
+  createdById       String        @db.Uuid
+  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
+  cancelledAt       DateTime?     @db.Timestamptz(3)
+  cancelledById     String?       @db.Uuid
+  cancelReason      String?
+
+  dossier         Dossier          @relation(fields: [dossierId], references: [id])
+  step            DossierStep?     @relation(fields: [stepId], references: [id])
+  category        CostCategory     @relation(fields: [categoryId], references: [id])
+  documentVersion DocumentVersion? @relation(fields: [documentVersionId], references: [id])
+  engagement      CostEntry?       @relation("EngagementSettlement", fields: [engagementId], references: [id])
+  settlements     CostEntry[]      @relation("EngagementSettlement")
+  createdBy       User             @relation("CostCreator", fields: [createdById], references: [id])
+  cancelledBy     User?            @relation("CostCanceller", fields: [cancelledById], references: [id])
+
+  @@index([dossierId, type, cancelledAt])
+  @@map("cost_entries")
+}
+
+/// Temps imputé au dossier ; le coût horaire est figé à la saisie (coût de personnel, CDC §14).
+model TimeEntry {
+  id            String    @id @default(uuid()) @db.Uuid
+  dossierId     String    @db.Uuid
+  stepId        String?   @db.Uuid
+  assignmentId  String?   @db.Uuid
+  userId        String    @db.Uuid
+  workDate      DateTime  @db.Date
+  hours         Decimal   @db.Decimal(5, 2)
+  hourlyCost    Decimal   @db.Decimal(12, 2)
+  cost          Decimal   @db.Decimal(14, 2)
+  description   String?
+  createdById   String    @db.Uuid
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  cancelledAt   DateTime? @db.Timestamptz(3)
+  cancelledById String?   @db.Uuid
+  cancelReason  String?
+
+  dossier     Dossier      @relation(fields: [dossierId], references: [id])
+  step        DossierStep? @relation(fields: [stepId], references: [id])
+  assignment  Assignment?  @relation(fields: [assignmentId], references: [id])
+  user        User         @relation("TimeWorker", fields: [userId], references: [id])
+  createdBy   User         @relation("TimeCreator", fields: [createdById], references: [id])
+  cancelledBy User?        @relation("TimeCanceller", fields: [cancelledById], references: [id])
+
+  @@index([dossierId, cancelledAt])
+  @@index([userId, workDate])
+  @@map("time_entries")
+}
+
+model InvoiceSequence {
+  year      Int @id
+  lastValue Int @default(0)
+
+  @@map("invoice_sequences")
+}
+
+/// Facture liée au dossier et au client (CDC §15). Numérotée à l'émission ; jamais supprimée.
+model Invoice {
+  id            String        @id @default(uuid()) @db.Uuid
+  number        String?       @unique @db.VarChar(30)
+  dossierId     String        @db.Uuid
+  clientId      String        @db.Uuid
+  status        InvoiceStatus @default(BROUILLON)
+  currency      String        @default("XAF") @db.VarChar(3)
+  subtotal      Decimal       @db.Decimal(14, 2)
+  taxRate       Decimal       @db.Decimal(5, 2)
+  taxAmount     Decimal       @db.Decimal(14, 2)
+  total         Decimal       @db.Decimal(14, 2)
+  paidAmount    Decimal       @default(0) @db.Decimal(14, 2)
+  issuedAt      DateTime?     @db.Timestamptz(3)
+  dueAt         DateTime?     @db.Timestamptz(3)
+  notes         String?
+  createdById   String        @db.Uuid
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
+  cancelledAt   DateTime?     @db.Timestamptz(3)
+  cancelledById String?       @db.Uuid
+  cancelReason  String?
+
+  dossier     Dossier       @relation(fields: [dossierId], references: [id])
+  client      Client        @relation(fields: [clientId], references: [id])
+  createdBy   User          @relation("InvoiceCreator", fields: [createdById], references: [id])
+  cancelledBy User?         @relation("InvoiceCanceller", fields: [cancelledById], references: [id])
+  lines       InvoiceLine[]
+  payments    Payment[]
+
+  @@index([dossierId])
+  @@index([clientId, status])
+  @@index([status, dueAt])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id        String  @id @default(uuid()) @db.Uuid
+  invoiceId String  @db.Uuid
+  position  Int
+  label     String
+  quantity  Decimal @default(1) @db.Decimal(10, 2)
+  unitPrice Decimal @db.Decimal(14, 2)
+  amount    Decimal @db.Decimal(14, 2)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@map("invoice_lines")
+}
+
+/// Règlement (historique des encaissements, CDC §15).
+model Payment {
+  id            String        @id @default(uuid()) @db.Uuid
+  invoiceId     String        @db.Uuid
+  amount        Decimal       @db.Decimal(14, 2)
+  paidAt        DateTime      @db.Timestamptz(3)
+  method        PaymentMethod
+  reference     String?
+  notes         String?
+  recordedById  String        @db.Uuid
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  cancelledAt   DateTime?     @db.Timestamptz(3)
+  cancelledById String?       @db.Uuid
+  cancelReason  String?
+
+  invoice     Invoice @relation(fields: [invoiceId], references: [id])
+  recordedBy  User    @relation("PaymentRecorder", fields: [recordedById], references: [id])
+  cancelledBy User?   @relation("PaymentCanceller", fields: [cancelledById], references: [id])
+
+  @@index([invoiceId, cancelledAt])
+  @@map("payments")
 }
 
 /// EVENT — Event Log métier et audit (CDC §21). Append-only, chaîné par SHA-256.

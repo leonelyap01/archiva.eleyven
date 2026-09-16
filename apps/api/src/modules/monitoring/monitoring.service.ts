@@ -152,6 +152,24 @@ export class MonitoringService implements OnModuleInit {
             report.resolved++;
           }
         }
+
+        // CDC §15 : factures échues non soldées → propriétaire du dossier et émetteur, une fois par facture.
+        const overdue = await this.prisma.invoice.findMany({ where: { status: { in: ['EMISE', 'PARTIELLEMENT_PAYEE'] }, dueAt: { lt: now } }, include: { dossier: { select: { id: true, ownerId: true, reference: true } } } });
+        for (const inv of overdue) {
+          await this.prisma.$transaction(async (tx) => {
+            report.notified += await this.notifications.notify(tx, {
+              userIds: [inv.dossier.ownerId, inv.createdById],
+              category: 'FINANCE',
+              type: 'INVOICE.OVERDUE',
+              title: `Facture ${inv.number} impayée — ${inv.dossier.reference}`,
+              body: `Échéance ${inv.dueAt?.toISOString().slice(0, 10)} dépassée · reste dû ${(Number(inv.total) - Number(inv.paidAmount)).toLocaleString('fr-FR')} ${inv.currency}.`,
+              link: `/dossiers/${inv.dossier.id}?tab=finance`,
+              priority: 'HAUTE',
+              dossierId: inv.dossier.id,
+              dedupKey: `invoice-overdue:${inv.id}`,
+            });
+          });
+        }
       });
     } finally {
       this.running = false;
