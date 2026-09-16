@@ -2,7 +2,8 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { NotificationCategory, Prisma, Priority } from '@prisma/client';
 import { PrismaService, Tx } from '../../common/prisma/prisma.service';
 import { Pagination, paged, skipTake } from '../../common/validation/zod';
-import { loadEnv } from '../../config/env';
+import { maybeTenant } from '../../common/tenancy/tenant-context';
+import { appUrl, loadEnv } from '../../config/env';
 import { EmailService } from './email.service';
 
 export interface NotifyInput {
@@ -79,7 +80,7 @@ export class NotificationsService {
         });
         created++;
         if (wantsEmail && u.email) {
-          const url = input.link ? `${this.env.APP_BASE_URL}${input.link}` : this.env.APP_BASE_URL;
+          const url = appUrl(this.env, input.link ?? '/', maybeTenant()?.slug);
           await this.email.enqueue(tx, {
             toEmail: u.email,
             toUserId: u.id,

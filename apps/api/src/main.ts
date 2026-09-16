@@ -1,14 +1,8 @@
 import 'reflect-metadata';
-import { existsSync } from 'node:fs';
-import path from 'node:path';
+import { loadDotEnv } from './config/env';
 
 // Charge le .env de la racine du monorepo (les variables déjà présentes dans l'environnement priment).
-for (const candidate of [path.resolve(__dirname, '../../../.env'), path.resolve(process.cwd(), '.env')]) {
-  if (existsSync(candidate)) {
-    process.loadEnvFile(candidate);
-    break;
-  }
-}
+loadDotEnv(__dirname);
 
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -35,6 +29,7 @@ async function bootstrap(): Promise<void> {
     origin: env.CORS_ORIGIN.split(',').map((o) => o.trim()),
     credentials: true,
     exposedHeaders: ['x-request-id', 'x-correlation-id'],
+    allowedHeaders: ['content-type', 'authorization', 'x-request-id', 'x-correlation-id', 'x-tenant'],
   });
   app.useGlobalFilters(new AllExceptionsFilter());
   app.enableShutdownHooks();
@@ -44,7 +39,7 @@ async function bootstrap(): Promise<void> {
       app,
       new DocumentBuilder()
         .setTitle('SIGTAF API')
-        .setDescription('Système Intégré de Gestion, Traçabilité, Administration et Foncier — lots L0 à L2')
+        .setDescription('Système Intégré de Gestion, Traçabilité, Administration et Foncier — plateforme multi-cabinets')
         .setVersion('0.1.0')
         .addBearerAuth()
         .build(),

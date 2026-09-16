@@ -3,18 +3,22 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "prisma generate && nest build",
+    "build": "prisma generate && prisma generate --schema prisma/platform/schema.prisma && nest build",
     "start": "node dist/main.js",
     "start:dev": "nest start --watch",
-    "prisma:generate": "node --env-file-if-exists=../../.env ../../node_modules/prisma/build/index.js generate",
+    "prisma:generate": "node --env-file-if-exists=../../.env ../../node_modules/prisma/build/index.js generate && node --env-file-if-exists=../../.env ../../node_modules/prisma/build/index.js generate --schema prisma/platform/schema.prisma",
     "migrate:dev": "node --env-file-if-exists=../../.env ../../node_modules/prisma/build/index.js migrate dev",
     "migrate:deploy": "node --env-file-if-exists=../../.env ../../node_modules/prisma/build/index.js migrate deploy",
+    "migrate:status": "node --env-file-if-exists=../../.env ../../node_modules/prisma/build/index.js migrate status",
+    "platform:migrate:dev": "node --env-file-if-exists=../../.env ../../node_modules/prisma/build/index.js migrate dev --schema prisma/platform/schema.prisma",
+    "platform:migrate:deploy": "node --env-file-if-exists=../../.env ../../node_modules/prisma/build/index.js migrate deploy --schema prisma/platform/schema.prisma",
+    "platform:seed": "node --env-file-if-exists=../../.env -r ts-node/register/transpile-only src/cli/platform-seed.ts",
+    "tenants:migrate": "node --env-file-if-exists=../../.env -r ts-node/register/transpile-only src/cli/migrate-tenants.ts",
     "seed": "node --env-file-if-exists=../../.env -r ts-node/register/transpile-only prisma/seed.ts",
     "test": "node --env-file-if-exists=../../.env ../../node_modules/jest/bin/jest.js --runInBand",
     "test:unit": "node ../../node_modules/jest/bin/jest.js --runInBand --testPathPatterns src/",
     "test:e2e": "node --env-file-if-exists=../../.env ../../node_modules/jest/bin/jest.js --runInBand --testPathPatterns test/",
-    "lint": "tsc --noEmit -p tsconfig.json",
-    "migrate:status": "node --env-file-if-exists=../../.env ../../node_modules/prisma/build/index.js migrate status"
+    "lint": "tsc --noEmit -p tsconfig.json"
   },
   "prisma": {
     "seed": "node --env-file-if-exists=../../.env -r ts-node/register/transpile-only prisma/seed.ts"
@@ -32,6 +36,7 @@
     "cookie-parser": "^1.4.7",
     "helmet": "^8.1.0",
     "nodemailer": "^7.0.13",
+    "prisma": "~6.19.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "zod": "^3.25.0"
@@ -48,7 +53,6 @@
     "@types/nodemailer": "^6.4.24",
     "@types/supertest": "^6.0.3",
     "jest": "^30.0.0",
-    "prisma": "~6.19.0",
     "supertest": "^7.1.0",
     "ts-jest": "^29.4.0",
     "ts-node": "^10.9.2",

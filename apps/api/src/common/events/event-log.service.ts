@@ -5,6 +5,7 @@ import { PrismaService, Tx } from '../prisma/prisma.service';
 
 /** Catalogue des types d'événements métier (CDC §21). Préfixé par domaine. */
 export const EventTypes = {
+  CABINET_PROVISIONED: 'CABINET.PROVISIONED',
   AUTH_LOGIN_SUCCESS: 'AUTH.LOGIN_SUCCESS',
   AUTH_LOGIN_FAILED: 'AUTH.LOGIN_FAILED',
   AUTH_LOCKED: 'AUTH.ACCOUNT_LOCKED',

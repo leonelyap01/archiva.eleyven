@@ -1,7 +1,8 @@
 # --- Build -------------------------------------------------------------------
 FROM node:24-alpine AS build
 ARG API_INTERNAL_URL=http://api:4100
-ENV API_INTERNAL_URL=$API_INTERNAL_URL NEXT_TELEMETRY_DISABLED=1
+ARG NEXT_PUBLIC_ROOT_DOMAIN=localhost
+ENV API_INTERNAL_URL=$API_INTERNAL_URL NEXT_PUBLIC_ROOT_DOMAIN=$NEXT_PUBLIC_ROOT_DOMAIN NEXT_TELEMETRY_DISABLED=1
 WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/

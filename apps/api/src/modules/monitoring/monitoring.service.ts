@@ -2,7 +2,8 @@ import { ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { EscalationTrigger, Prisma } from '@prisma/client';
 import { CronJob } from 'cron';
-import { RequestContextStore } from '../../common/context/request-context';
+import { currentTenant } from '../../common/tenancy/tenant-context';
+import { TenantRegistry } from '../../common/tenancy/tenant-registry.service';
 import { EventLogService, EventTypes } from '../../common/events/event-log.service';
 import { PrismaService, Tx } from '../../common/prisma/prisma.service';
 import { userPublicSelect } from '../../common/selects';
@@ -44,8 +45,9 @@ export interface RunReport {
 export class MonitoringService implements OnModuleInit {
   private readonly logger = new Logger('Monitoring');
   private readonly env = loadEnv();
-  private running = false;
-  lastRun: RunReport | null = null;
+  /** Cabinets en cours de traitement et dernier rapport, par cabinet. */
+  private readonly running = new Set<string>();
+  private readonly lastRuns = new Map<string, RunReport>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -54,15 +56,32 @@ export class MonitoringService implements OnModuleInit {
     private readonly events: EventLogService,
     private readonly scope: ScopeService,
     private readonly scheduler: SchedulerRegistry,
+    private readonly tenants: TenantRegistry,
   ) {}
 
   onModuleInit(): void {
     if (this.env.NODE_ENV === 'test') return;
-    const job = new CronJob(this.env.MONITORING_CRON, () => void this.run().catch((e) => this.logger.error(e)));
+    const job = new CronJob(this.env.MONITORING_CRON, () => void this.runAll().catch((e) => this.logger.error(e)));
     this.scheduler.addCronJob('monitoring', job);
     job.start();
     // Première passe peu après le démarrage pour que la Control Tower soit à jour.
-    setTimeout(() => void this.run().catch((e) => this.logger.error(e)), 15_000).unref();
+    setTimeout(() => void this.runAll().catch((e) => this.logger.error(e)), 15_000).unref();
+  }
+
+  /** Dernier rapport du cabinet courant. */
+  get lastRun(): RunReport | null {
+    return this.lastRuns.get(currentTenant().slug) ?? null;
+  }
+
+  /** Passe de surveillance sur tous les cabinets servis (une base après l'autre, erreurs isolées). */
+  async runAll(): Promise<number> {
+    return this.tenants.forEachServed(
+      'monitoring',
+      async () => {
+        await this.run();
+      },
+      (t, err) => this.logger.error(`Surveillance du cabinet ${t.slug} en échec : ${(err as Error).message}`),
+    );
   }
 
   async thresholds(): Promise<Thresholds> {
@@ -81,12 +100,13 @@ export class MonitoringService implements OnModuleInit {
   }
 
   async run(): Promise<RunReport> {
-    if (this.running) return this.lastRun ?? { startedAt: new Date(), durationMs: 0, scanned: 0, created: 0, raised: 0, reminded: 0, resolved: 0, notified: 0 };
-    this.running = true;
+    const tenant = currentTenant().slug;
+    if (this.running.has(tenant)) return this.lastRun ?? { startedAt: new Date(), durationMs: 0, scanned: 0, created: 0, raised: 0, reminded: 0, resolved: 0, notified: 0 };
+    this.running.add(tenant);
     const startedAt = new Date();
     const report: RunReport = { startedAt, durationMs: 0, scanned: 0, created: 0, raised: 0, reminded: 0, resolved: 0, notified: 0 };
     try {
-      await RequestContextStore.run({ requestId: `monitoring-${startedAt.toISOString()}` }, async () => {
+      await (async () => {
         const [t, levelDelayHours, reminderHours] = await Promise.all([this.thresholds(), this.settings.getNumber('escalation.level_delay_hours'), this.settings.getNumber('escalation.reminder_hours')]);
         const now = new Date();
         const assignments = await this.prisma.assignment.findMany({ where: { active: true, status: { notIn: TERMINAL_STATUSES } }, include: monitoredInclude });
@@ -170,12 +190,12 @@ export class MonitoringService implements OnModuleInit {
             });
           });
         }
-      });
+      })();
     } finally {
-      this.running = false;
+      this.running.delete(tenant);
       report.durationMs = Date.now() - startedAt.getTime();
-      this.lastRun = report;
-      this.logger.log(`Surveillance : ${report.scanned} affectations, +${report.created} escalades, ${report.raised} remontées, ${report.reminded} relances, ${report.resolved} résolues, ${report.notified} notifications (${report.durationMs} ms)`);
+      this.lastRuns.set(tenant, report);
+      this.logger.log(`Surveillance [${tenant}] : ${report.scanned} affectations, +${report.created} escalades, ${report.raised} remontées, ${report.reminded} relances, ${report.resolved} résolues, ${report.notified} notifications (${report.durationMs} ms)`);
     }
     return report;
   }

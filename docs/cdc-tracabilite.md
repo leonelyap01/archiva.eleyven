@@ -84,3 +84,18 @@
 | Contrôle à effectuer | contrôleurs désignés / responsable (`CONTROL.REQUESTED`) | `CONTROL_LATE` : contrôleurs + responsable → leurs N+1 |
 | Correction demandée | correcteur + responsable (`CORRECTION.REQUESTED`) | `CORRECTION_LATE` : affectataire + responsable → N+1 |
 | Validation requise | valideurs désignés / responsable (`VALIDATION.REQUESTED`) | `VALIDATION_LATE` : valideurs + responsable → leurs N+1 |
+
+## Plateforme multi-cabinets (exploitation SaaS)
+
+| Besoin | Implémentation |
+|---|---|
+| Plusieurs cabinets sur une même plateforme | Base plateforme `sigtaf_platform` (registre `tenants`) et une base PostgreSQL par cabinet |
+| Cloisonnement strict des données | Base dédiée, `PrismaService` lié au cabinet du jeton, contrôle sous-domaine / jeton, GED rangée par cabinet (e2e « cloisonne strictement les cabinets ») |
+| Inscription d'un cabinet | `/inscription`, `POST /platform/signup` (n° d'inscription à l'Ordre obligatoire et unique, code cabinet vérifié) |
+| Vérification avant ouverture | Statut `PENDING` ; console `/plateforme/cabinets/[id]` : valider, ou refuser avec motif |
+| Ouverture automatique de l'espace | `ProvisioningService` : création et migration de la base, référentiels, siège, compte gérant |
+| Formules, quotas, échéances | `tenant-rules.ts` (`PLANS`, `accessState`), `QuotaService` (utilisateurs, stockage) ; lecture seule à expiration |
+| Suspension, résiliation | `POST /platform/tenants/:id/suspend`, `reactivate`, `archive` ; données conservées |
+| Traçabilité des décisions plateforme | `platform_events` append-only chaîné SHA-256, `/plateforme/journal` |
+| Abonnement visible par le cabinet | `GET /auth/tenant`, Administration › Abonnement & quotas, bandeau d'échéance |
+| Mise à jour de toutes les bases | `npm run tenants:migrate` (aussi exécuté au démarrage du conteneur API) |

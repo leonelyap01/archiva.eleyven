@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { tenantFromHost } from '@/lib/tenant';
 
 /**
  * Proxy même-origine vers l'API SIGTAF : relaye méthode, corps, cookies httpOnly et
- * identifiants de corrélation ; renvoie les Set-Cookie de l'API au navigateur.
+ * identifiants de corrélation ; indique le cabinet déduit du sous-domaine (x-tenant) ;
+ * renvoie les Set-Cookie de l'API au navigateur.
  */
 const API = (process.env.API_INTERNAL_URL ?? 'http://localhost:4100').replace(/\/$/, '');
 export const dynamic = 'force-dynamic';
@@ -15,6 +17,9 @@ async function proxy(req: NextRequest, { params }: { params: Promise<{ path: str
     const v = req.headers.get(h);
     if (v) headers.set(h, v);
   }
+  // Le cabinet n'est jamais choisi par le client : seul le sous-domaine fait foi.
+  const tenant = tenantFromHost(req.headers.get('x-forwarded-host') ?? req.headers.get('host'));
+  if (tenant) headers.set('x-tenant', tenant);
   const fwd = req.headers.get('x-forwarded-for') ?? req.headers.get('x-real-ip');
   if (fwd) headers.set('x-forwarded-for', fwd);
   headers.set('user-agent', req.headers.get('user-agent') ?? 'sigtaf-web');

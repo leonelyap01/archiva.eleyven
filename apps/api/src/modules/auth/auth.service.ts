@@ -9,6 +9,8 @@ import { JwtService } from '@nestjs/jwt';
 import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
 import { createHash, randomBytes } from 'node:crypto';
 import { RequestContextStore } from '../../common/context/request-context';
+import { currentTenant } from '../../common/tenancy/tenant-context';
+import { TenantRegistry } from '../../common/tenancy/tenant-registry.service';
 import { EventLogService, EventTypes } from '../../common/events/event-log.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { loadEnv } from '../../config/env';
@@ -37,6 +39,12 @@ export function assertPasswordPolicy(plain: string): void {
   }
 }
 
+/** Le jeton de rafraîchissement porte le code du cabinet : `<slug>~<aléa>`. */
+export function tenantOfRefreshToken(raw: string): string | undefined {
+  const i = raw.indexOf('~');
+  return i > 0 ? raw.slice(0, i) : undefined;
+}
+
 function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
@@ -53,9 +61,18 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly events: EventLogService,
     private readonly settings: SettingsService,
+    private readonly tenants: TenantRegistry,
   ) {}
 
-  async login(email: string, password: string): Promise<{ tokens: TokenPair; user: AuthUser }> {
+  /** Clé de cache : une session n'a de sens que dans la base de son cabinet. */
+  private cacheKey(sessionId: string): string {
+    return `${currentTenant().dbName}:${sessionId}`;
+  }
+
+  async login(tenantSlug: string | undefined, email: string, password: string): Promise<{ tokens: TokenPair; user: AuthUser }> {
+    // Un cabinet expiré reste consultable (lecture seule) ; suspendu / en attente : connexion refusée.
+    const { tenant } = await this.tenants.resolve(tenantSlug, { allowExpired: true });
+    RequestContextStore.assign({ tenant });
     const user = await this.prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
     const invalid = new UnauthorizedException({ error: 'BAD_CREDENTIALS', message: 'Identifiants incorrects' });
     if (!user || user.deactivatedAt) {
@@ -121,6 +138,12 @@ export class AuthService {
 
   async refresh(rawToken: string | undefined): Promise<TokenPair> {
     if (!rawToken) throw new UnauthorizedException({ error: 'NO_REFRESH_TOKEN', message: 'Jeton de rafraîchissement absent' });
+    const slug = tenantOfRefreshToken(rawToken);
+    if (!slug) throw new UnauthorizedException({ error: 'REFRESH_INVALID', message: 'Session expirée ou révoquée' });
+    const hint = RequestContextStore.get()?.tenantHint;
+    if (hint && hint !== slug) throw new UnauthorizedException({ error: 'TENANT_MISMATCH', message: 'Session ouverte sur un autre cabinet' });
+    const { tenant } = await this.tenants.resolve(slug, { allowExpired: true });
+    RequestContextStore.assign({ tenant });
     const session = await this.prisma.session.findUnique({ where: { refreshTokenHash: sha256(rawToken) } });
     if (!session || session.revokedAt || session.expiresAt < new Date()) {
       throw new UnauthorizedException({ error: 'REFRESH_INVALID', message: 'Session expirée ou révoquée' });
@@ -129,7 +152,7 @@ export class AuthService {
     if (!user || user.deactivatedAt) throw new UnauthorizedException({ error: 'REFRESH_INVALID', message: 'Compte inactif' });
 
     // Rotation du jeton de rafraîchissement, session conservée (identifiant stable pour l'audit).
-    const refreshToken = randomBytes(48).toString('base64url');
+    const refreshToken = this.newRefreshToken();
     const refreshExpiresAt = new Date(Date.now() + this.env.REFRESH_TTL_DAYS * 86_400_000);
     await this.prisma.session.update({
       where: { id: session.id },
@@ -137,8 +160,8 @@ export class AuthService {
     });
     RequestContextStore.assign({ actorId: user.id, sessionId: session.id });
     await this.events.appendNow({ eventType: EventTypes.AUTH_REFRESH, entityType: 'SESSION', entityId: session.id, actorId: user.id });
-    this.cache.delete(session.id);
-    const accessToken = await this.signAccess({ sub: user.id, sid: session.id });
+    this.cache.delete(this.cacheKey(session.id));
+    const accessToken = await this.signAccess({ sub: user.id, sid: session.id, tid: tenant.slug });
     return { accessToken, accessExpiresIn: this.env.JWT_ACCESS_TTL, refreshToken, refreshExpiresAt };
   }
 
@@ -147,7 +170,7 @@ export class AuthService {
       where: { id: user.sessionId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
-    this.cache.delete(user.sessionId);
+    this.cache.delete(this.cacheKey(user.sessionId));
     await this.events.appendNow({ eventType: EventTypes.AUTH_LOGOUT, entityType: 'SESSION', entityId: user.sessionId });
   }
 
@@ -176,7 +199,8 @@ export class AuthService {
 
   /** Charge l'utilisateur, ses rôles et permissions, en vérifiant que la session est active. */
   async loadAuthUser(userId: string, sessionId: string): Promise<AuthUser | null> {
-    const hit = this.cache.get(sessionId);
+    const key = this.cacheKey(sessionId);
+    const hit = this.cache.get(key);
     if (hit && hit.expires > Date.now() && hit.user.id === userId) return hit.user;
 
     const session = await this.prisma.session.findUnique({ where: { id: sessionId } });
@@ -207,13 +231,15 @@ export class AuthService {
       permissions: [...permissions],
       sessionId,
       mustChangePassword: user.mustChangePassword,
+      tenant: currentTenant().slug,
     };
-    this.cache.set(sessionId, { user: authUser, expires: Date.now() + AuthService.CACHE_TTL_MS });
+    this.cache.set(key, { user: authUser, expires: Date.now() + AuthService.CACHE_TTL_MS });
     return authUser;
   }
 
   invalidateUser(userId: string): void {
-    for (const [sid, entry] of this.cache) if (entry.user.id === userId) this.cache.delete(sid);
+    const tenant = currentTenant().slug;
+    for (const [key, entry] of this.cache) if (entry.user.id === userId && entry.user.tenant === tenant) this.cache.delete(key);
   }
 
   /** À appeler lorsqu'un rôle change : les permissions de tous les connectés sont rechargées. */
@@ -226,7 +252,7 @@ export class AuthService {
     userId: string,
   ): Promise<TokenPair & { sessionId: string }> {
     const ctx = RequestContextStore.get();
-    const refreshToken = randomBytes(48).toString('base64url');
+    const refreshToken = this.newRefreshToken();
     const refreshExpiresAt = new Date(Date.now() + this.env.REFRESH_TTL_DAYS * 86_400_000);
     const session = await tx.session.create({
       data: {
@@ -237,8 +263,12 @@ export class AuthService {
         expiresAt: refreshExpiresAt,
       },
     });
-    const accessToken = await this.signAccess({ sub: userId, sid: session.id });
+    const accessToken = await this.signAccess({ sub: userId, sid: session.id, tid: currentTenant().slug });
     return { accessToken, accessExpiresIn: this.env.JWT_ACCESS_TTL, refreshToken, refreshExpiresAt, sessionId: session.id };
+  }
+
+  private newRefreshToken(): string {
+    return `${currentTenant().slug}~${randomBytes(48).toString('base64url')}`;
   }
 
   private signAccess(payload: JwtPayload): Promise<string> {

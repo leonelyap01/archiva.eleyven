@@ -45,6 +45,14 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?schema=public
+      PLATFORM_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/sigtaf_platform?schema=public
+      TENANT_DATABASE_URL_TEMPLATE: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/{db}?schema=public&connection_limit=5
+      TENANT_CLIENT_CACHE_SIZE: ${TENANT_CLIENT_CACHE_SIZE:-50}
+      ROOT_DOMAIN: ${ROOT_DOMAIN:-localhost}
+      PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL}
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD}
+      DEMO_TENANT_SLUG: ${DEMO_TENANT_SLUG:-}
+      DEMO_TENANT_DB: ${DEMO_TENANT_DB:-}
       API_PORT: 4100
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
       JWT_ACCESS_TTL: ${JWT_ACCESS_TTL}
@@ -72,6 +80,7 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         API_INTERNAL_URL: http://api:4100
+        NEXT_PUBLIC_ROOT_DOMAIN: ${ROOT_DOMAIN:-localhost}
     container_name: sigtaf-web
     profiles: ["full"]
     depends_on:

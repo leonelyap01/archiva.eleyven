@@ -6,6 +6,7 @@
  */
 import { AssignmentStatus, OriginCode, Prisma, PrismaClient } from '@prisma/client';
 import { hash } from '@node-rs/argon2';
+import { bootstrapReferenceData } from '../src/modules/platform/tenant-bootstrap';
 
 const prisma = new PrismaClient();
 const PASSWORD = process.env.SEED_DEFAULT_PASSWORD ?? 'ChangeMoi!2026';
@@ -14,89 +15,9 @@ const DOMAIN = ADMIN_EMAIL.split('@')[1] ?? 'sigtaf.local';
 const H = 3_600_000;
 const D = 24 * H;
 
-// --- Permissions (codes stables, référencés par @RequirePermission) ---------
-const PERMISSIONS: [string, string, string][] = [
-  ['user.read', 'M01', 'Consulter les utilisateurs'],
-  ['user.manage', 'M01', 'Créer, modifier, désactiver les utilisateurs'],
-  ['role.manage', 'M01', 'Gérer les rôles et permissions'],
-  ['org.manage', 'M01', 'Gérer succursales et organisation'],
-  ['referential.read', 'M01', 'Consulter clients, partenaires, prestations'],
-  ['referential.manage', 'M01', 'Gérer clients, partenaires, prestations, workflows'],
-  ['setting.manage', 'M01', 'Modifier les paramètres et seuils'],
-  ['dossier.create', 'M03', 'Créer un dossier'],
-  ['dossier.read', 'M03', 'Consulter les dossiers de son périmètre'],
-  ['dossier.read_all', 'M03', 'Consulter tous les dossiers (vision globale)'],
-  ['dossier.update', 'M03', 'Modifier les données métier d’un dossier'],
-  ['dossier.qualify', 'M03', 'Valider la qualification'],
-  ['dossier.cancel', 'M03', 'Annuler un dossier'],
-  ['dossier.reopen', 'M03', 'Réouvrir un dossier'],
-  ['workflow.assign', 'M04', 'Affecter des tâches et responsables d’étape'],
-  ['workflow.reassign', 'M04', 'Réaffecter ou annuler une affectation'],
-  ['workflow.execute', 'M04', 'Traiter ses affectations'],
-  ['workflow.control', 'M07', 'Contrôler un travail soumis'],
-  ['workflow.validate', 'M07', 'Valider ou rejeter une étape'],
-  ['supervision.view', 'M05', 'Consulter la Control Tower de son périmètre'],
-  ['supervision.attention', 'M05', 'Attirer l’attention d’un collaborateur'],
-  ['audit.read', 'M06', 'Consulter le journal d’événements'],
-  ['audit.verify', 'M06', 'Vérifier l’intégrité du journal'],
-  ['document.read', 'M08', 'Consulter les documents du dossier'],
-  ['document.upload', 'M08', 'Déposer des documents et versions'],
-  ['document.download', 'M08', 'Télécharger les fichiers'],
-  ['document.delete', 'M08', 'Supprimer logiquement un document'],
-  ['document.validate', 'M08', 'Valider / signer une version de document'],
-  ['document.confidential', 'M08', 'Accéder aux documents confidentiels'],
-  ['finance.read', 'M09', 'Consulter budget, coûts, factures et marge'],
-  ['finance.budget', 'M09', 'Définir et réviser le budget d’un dossier'],
-  ['finance.cost', 'M09', 'Saisir engagements et dépenses'],
-  ['finance.time', 'M09', 'Imputer du temps pour d’autres collaborateurs'],
-  ['finance.invoice', 'M09', 'Préparer, émettre et annuler des factures'],
-  ['finance.payment', 'M09', 'Enregistrer les règlements'],
-  ['finance.report', 'M09', 'Reporting financier et rentabilité'],
-  ['finance.export', 'M09', 'Export comptable'],
-  ['sig.read', 'M10', 'Consulter la carte et les objets fonciers'],
-  ['sig.edit', 'M10', 'Créer et modifier les objets fonciers, géométries et liens'],
-];
-const DOC_ALL = ['document.read', 'document.upload', 'document.download', 'document.delete', 'document.validate', 'document.confidential'];
-const DOC_BASIC = ['document.read', 'document.upload', 'document.download'];
-const FIN_ALL = ['finance.read', 'finance.budget', 'finance.cost', 'finance.time', 'finance.invoice', 'finance.payment', 'finance.report', 'finance.export'];
-const SIG_ALL = ['sig.read', 'sig.edit'];
-
-const ROLES: Record<string, { name: string; description: string; permissions: string[] }> = {
-  ADMIN: { name: 'Administrateur fonctionnel', description: 'Toutes les permissions', permissions: PERMISSIONS.map((p) => p[0]) },
-  DIRECTION: {
-    name: 'Direction',
-    description: 'Pilotage, arbitrage, validation',
-    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'dossier.reopen', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, ...FIN_ALL, ...SIG_ALL],
-  },
-  MANAGER: {
-    name: 'Responsable d’équipe (N+1 / N+2)',
-    description: 'Supervise, affecte, contrôle',
-    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, 'finance.read', 'finance.budget', 'finance.cost', 'finance.time', 'finance.report', ...SIG_ALL],
-  },
-  GEOMETRE_EXPERT: {
-    name: 'Géomètre-Expert',
-    description: 'Valide les livrables réglementés',
-    permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.update', 'dossier.qualify', 'workflow.assign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, 'finance.read', 'finance.cost', 'finance.time', ...SIG_ALL],
-  },
-  CONTROLEUR: { name: 'Contrôleur qualité', description: 'Contrôle les travaux soumis', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', 'workflow.control', 'audit.read', ...DOC_BASIC, 'sig.read'] },
-  AGENT: { name: 'Agent / technicien', description: 'Traite ses affectations', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', ...DOC_BASIC, ...SIG_ALL] },
-  COMMERCIAL: { name: 'Commercial', description: 'Crée dossiers, clients, origines, factures', permissions: ['user.read', 'referential.read', 'referential.manage', 'dossier.create', 'dossier.read', 'dossier.update', ...DOC_BASIC, 'finance.read', 'finance.invoice', 'sig.read'] },
-  COMPTABLE: { name: 'Comptable', description: 'Facturation, encaissements, export comptable', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'document.read', 'document.download', 'finance.read', 'finance.cost', 'finance.invoice', 'finance.payment', 'finance.report', 'finance.export', 'sig.read'] },
-  AUDITEUR: { name: 'Auditeur', description: 'Lecture globale et audit', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'audit.read', 'audit.verify', 'document.read', 'document.download', 'document.confidential', 'finance.read', 'finance.report', 'finance.export', 'sig.read'] },
-};
-
 async function main() {
-  console.log('→ Permissions & rôles');
-  for (const [code, module, description] of PERMISSIONS) {
-    await prisma.permission.upsert({ where: { code }, create: { code, module, description }, update: { module, description } });
-  }
-  const roleIds: Record<string, string> = {};
-  for (const [code, r] of Object.entries(ROLES)) {
-    const role = await prisma.role.upsert({ where: { code }, create: { code, name: r.name, description: r.description, system: code === 'ADMIN' }, update: { name: r.name, description: r.description } });
-    roleIds[code] = role.id;
-    await prisma.rolePermission.deleteMany({ where: { roleId: role.id } });
-    await prisma.rolePermission.createMany({ data: r.permissions.map((permissionCode) => ({ roleId: role.id, permissionCode })) });
-  }
+  const ref = await bootstrapReferenceData(prisma, { city: 'Douala', log: (m) => console.log(`→ ${m}`) });
+  const roleIds = ref.roleIds;
 
   console.log('→ Succursales & organisation');
   const branch = async (code: string, name: string, city: string, isHeadOffice = false) =>
@@ -153,86 +74,12 @@ async function main() {
   const managers: [string, string][] = [[uDG.id, `dg@${DOMAIN}`], [uDT.id, `dir.technique@${DOMAIN}`], [uTOPO.id, `chef.topo@${DOMAIN}`], [uFONC.id, `chef.foncier@${DOMAIN}`], [uDC.id, `commercial@${DOMAIN}`], [uDAF.id, `compta@${DOMAIN}`], [uYDE.id, `resp.yde@${DOMAIN}`], [uBAF.id, `resp.baf@${DOMAIN}`]];
   for (const [unitId, email] of managers) await prisma.orgUnit.update({ where: { id: unitId }, data: { managerId: ids[email] } });
 
-  console.log('→ Workflows & prestations');
-  const wfStandard = await prisma.workflowTemplate.upsert({
-    where: { code: 'STANDARD' },
-    create: {
-      code: 'STANDARD',
-      name: 'Parcours standard (5 étapes)',
-      description: 'Préparation → Terrain → Bureau (contrôlé) → Expertise (validée) → Livraison',
-      steps: {
-        create: [
-          { position: 1, code: 'PREPARATION', name: 'Préparation & pièces', slaHours: 48, requiresControl: false, requiresValidation: false },
-          { position: 2, code: 'TERRAIN', name: 'Travaux de terrain', slaHours: 120, requiresControl: false, requiresValidation: false },
-          { position: 3, code: 'BUREAU', name: 'Calculs & plans', slaHours: 96, requiresControl: true, requiresValidation: false },
-          { position: 4, code: 'EXPERTISE', name: 'Validation Géomètre-Expert', slaHours: 48, requiresControl: false, requiresValidation: true },
-          { position: 5, code: 'LIVRAISON', name: 'Livraison au client', slaHours: 24, requiresControl: false, requiresValidation: false },
-        ],
-      },
-    },
-    update: {},
-  });
-  const wfSimple = await prisma.workflowTemplate.upsert({
-    where: { code: 'SIMPLE' },
-    create: {
-      code: 'SIMPLE',
-      name: 'Parcours court (2 étapes)',
-      description: 'Réalisation (contrôlée et validée) → Livraison',
-      steps: {
-        create: [
-          { position: 1, code: 'REALISATION', name: 'Réalisation', slaHours: 72, requiresControl: true, requiresValidation: true },
-          { position: 2, code: 'LIVRAISON', name: 'Livraison au client', slaHours: 24 },
-        ],
-      },
-    },
-    update: {},
-  });
-
-  const service = async (code: string, name: string, defaultSlaDays: number, wf: string, checklist: [string, boolean][], requiredDocumentClassCodes: string[]) => {
-    const st = await prisma.serviceType.upsert({ where: { code }, create: { code, name, defaultSlaDays, workflowTemplateId: wf, requiredDocumentClassCodes }, update: { name, defaultSlaDays, workflowTemplateId: wf, requiredDocumentClassCodes } });
-    await prisma.serviceChecklistItem.deleteMany({ where: { serviceTypeId: st.id } });
-    await prisma.serviceChecklistItem.createMany({ data: checklist.map(([label, mandatory], i) => ({ serviceTypeId: st.id, label, mandatory, position: i + 1 })) });
-    return st;
-  };
-  const common: [string, boolean][] = [['Pièce d’identité du demandeur', true], ['Titre de propriété ou acte de vente', true], ['Plan de situation', false]];
-  const sBORNAGE = await service('BORNAGE', 'Bornage', 30, wfStandard.id, [...common, ['Accord des riverains (procès-verbal)', true]], ['PV_BORNAGE', 'PLAN_TOPO']);
-  const sMORCEL = await service('MORCELLEMENT', 'Morcellement', 45, wfStandard.id, [...common, ['Autorisation de morcellement', true], ['Certificat de propriété', true]], ['PLAN_TOPO', 'CALCULS']);
-  const sLOTIS = await service('LOTISSEMENT', 'Lotissement', 90, wfStandard.id, [...common, ['Arrêté de lotir', true], ['Étude d’impact (si requise)', false]], ['PLAN_TOPO']);
-  const sLEVE = await service('LEVE_TOPO', 'Levé topographique', 15, wfSimple.id, [['Pièce d’identité du demandeur', true], ['Localisation du site', true]], ['PLAN_TOPO']);
-  await service('IMMATRICULATION', 'Immatriculation foncière', 120, wfStandard.id, [...common, ['Certificat de non-litige', true], ['Quittances de droits', true]], ['PLAN_TOPO', 'PV_BORNAGE']);
-
-  console.log('→ Classes documentaires & checklists de contrôle');
-  const DOC_CLASSES: [string, string, number | null, boolean][] = [
-    ['PIECE_IDENTITE', 'Pièce d’identité', 10, true],
-    ['TITRE_PROPRIETE', 'Titre de propriété / acte', null, true],
-    ['PLAN_SITUATION', 'Plan de situation', null, false],
-    ['PV_BORNAGE', 'Procès-verbal de bornage', null, false],
-    ['PLAN_TOPO', 'Plan topographique / de bornage', null, false],
-    ['CALCULS', 'Notes de calcul et coordonnées', null, false],
-    ['RAPPORT_CONTROLE', 'Rapport de contrôle qualité', null, false],
-    ['CORRESPONDANCE', 'Correspondance', 5, false],
-    ['AUTRE', 'Autre document', null, false],
-  ];
-  for (const [code, name, retentionYears, confidentialByDefault] of DOC_CLASSES) {
-    await prisma.documentClass.upsert({ where: { code }, create: { code, name, retentionYears, confidentialByDefault }, update: { name, retentionYears, confidentialByDefault } });
-  }
-  const checklist = async (code: string, name: string, stepCode: string, items: [string, boolean, 'MINEURE' | 'MAJEURE' | 'CRITIQUE'][]) => {
-    const row = await prisma.controlChecklist.upsert({ where: { code }, create: { code, name, stepCode }, update: { name, stepCode } });
-    await prisma.controlChecklistItem.deleteMany({ where: { checklistId: row.id } });
-    await prisma.controlChecklistItem.createMany({ data: items.map(([label, mandatory, severity], i) => ({ checklistId: row.id, position: i + 1, label, mandatory, severity })) });
-  };
-  await checklist('CTRL-BUREAU', 'Contrôle des calculs et plans', 'BUREAU', [
-    ['Coordonnées des bornes cohérentes avec le levé de terrain', true, 'CRITIQUE'],
-    ['Superficie calculée conforme au titre (tolérance réglementaire)', true, 'MAJEURE'],
-    ['Plan coté, orienté, avec échelle et légende', true, 'MAJEURE'],
-    ['Numérotation des bornes conforme au procès-verbal', true, 'MAJEURE'],
-    ['Cartouche et mentions légales complets', false, 'MINEURE'],
-  ]);
-  await checklist('CTRL-REALISATION', 'Contrôle du levé topographique', 'REALISATION', [
-    ['Emprise levée en totalité', true, 'CRITIQUE'],
-    ['Rattachement au système de référence géodésique', true, 'MAJEURE'],
-    ['Plan lisible, daté et signé', false, 'MINEURE'],
-  ]);
+  const wfStandard = { id: ref.workflows.standard };
+  const wfSimple = { id: ref.workflows.simple };
+  const sBORNAGE = ref.services.BORNAGE;
+  const sMORCEL = ref.services.MORCELLEMENT;
+  const sLOTIS = ref.services.LOTISSEMENT;
+  const sLEVE = ref.services.LEVE_TOPO;
 
   console.log('→ Clients, partenaires, apporteurs');
   const client = (code: string, data: Omit<Prisma.ClientCreateInput, 'code'>) => prisma.client.upsert({ where: { code }, create: { code, ...data }, update: data });
@@ -244,55 +91,6 @@ async function main() {
   const c6 = await client('CL-000006', { type: 'PERSONNE_PHYSIQUE', name: 'Etoundi', firstName: 'Martin', phone: '+237 690 00 00 06', city: 'Yaoundé' });
   const partner = await prisma.partner.upsert({ where: { code: 'PA-000001' }, create: { code: 'PA-000001', name: 'Coopérative Foncière du Littoral', conventionRef: 'CONV-2025-07', contactName: 'M. Fouda' }, update: {} });
   const referrer = await prisma.referrer.upsert({ where: { code: 'AP-000001' }, create: { code: 'AP-000001', name: 'Étude notariale Nguele & Associés', remunerationRules: '3 % du montant HT facturé, payable à l’encaissement' }, update: {} });
-
-  console.log('→ Catégories de coûts');
-  const COST_CATEGORIES: [string, string, 'PERSONNEL' | 'TERRAIN' | 'TRANSPORT' | 'MATERIEL' | 'SOUS_TRAITANCE' | 'ADMINISTRATIF' | 'AUTRE'][] = [
-    ['PERSONNEL', 'Personnel (temps imputé)', 'PERSONNEL'],
-    ['TERRAIN', 'Missions et déplacements terrain', 'TERRAIN'],
-    ['TRANSPORT', 'Transport, véhicules et carburant', 'TRANSPORT'],
-    ['MATERIEL', 'Matériel, location et consommables', 'MATERIEL'],
-    ['SOUS_TRAITANCE', 'Sous-traitance et prestataires', 'SOUS_TRAITANCE'],
-    ['ADMINISTRATIF', 'Droits, formalités et frais administratifs', 'ADMINISTRATIF'],
-    ['AUTRE', 'Autres frais', 'AUTRE'],
-  ];
-  for (const [i, [code, name, kind]] of COST_CATEGORIES.entries()) {
-    await prisma.costCategory.upsert({ where: { code }, create: { code, name, kind, position: i + 1 }, update: { name, kind, position: i + 1 } });
-  }
-
-  console.log('→ Paramètres');
-  const settings: [string, unknown, string][] = [
-    ['security.max_failed_logins', 5, 'Tentatives de connexion avant verrouillage'],
-    ['security.lock_minutes', 15, 'Durée de verrouillage du compte (minutes)'],
-    ['monitoring.inactivity_hours', 48, 'Seuil « sans activité » (heures)'],
-    ['monitoring.sla_risk_percent', 80, '% du SLA consommé déclenchant « à risque »'],
-    ['monitoring.blocked_hours', 24, 'Seuil de blocage prolongé (heures)'],
-    ['monitoring.waiting_hours', 72, 'Seuil d’attente longue (heures)'],
-    ['monitoring.control_delay_hours', 24, 'Délai de contrôle après soumission (heures)'],
-    ['monitoring.max_correction_cycles', 2, 'Cycles de correction avant alerte'],
-    ['workflow.default_step_sla_hours', 72, 'SLA par défaut d’une étape (heures)'],
-    ['finance.budget_alert_percent', 90, '% du budget consommé déclenchant l’alerte'],
-    ['finance.default_hourly_cost', 5000, 'Coût horaire par défaut (FCFA)'],
-    ['billing.default_tax_rate', 19.25, 'Taux de TVA par défaut (%)'],
-    ['billing.default_due_days', 30, 'Délai de paiement par défaut (jours)'],
-    ['billing.currency', 'XAF', 'Devise des factures'],
-    ['sig.default_lat', 4.05, 'Latitude du centre de carte par défaut'],
-    ['sig.default_lng', 9.7, 'Longitude du centre de carte par défaut'],
-    ['sig.default_zoom', 12, 'Niveau de zoom initial de la carte'],
-    ['sig.import_max_features', 500, 'Entités max par import GeoJSON'],
-  ];
-  for (const [key, value, description] of settings) {
-    await prisma.setting.upsert({ where: { key }, create: { key, value: value as never, description }, update: {} });
-  }
-
-  console.log('→ Couches cartographiques');
-  const LAYERS: [string, string, string, string, boolean, number][] = [
-    ['OSM', 'OpenStreetMap', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', '© les contributeurs OpenStreetMap', true, 1],
-    ['ESRI_SAT', 'Imagerie satellite (Esri)', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Tiles © Esri — Source : Esri, Maxar, Earthstar Geographics', true, 2],
-    ['OPENTOPO', 'OpenTopoMap (relief)', 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', '© OpenStreetMap, SRTM · style © OpenTopoMap (CC-BY-SA)', true, 3],
-  ];
-  for (const [code, name, url, attribution, isBaseLayer, position] of LAYERS) {
-    await prisma.mapLayer.upsert({ where: { code }, create: { code, name, type: 'XYZ', url, attribution, isBaseLayer, position, maxZoom: 19 }, update: { name, url, attribution, isBaseLayer, position } });
-  }
 
   const seedLandObjects = async () => {
     if ((await prisma.landObject.count()) > 0) return;

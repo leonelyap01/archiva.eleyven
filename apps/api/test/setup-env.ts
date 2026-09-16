@@ -5,4 +5,4 @@ process.env.JWT_ACCESS_SECRET ??= 'test-secret-test-secret-test-secret';
 process.env.JWT_ACCESS_TTL ??= '900';
 process.env.REFRESH_TTL_DAYS ??= '1';
 process.env.CORS_ORIGIN ??= 'http://localhost:3100';
-process.env.DATABASE_URL ??= 'postgresql://invalid';
+process.env.TENANT_DATABASE_URL_TEMPLATE ??= 'postgresql://invalid/{db}';

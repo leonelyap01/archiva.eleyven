@@ -1,6 +1,7 @@
 # SIGTAF — Système Intégré de Gestion, Traçabilité, Administration et Foncier
 
-Plateforme métier d'un cabinet de Géomètre-Expert et de ses succursales, réalisée d'après le
+Plateforme SaaS **multi-cabinets** pour les Géomètres-Experts (chaque cabinet, avec ses succursales,
+dispose de son espace et de **sa propre base de données**), réalisée d'après le
 [cahier des charges maître V1.0](CDC_SIGTAF_MAITRE_V1_0-1.docx). Ce dépôt couvre les **lots L0 → L6**
 du backlog (§32) : IAM et référentiels, création/qualification/registre des dossiers, workflow,
 affectations, statuts horodatés, Event Log, Control Tower, notifications multi-canal, relances et
@@ -10,6 +11,20 @@ RM-012), gestion financière (budget, engagements, dépenses, temps, alertes, fa
 marge, reporting, export comptable) et **SIG** : objets fonciers avec géométries PostGIS versionnées,
 carte des dossiers, recherche par zone ou identifiant foncier, couches paramétrables, plans rattachés,
 import/export GeoJSON.
+
+## Plateforme multi-cabinets
+
+- **Une base PostgreSQL par cabinet** (`sigtaf_t_<code>`) et une base **plateforme** (`sigtaf_platform`) :
+  registre des cabinets, formules et quotas, opérateurs, journal plateforme chaîné.
+- **Inscription en ligne** (`/inscription`) : fiche du cabinet avec n° d'inscription à l'Ordre, code cabinet,
+  formule, compte du gérant. La demande reste « à valider ».
+- **Console plateforme** (`/plateforme`, session opérateur distincte) : vérification puis validation ;
+  la base du cabinet est alors **créée, migrée et initialisée automatiquement** (référentiels, siège, compte gérant).
+  Refus, suspension, réactivation, résiliation, formule, quotas, échéances, consommation et journal y sont gérés.
+- **Connexion par cabinet** : code cabinet sur l'écran de connexion, ou sous-domaine `<code>.<ROOT_DOMAIN>`.
+  Le jeton de session porte le cabinet ; un jeton présenté sur un autre cabinet est refusé.
+- **Formules et quotas** : Essai (30 j), Essentiel, Professionnel, Entreprise. Utilisateurs actifs et stockage GED
+  plafonnés. Essai ou abonnement échu : espace en **consultation seule**. Cabinet suspendu : accès fermé.
 
 ## Pile technique
 
@@ -26,13 +41,25 @@ cp .env.example .env            # puis changer POSTGRES_PASSWORD / JWT_ACCESS_SE
 npm install
 npm run db:up                   # PostgreSQL + PostGIS sur 127.0.0.1:54329
 docker compose up -d mailpit    # SMTP de dev : e-mails capturés sur http://localhost:8026
-npm run migrate:dev -w apps/api # crée le schéma + triggers d'intégrité
-npm run seed -w apps/api        # référentiels, organisation et dossiers de démonstration
-npm run dev:api                 # http://localhost:4100  (Swagger : /docs)
-npm run dev:web                 # http://localhost:3100
+npm run prisma:generate -w apps/api          # clients Prisma cabinet + plateforme
+npm run platform:migrate:deploy -w apps/api  # base plateforme (créée par infra/postgres/init sur un volume neuf)
+npm run migrate:dev -w apps/api              # base du cabinet de démonstration (DATABASE_URL)
+npm run seed -w apps/api                     # référentiels, organisation et dossiers de démonstration
+npm run platform:seed -w apps/api            # opérateur plateforme + enregistrement du cabinet « demo »
+npm run dev:api                              # http://localhost:4100  (Swagger : /docs)
+npm run dev:web                              # http://localhost:3100
 ```
 
-Comptes de démonstration (mot de passe commun : `SEED_DEFAULT_PASSWORD`, `ChangeMoi!2026` par défaut) :
+Sur un volume PostgreSQL existant, créer la base plateforme une fois :
+`docker exec sigtaf-db createdb -U sigtaf sigtaf_platform`.
+
+| Espace | Adresse | Identifiants |
+|---|---|---|
+| Cabinet de démonstration | http://localhost:3100/login avec le code cabinet `demo` (ou http://demo.localhost:3100) | comptes ci-dessous |
+| Console plateforme | http://localhost:3100/plateforme | `PLATFORM_ADMIN_EMAIL` / `PLATFORM_ADMIN_PASSWORD` |
+| Inscription d'un cabinet | http://localhost:3100/inscription | — |
+
+Comptes du cabinet `demo` (mot de passe commun : `SEED_DEFAULT_PASSWORD`, `ChangeMoi!2026` par défaut) :
 
 | Compte | Niveau / rôle | Usage |
 |---|---|---|
@@ -51,8 +78,17 @@ Comptes de démonstration (mot de passe commun : `SEED_DEFAULT_PASSWORD`, `Chang
 ## Tests
 
 ```bash
-npm run test:unit -w apps/api   # machine à états des affectations (sans base)
-npm run test:e2e  -w apps/api   # parcours complet CA-01 → CA-10 sur la base seedée
+npm run test:unit -w apps/api   # règles pures : affectations, escalades, qualité, finance, SIG, SaaS (sans base)
+npm run test:e2e  -w apps/api   # CA-01 → CA-10 (cabinet demo) + inscription, provisionnement, cloisonnement, quotas
+```
+
+## Mises à jour de version
+
+Chaque nouvelle version met à jour **toutes** les bases cabinet (migrations et réalignement des rôles et permissions) :
+
+```bash
+npm run platform:migrate:deploy -w apps/api
+npm run tenants:migrate -w apps/api            # ou, pour quelques cabinets : npm run tenants:migrate -w apps/api -- <code> <code>
 ```
 
 ## Déploiement conteneurisé
@@ -61,15 +97,21 @@ npm run test:e2e  -w apps/api   # parcours complet CA-01 → CA-10 sur la base s
 docker compose --profile full up -d --build
 ```
 
-L'API applique `prisma migrate deploy` au démarrage ; le web est servi sur `WEB_PORT`, l'API sur `API_PORT`
-(liés à 127.0.0.1 : placer un reverse proxy TLS devant). Le seed reste une opération manuelle :
-`docker compose exec api node -r ts-node/register/transpile-only prisma/seed.ts` n'est pas fourni en prod ; exécuter le seed depuis un poste ayant accès à la base.
+Au démarrage, l'API migre la base plateforme, crée l'opérateur initial, met à jour toutes les bases cabinet puis
+démarre. Le web est servi sur `WEB_PORT`, l'API sur `API_PORT` (liés à 127.0.0.1). Placer devant un reverse proxy TLS
+avec un certificat générique `*.ROOT_DOMAIN` pour les sous-domaines des cabinets. L'utilisateur PostgreSQL de
+provisionnement (`PROVISIONING_DATABASE_URL`) doit disposer du droit `CREATEDB` et pouvoir créer l'extension PostGIS.
+En production, laisser `DEMO_TENANT_SLUG` / `DEMO_TENANT_DB` vides et changer `PLATFORM_ADMIN_PASSWORD`.
 
 ## Structure
 
 ```
 apps/api/prisma/schema.prisma      modèle de données (CDC §20) et migrations (triggers Event Log)
+apps/api/prisma/platform/          schéma et migrations de la base plateforme (cabinets, opérateurs, journal)
 apps/api/src/common/               contexte de requête, Event Log, Prisma, validation, erreurs
+apps/api/src/common/tenancy        registre des cabinets, client Prisma par cabinet (LRU), quotas
+apps/api/src/modules/platform      inscription, provisionnement, console plateforme, règles SaaS, bootstrap cabinet
+apps/api/src/cli                   platform-seed, migrate-tenants
 apps/api/src/modules/auth          connexion, sessions, garde JWT, RBAC (@RequirePermission)
 apps/api/src/modules/scope         moteur de visibilité (périmètre hiérarchique, délégations)
 apps/api/src/modules/dossiers      création, origine, doublons, checklist, qualification, annulation

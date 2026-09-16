@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { Bell, ChevronDown, Coins, FolderKanban, KeyRound, LayoutDashboard, LogOut, Map, Menu, Plus, Radar, Search, Settings, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, Bell, Building2, ChevronDown, Coins, FolderKanban, KeyRound, LayoutDashboard, LogOut, Map, Menu, Plus, Radar, Search, Settings, ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -23,7 +23,7 @@ const NAV = [
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { user } = useMe();
+  const { user, tenant } = useMe();
   const can = useCan();
   const pathname = usePathname();
   const router = useRouter();
@@ -57,6 +57,16 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="text-[10px] font-medium tracking-[0.14em] text-slate-400 uppercase">Géomètre-Expert</div>
         </div>
         <button type="button" className="ml-auto rounded-md p-1 text-slate-400 hover:text-white md:hidden" onClick={() => setDrawer(false)} aria-label="Fermer le menu"><X className="h-5 w-5" /></button>
+      </div>
+      <div className="mx-3 mb-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5">
+        <div className="flex items-center gap-2">
+          <Building2 className="h-4 w-4 shrink-0 text-brand-300" aria-hidden />
+          <span className="truncate text-sm font-medium text-white" title={tenant.name}>{tenant.name}</span>
+        </div>
+        <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+          <span className="truncate font-mono">{tenant.slug}</span>
+          <span className="shrink-0 rounded-full bg-brand-500/20 px-1.5 py-0.5 font-medium text-brand-200">{tenant.planLabel}</span>
+        </div>
       </div>
       <nav className="flex-1 space-y-0.5 px-3 py-2">
         <p className="px-3 pt-2 pb-1 text-[10px] font-semibold tracking-[0.14em] text-slate-500 uppercase">Navigation</p>
@@ -126,8 +136,33 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
+        <SubscriptionBanner />
         <main className="mx-auto w-full max-w-[1400px] flex-1 p-4 md:p-6 lg:p-8">{children}</main>
       </div>
+    </div>
+  );
+}
+
+/** Essai bientôt terminé, abonnement à renouveler, ou espace en lecture seule. */
+function SubscriptionBanner() {
+  const { tenant } = useMe();
+  const can = useCan();
+  const readOnly = tenant.access === 'TRIAL_EXPIRED' || tenant.access === 'SUBSCRIPTION_EXPIRED';
+  const trialSoon = tenant.plan === 'ESSAI' && tenant.trialDaysLeft !== null && tenant.trialDaysLeft <= 7;
+  const renewSoon = tenant.plan !== 'ESSAI' && tenant.subscriptionDaysLeft !== null && tenant.subscriptionDaysLeft <= 15;
+  if (!readOnly && !trialSoon && !renewSoon) return null;
+  const message = readOnly
+    ? tenant.access === 'TRIAL_EXPIRED'
+      ? 'La période d’essai est terminée : l’espace est en consultation seule. Choisissez une formule pour reprendre la saisie.'
+      : 'L’abonnement a expiré : l’espace est en consultation seule. Régularisez l’abonnement pour reprendre la saisie.'
+    : trialSoon
+      ? `Période d’essai : ${tenant.trialDaysLeft} jour(s) restant(s).`
+      : `Abonnement à renouveler : échéance dans ${tenant.subscriptionDaysLeft} jour(s).`;
+  return (
+    <div className={clsx('flex items-center gap-2 border-b px-4 py-2 text-sm md:px-6', readOnly ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900')} role="status">
+      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1">{message}</span>
+      {can('setting.manage') && <Link href="/admin?tab=abonnement" className="shrink-0 font-medium underline">Voir l’abonnement</Link>}
     </div>
   );
 }

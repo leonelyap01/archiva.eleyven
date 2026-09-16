@@ -3,29 +3,39 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { KeyRound, Mail, Play, Plus, UserMinus, UserPlus } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { FormEvent, Suspense, useState } from 'react';
 import { useToast } from '@/components/toast';
 import { Card, Empty, ErrorBox, Field, Modal, PageHeader, Skeleton, Tabs, Toggle, UserChip } from '@/components/ui';
 import { api, qs } from '@/lib/api';
 import { costKindLabel, fmtDateTime, relativeTime, severityClass, severityLabel } from '@/lib/labels';
+import type { TenantSummary, TenantUsage } from '@/lib/types';
 import type { ControlChecklist, CostCategory, CostKind, DocumentClass, HierarchyLevel, MapLayer, Paged, Ref, Severity, UserPublic } from '@/lib/types';
 
-type Tab = 'users' | 'clients' | 'referentials' | 'settings' | 'monitoring';
+type Tab = 'users' | 'clients' | 'referentials' | 'settings' | 'monitoring' | 'abonnement';
+const TABS: Tab[] = ['users', 'clients', 'referentials', 'settings', 'monitoring', 'abonnement'];
 interface UserRow extends UserPublic { hierarchyLevel: HierarchyLevel; matricule?: string | null; deactivatedAt?: string | null; lastLoginAt?: string | null; orgUnit?: Ref | null; branch?: Ref | null; manager?: { firstName: string; lastName: string } | null; roles: { role: { code: string; name: string } }[] }
 interface Role { id: string; code: string; name: string; description?: string | null; permissions: { permissionCode: string }[]; _count: { users: number } }
 const LEVELS: HierarchyLevel[] = ['EMPLOYE', 'N1', 'N2', 'DIRECTION', 'DG', 'DGG', 'PDG'];
 
 export default function AdminPage() {
-  const [tab, setTab] = useState<Tab>('users');
+  return <Suspense><Admin /></Suspense>;
+}
+
+function Admin() {
+  const params = useSearchParams();
+  const initial = params.get('tab') as Tab | null;
+  const [tab, setTab] = useState<Tab>(initial && TABS.includes(initial) ? initial : 'users');
   return (
     <>
-      <PageHeader title="Administration" subtitle="Référentiels, organisation, rôles, paramètres et surveillance (M01, M11)" />
-      <Tabs current={tab} onChange={(k) => setTab(k as Tab)} tabs={[{ key: 'users', label: 'Utilisateurs & rôles' }, { key: 'clients', label: 'Clients, partenaires, apporteurs' }, { key: 'referentials', label: 'Prestations & workflows' }, { key: 'settings', label: 'Paramètres' }, { key: 'monitoring', label: 'Surveillance & e-mails' }]} />
+      <PageHeader title="Administration" subtitle="Référentiels, organisation, rôles, paramètres, surveillance et abonnement du cabinet (M01, M11)" />
+      <Tabs current={tab} onChange={(k) => setTab(k as Tab)} tabs={[{ key: 'users', label: 'Utilisateurs & rôles' }, { key: 'clients', label: 'Clients, partenaires, apporteurs' }, { key: 'referentials', label: 'Prestations & workflows' }, { key: 'settings', label: 'Paramètres' }, { key: 'monitoring', label: 'Surveillance & e-mails' }, { key: 'abonnement', label: 'Abonnement & quotas' }]} />
       {tab === 'users' && <Users />}
       {tab === 'clients' && <Clients />}
       {tab === 'referentials' && <Referentials />}
       {tab === 'settings' && <Settings />}
       {tab === 'monitoring' && <Monitoring />}
+      {tab === 'abonnement' && <Subscription />}
     </>
   );
 }
@@ -313,6 +323,53 @@ function Monitoring() {
         </dl>
         <p className="mt-4 flex items-center gap-2 text-xs text-slate-500"><Mail className="h-3.5 w-3.5" /> En développement, les e-mails sont capturés par Mailpit : <a className="link" href="http://localhost:8026" target="_blank" rel="noreferrer">http://localhost:8026</a></p>
       </Card>
+    </div>
+  );
+}
+
+function Subscription() {
+  const info = useQuery({ queryKey: ['tenant'], queryFn: () => api<TenantSummary & { usage: TenantUsage }>('/auth/tenant') });
+  if (info.isLoading) return <Skeleton rows={4} />;
+  if (info.error || !info.data) return <ErrorBox error={info.error} />;
+  const t = info.data;
+  const due = t.plan === 'ESSAI' ? t.trialEndsAt : t.paidUntil;
+  const left = t.plan === 'ESSAI' ? t.trialDaysLeft : t.subscriptionDaysLeft;
+  const readOnly = t.access === 'TRIAL_EXPIRED' || t.access === 'SUBSCRIPTION_EXPIRED';
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
+      <Card title="Votre formule" subtitle={`${t.name} · code ${t.slug}`}>
+        <div className="flex items-baseline justify-between gap-4">
+          <div className="text-2xl font-semibold tracking-tight">{t.planLabel}</div>
+          <span className={clsx('badge', readOnly ? 'border-red-200 bg-red-50 text-red-700' : 'border-brand-200 bg-brand-50 text-brand-700')}><span className="badge-dot" />{readOnly ? 'Consultation seule' : 'Actif'}</span>
+        </div>
+        <dl className="mt-5 grid grid-cols-2 gap-4 text-sm">
+          <div><dt className="eyebrow">{t.plan === 'ESSAI' ? 'Fin de l’essai' : 'Abonnement réglé jusqu’au'}</dt><dd className="mt-0.5 font-medium">{due ? new Date(due).toLocaleDateString('fr-FR', { dateStyle: 'long' }) : 'Sans échéance'}</dd></div>
+          <div><dt className="eyebrow">Jours restants</dt><dd className={clsx('mt-0.5 font-medium', left !== null && left <= 7 && 'text-red-700')}>{left ?? '—'}</dd></div>
+        </dl>
+        <p className="mt-5 text-sm text-slate-600">Pour changer de formule, prolonger l’abonnement ou augmenter vos quotas, contactez l’équipe SIGTAF en indiquant votre code cabinet <span className="font-mono">{t.slug}</span>.</p>
+      </Card>
+      <Card title="Consommation" subtitle="Quotas de la formule">
+        <div className="space-y-5">
+          <Meter label="Utilisateurs actifs" used={t.usage.users.used} limit={t.usage.users.limit} unit="" />
+          <Meter label="Stockage documentaire" used={t.usage.storage.usedMb} limit={t.usage.storage.limitMb} unit=" Mo" />
+          <div className="flex items-center justify-between border-t border-slate-100 pt-4 text-sm"><span className="text-slate-600">Dossiers enregistrés</span><span className="font-semibold">{t.usage.dossiers}</span></div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function Meter({ label, used, limit, unit }: { label: string; used: number; limit: number | null; unit: string }) {
+  const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+  return (
+    <div>
+      <div className="flex items-baseline justify-between text-sm">
+        <span className="text-slate-600">{label}</span>
+        <span className="font-medium">{used.toLocaleString('fr-FR')}{unit} <span className="text-slate-400">/ {limit ? `${limit.toLocaleString('fr-FR')}${unit}` : 'illimité'}</span></span>
+      </div>
+      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100" role="meter" aria-label={label} aria-valuenow={used} aria-valuemin={0} aria-valuemax={limit ?? undefined}>
+        <div className={clsx('h-full rounded-full', pct >= 90 ? 'bg-red-500' : pct >= 75 ? 'bg-amber-500' : 'bg-brand-500')} style={{ width: `${limit ? pct : 4}%` }} />
+      </div>
     </div>
   );
 }

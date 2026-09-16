@@ -1,4 +1,4 @@
-# Architecture SIGTAF (lots L0–L2)
+# Architecture SIGTAF
 
 ## Vue d'ensemble
 
@@ -20,6 +20,41 @@ Navigateur ──(cookies httpOnly, même origine)──► Next.js (apps/web)
                                                   └─ triggers : horodatage serveur, chaînage SHA-256,
                                                      interdiction UPDATE/DELETE sur events et status_history
 ```
+
+## Plateforme multi-cabinets (SaaS)
+
+```
+                 ┌──────────── base plateforme (sigtaf_platform) ─────────────┐
+                 │ tenants (code, n° Ordre, statut, formule, quotas, échéances, │
+                 │ dbName) · platform_users · platform_events (chaîné)         │
+                 └───────────────▲────────────────────────────▲───────────────┘
+                                 │ TenantRegistry (cache 30 s) │ ProvisioningService
+ requête ─► JwtAuthGuard ─ tid du jeton ─► RequestContext.tenant               │ CREATE DATABASE
+                                                  │                            │ migrate deploy
+                          PrismaService (proxy) ──┴─► TenantDatabases (LRU)    │ bootstrap
+                                                        │                      ▼
+                                           sigtaf_t_<code_a>   sigtaf_t_<code_b>   …   (une base par cabinet)
+```
+
+- **Isolation physique** : chaque cabinet a sa base. Les services métier sont inchangés : `PrismaService` est un proxy
+  qui délègue au client Prisma de la base du cabinet courant (AsyncLocalStorage). Tout accès hors contexte de cabinet
+  lève une erreur. Les caches applicatifs (sessions, paramètres) sont clés par base ; la GED est rangée par cabinet.
+- **Résolution du cabinet** : à la connexion, code saisi ou sous-domaine (`x-tenant` posé par le proxy web à partir de
+  l'hôte, jamais par le client). Ensuite, le cabinet est porté par le jeton d'accès (`tid`) et par le jeton de
+  rafraîchissement (`<code>~<aléa>`). Un écart entre jeton et sous-domaine est refusé (`TENANT_MISMATCH`).
+- **États d'accès** (`tenant-rules.ts`) : en attente, suspendu, refusé ou résilié ferment l'accès. Un essai ou un
+  abonnement échu (après 7 jours de grâce) passe l'espace en lecture seule (402 sur toute écriture). Une base non
+  provisionnée répond 503.
+- **Provisionnement** idempotent et réessayable : création de la base (`PROVISIONING_DATABASE_URL`, droit CREATEDB),
+  `prisma migrate deploy`, référentiels (`bootstrapReferenceData` : permissions, rôles, workflows, prestations, classes
+  documentaires, checklists, catégories de coûts, paramètres, couches), siège et direction, compte gérant
+  (ADMIN + GEOMETRE_EXPERT), événement `CABINET.PROVISIONED` dans le journal du cabinet.
+- **Jobs planifiés** (surveillance SLA / escalades, file d'e-mails) : itération sur les cabinets servis, un contexte par
+  cabinet, erreurs isolées.
+- **Console plateforme** : sessions opérateur distinctes (JWT d'audience `sigtaf-platform`, cookie `sigtaf_pt`),
+  journal `platform_events` append-only et chaîné (vérification `GET /platform/events/verify`).
+- **Quotas** (`QuotaService`) : utilisateurs actifs (création, réactivation) et stockage GED (dépôt de version).
+- **Mises à jour** : `tenants:migrate` applique les migrations et réaligne les référentiels de chaque base.
 
 ## Principes non négociables → mécanismes
 
@@ -137,4 +172,6 @@ DG/DGG/PDG et la permission `dossier.read_all` donnent la vision consolidée.
 
 ## Prochains lots
 
-- **L7/L8** : reporting consolidé, couche IA assistive.
+- **L7** : reporting consolidé et Control Tower (KPI §18). **L8** : couche IA assistive. **L9** : mobile et intégrations.
+- Plateforme : facturation automatisée des abonnements (paiement mobile), MFA des opérateurs, sauvegarde et
+  restauration par cabinet, export complet des données d'un cabinet résilié.

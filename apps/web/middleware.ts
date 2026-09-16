@@ -1,22 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { tenantFromHost } from '@/lib/tenant';
 
 /**
- * Garde d'accès : sans jeton d'accès mais avec jeton de rafraîchissement, renouvelle la session
- * côté serveur (cookies posés sur la réponse) ; sans aucun jeton, redirige vers /login.
+ * Garde d'accès.
+ * - Espace cabinet : sans jeton d'accès mais avec jeton de rafraîchissement, renouvelle la session
+ *   côté serveur (cookies posés sur la réponse) ; sans aucun jeton, redirige vers /login.
+ * - Console plateforme (/plateforme) : session opérateur requise, sinon /plateforme/login.
  */
 const API = (process.env.API_INTERNAL_URL ?? 'http://localhost:4100').replace(/\/$/, '');
-const PUBLIC = ['/login', '/api', '/_next', '/favicon.ico'];
+const PUBLIC = ['/login', '/inscription', '/plateforme/login', '/api', '/_next', '/favicon.ico'];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  if (PUBLIC.some((p) => pathname.startsWith(p))) return NextResponse.next();
+  if (PUBLIC.some((p) => pathname === p || pathname.startsWith(`${p}/`) || (p.startsWith('/_') && pathname.startsWith(p)))) return NextResponse.next();
+
+  if (pathname === '/plateforme' || pathname.startsWith('/plateforme/')) {
+    if (req.cookies.get('sigtaf_pt')) return NextResponse.next();
+    const login = new URL('/plateforme/login', req.url);
+    if (pathname !== '/plateforme') login.searchParams.set('next', pathname);
+    return NextResponse.redirect(login);
+  }
 
   if (req.cookies.get('sigtaf_at')) return NextResponse.next();
 
-  const rt = req.cookies.get('sigtaf_rt');
-  if (rt) {
+  if (req.cookies.get('sigtaf_rt')) {
     try {
-      const r = await fetch(`${API}/auth/refresh`, { method: 'POST', headers: { cookie: `sigtaf_rt=${rt.value}` }, cache: 'no-store' });
+      const headers: Record<string, string> = { cookie: req.headers.get('cookie') ?? '' };
+      const tenant = tenantFromHost(req.headers.get('host'));
+      if (tenant) headers['x-tenant'] = tenant;
+      const r = await fetch(`${API}/auth/refresh`, { method: 'POST', headers, cache: 'no-store' });
       if (r.ok) {
         const res = NextResponse.next();
         for (const c of r.headers.getSetCookie()) res.headers.append('set-cookie', c);

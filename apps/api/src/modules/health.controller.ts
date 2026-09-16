@@ -1,15 +1,15 @@
 import { Controller, Get } from '@nestjs/common';
-import { PrismaService } from '../common/prisma/prisma.service';
+import { PlatformPrismaService } from '../common/platform/platform-prisma.service';
 import { Public } from './auth/decorators';
 
 @Controller('health')
 export class HealthController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly platform: PlatformPrismaService) {}
 
   @Public()
   @Get()
   async check() {
-    await this.prisma.$queryRaw`SELECT 1`;
+    await this.platform.$queryRaw`SELECT 1`;
     return { status: 'ok', time: new Date() };
   }
 }

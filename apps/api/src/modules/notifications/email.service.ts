@@ -3,6 +3,8 @@ import { SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob } from 'cron';
 import nodemailer, { Transporter } from 'nodemailer';
 import { PrismaService, Tx } from '../../common/prisma/prisma.service';
+import { currentTenant } from '../../common/tenancy/tenant-context';
+import { TenantRegistry } from '../../common/tenancy/tenant-registry.service';
 import { loadEnv } from '../../config/env';
 
 /**
@@ -14,12 +16,13 @@ export class EmailService implements OnModuleInit {
   private readonly logger = new Logger('Email');
   private readonly env = loadEnv();
   private transporter: Transporter | null = null;
-  private running = false;
+  private readonly running = new Set<string>();
   static readonly MAX_ATTEMPTS = 5;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly scheduler: SchedulerRegistry,
+    private readonly tenants: TenantRegistry,
   ) {}
 
   get configured(): boolean {
@@ -38,7 +41,7 @@ export class EmailService implements OnModuleInit {
       auth: this.env.SMTP_USER ? { user: this.env.SMTP_USER, pass: this.env.SMTP_PASS ?? '' } : undefined,
     });
     if (this.env.NODE_ENV !== 'test') {
-      const job = new CronJob('*/1 * * * *', () => void this.flush());
+      const job = new CronJob('*/1 * * * *', () => void this.flushAll());
       this.scheduler.addCronJob('email-outbox', job);
       job.start();
     }
@@ -49,10 +52,25 @@ export class EmailService implements OnModuleInit {
     return tx.emailOutbox.create({ data: { ...input, status: this.configured ? 'PENDING' : 'SKIPPED' } });
   }
 
-  /** Expédie les messages en attente ; renvoie le nombre d'envois réussis. */
+  /** Vide la file d'envoi de chaque cabinet servi. */
+  async flushAll(): Promise<void> {
+    if (!this.transporter) return;
+    await this.tenants
+      .forEachServed(
+        'email',
+        async () => {
+          await this.flush();
+        },
+        (t, err) => this.logger.error(`File e-mail du cabinet ${t.slug} en échec : ${(err as Error).message}`),
+      )
+      .catch((err) => this.logger.error(`File e-mail : ${(err as Error).message}`));
+  }
+
+  /** Expédie les messages en attente du cabinet courant ; renvoie le nombre d'envois réussis. */
   async flush(limit = 50): Promise<{ sent: number; failed: number }> {
-    if (this.running || !this.transporter) return { sent: 0, failed: 0 };
-    this.running = true;
+    const tenant = currentTenant().slug;
+    if (this.running.has(tenant) || !this.transporter) return { sent: 0, failed: 0 };
+    this.running.add(tenant);
     let sent = 0;
     let failed = 0;
     try {
@@ -77,7 +95,7 @@ export class EmailService implements OnModuleInit {
         }
       }
     } finally {
-      this.running = false;
+      this.running.delete(tenant);
     }
     return { sent, failed };
   }

@@ -14,6 +14,8 @@ export interface AuthUser {
   permissions: string[];
   sessionId: string;
   mustChangePassword: boolean;
+  /** Code du cabinet de la session. */
+  tenant: string;
 }
 
 export const ALL_PERMISSIONS = '*';
@@ -32,4 +34,6 @@ export function levelAtLeast(level: HierarchyLevel, min: HierarchyLevel): boolea
 export interface JwtPayload {
   sub: string;
   sid: string;
+  /** Code du cabinet (tenant) de la session. */
+  tid: string;
 }

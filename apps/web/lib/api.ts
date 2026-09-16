@@ -34,15 +34,28 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
     headers: { ...(json !== undefined ? { 'content-type': 'application/json' } : {}), ...(rest.headers ?? {}) },
     body: json !== undefined ? JSON.stringify(json) : rest.body,
   });
-  if (res.status === 401 && retry && !path.startsWith('/auth/login')) {
+  const browser = typeof window !== 'undefined';
+  // Console plateforme : session opérateur distincte, sans rafraîchissement.
+  if (path.startsWith('/platform/')) {
+    if (res.status === 401 && browser && !path.startsWith('/platform/auth/login') && window.location.pathname.startsWith('/plateforme') && !window.location.pathname.startsWith('/plateforme/login')) {
+      window.location.href = `/plateforme/login?next=${encodeURIComponent(window.location.pathname)}`;
+    }
+  } else if (res.status === 401 && retry && !path.startsWith('/auth/login')) {
     if (await refreshSession()) return api<T>(path, init, false);
-    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+    if (browser && !window.location.pathname.startsWith('/login')) {
       window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
     }
   }
   if (res.status === 204) return undefined as T;
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, body);
+  if (!res.ok) {
+    // Cabinet suspendu, en attente, résilié ou session d'un autre cabinet : retour à l'écran de connexion.
+    const code = typeof body?.error === 'string' ? body.error : '';
+    if (browser && code.startsWith('TENANT_') && res.status !== 402 && !path.startsWith('/auth/login') && !path.startsWith('/platform/') && !window.location.pathname.startsWith('/login')) {
+      window.location.href = `/login?raison=${encodeURIComponent(code)}`;
+    }
+    throw new ApiError(res.status, body);
+  }
   return body as T;
 }
 

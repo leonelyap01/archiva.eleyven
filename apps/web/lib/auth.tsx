@@ -3,10 +3,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { createContext, useContext, type ReactNode } from 'react';
 import { api } from './api';
-import type { AuthUser } from './types';
+import type { AuthUser, TenantSummary } from './types';
 
 interface Me {
   user: AuthUser;
+  tenant: TenantSummary;
   scope: { global: boolean; userCount: number; orgUnitCount: number; branchIds: string[] };
 }
 

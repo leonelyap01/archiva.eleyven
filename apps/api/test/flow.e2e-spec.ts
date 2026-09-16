@@ -1,6 +1,7 @@
 /**
  * Recette de bout en bout (critères CA-01 → CA-10 du CDC), sur la base seedée.
- * Nécessite DATABASE_URL joignable + `npm run seed`. Ignoré si E2E_SKIP=1.
+ * Nécessite la base plateforme (PLATFORM_DATABASE_URL) avec le cabinet de démonstration
+ * (`npm run platform:seed`) et sa base seedée (`npm run seed`). Ignoré si E2E_SKIP=1.
  */
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -12,7 +13,8 @@ import { AllExceptionsFilter } from '../src/common/errors/http-exception.filter'
 
 const PASSWORD = process.env.SEED_DEFAULT_PASSWORD ?? 'ChangeMoi!2026';
 const DOMAIN = (process.env.SEED_ADMIN_EMAIL ?? 'admin@sigtaf.local').split('@')[1];
-const skip = process.env.E2E_SKIP === '1' || !process.env.DATABASE_URL || process.env.DATABASE_URL === 'postgresql://invalid';
+const TENANT = process.env.DEMO_TENANT_SLUG ?? 'demo';
+const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
 
 (skip ? describe.skip : describe)('Parcours de vie du dossier (CDC §7)', () => {
   let app: INestApplication;
@@ -21,7 +23,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.DATABASE_URL || proces
   const ctx: Record<string, string> = {};
 
   const login = async (user: string) => {
-    const res = await http.post('/auth/login').send({ email: `${user}@${DOMAIN}`, password: PASSWORD }).expect(200);
+    const res = await http.post('/auth/login').send({ tenant: TENANT, email: `${user}@${DOMAIN}`, password: PASSWORD }).expect(200);
     tokens[user] = res.body.accessToken;
     return res.body;
   };
@@ -47,7 +49,10 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.DATABASE_URL || proces
   });
 
   it('authentifie, refuse un mauvais mot de passe et journalise', async () => {
-    await http.post('/auth/login').send({ email: `admin@${DOMAIN}`, password: 'mauvais' }).expect(401);
+    await http.post('/auth/login').send({ tenant: TENANT, email: `admin@${DOMAIN}`, password: 'mauvais' }).expect(401);
+    // Sans cabinet, ou avec un cabinet inconnu : refus explicite.
+    await http.post('/auth/login').send({ email: `admin@${DOMAIN}`, password: PASSWORD }).expect(404);
+    await http.post('/auth/login').send({ tenant: 'cabinet-inexistant', email: `admin@${DOMAIN}`, password: PASSWORD }).expect(404);
     const me = await login('chef.topo');
     expect(me.user.roles).toContain('MANAGER');
     await login('agent1');

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { currentTenant } from '../../common/tenancy/tenant-context';
 
 /** Paramètres par défaut (PN-07 : seuils et délais configurables sans développement). */
 export const DEFAULT_SETTINGS: Record<string, { value: unknown; description: string }> = {
@@ -42,12 +43,18 @@ export class SettingsService {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Paramètres propres à chaque cabinet : le cache est cloisonné par base. */
+  private cacheKey(key: string): string {
+    return `${currentTenant().dbName}:${key}`;
+  }
+
   async get<T>(key: string): Promise<T> {
-    const hit = this.cache.get(key);
+    const ck = this.cacheKey(key);
+    const hit = this.cache.get(ck);
     if (hit && hit.expires > Date.now()) return hit.value as T;
     const row = await this.prisma.setting.findUnique({ where: { key } });
     const value = row ? row.value : DEFAULT_SETTINGS[key]?.value;
-    this.cache.set(key, { value, expires: Date.now() + SettingsService.TTL_MS });
+    this.cache.set(ck, { value, expires: Date.now() + SettingsService.TTL_MS });
     return value as T;
   }
 
@@ -74,7 +81,7 @@ export class SettingsService {
       create: { key, value: value as never, description: description ?? DEFAULT_SETTINGS[key]?.description },
       update: { value: value as never, ...(description ? { description } : {}) },
     });
-    this.cache.delete(key);
+    this.cache.delete(this.cacheKey(key));
     return row;
   }
 }

@@ -3,6 +3,7 @@ import { HierarchyLevel, Prisma } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import { diffStates, EventLogService, EventTypes } from '../../common/events/event-log.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { QuotaService } from '../../common/tenancy/quota.service';
 import { userSummarySelect } from '../../common/selects';
 import { Pagination, paged, skipTake } from '../../common/validation/zod';
 import { assertPasswordPolicy, AuthService, hashPassword } from '../auth/auth.service';
@@ -42,6 +43,7 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly events: EventLogService,
     private readonly auth: AuthService,
+    private readonly quotas: QuotaService,
   ) {}
 
   async list(q: UserListQuery) {
@@ -78,6 +80,7 @@ export class UsersService {
     const password = input.password ?? temporaryPassword();
     assertPasswordPolicy(password);
     await this.assertManagerNotSelf(null, input.managerId);
+    await this.quotas.assertCanAddUser();
     const roleIds = await this.resolveRoles(input.roleCodes);
     const user = await this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
@@ -135,6 +138,7 @@ export class UsersService {
   async setActive(id: string, active: boolean, reason?: string) {
     const before = await this.get(id);
     if (active === !before.deactivatedAt) return before;
+    if (active) await this.quotas.assertCanAddUser();
     const user = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.user.update({ where: { id }, data: { deactivatedAt: active ? null : new Date() }, select: userSummarySelect });
       if (!active) await tx.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });

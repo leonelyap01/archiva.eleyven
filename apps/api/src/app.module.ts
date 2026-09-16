@@ -18,6 +18,7 @@ import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
 import { DossiersModule } from './modules/dossiers/dossiers.module';
 import { HealthController } from './modules/health.controller';
 import { OrgModule } from './modules/org/org.module';
+import { PlatformModule } from './modules/platform/platform.module';
 import { ReferentialsModule } from './modules/referentials/referentials.module';
 import { ScopeModule } from './modules/scope/scope.module';
 import { SettingsModule } from './modules/settings/settings.module';
@@ -48,6 +49,7 @@ import { WorkflowModule } from './modules/workflow/workflow.module';
     QualityModule,
     FinanceModule,
     SigModule,
+    PlatformModule,
   ],
   controllers: [HealthController],
   providers: [

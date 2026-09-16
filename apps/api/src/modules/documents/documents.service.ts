@@ -6,6 +6,7 @@ import { diffStates, EventLogService, EventTypes } from '../../common/events/eve
 import { PrismaService, Tx } from '../../common/prisma/prisma.service';
 import { refSelect, userPublicSelect } from '../../common/selects';
 import { StorageService } from '../../common/storage/storage.service';
+import { QuotaService } from '../../common/tenancy/quota.service';
 import { AuthUser, hasPermission } from '../auth/auth.types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ScopeService } from '../scope/scope.service';
@@ -55,6 +56,7 @@ export class DocumentsService {
     private readonly scope: ScopeService,
     private readonly settings: SettingsService,
     private readonly notifications: NotificationsService,
+    private readonly quotas: QuotaService,
   ) {}
 
   // --- Classes documentaires -----------------------------------------------------
@@ -241,6 +243,7 @@ export class DocumentsService {
     if (!file || !file.buffer?.length) throw new BadRequestException({ error: 'FILE_REQUIRED', message: 'Fichier manquant (champ « file »)' });
     const max = await this.settings.getNumber('documents.max_size_mb');
     if (file.size > max * 1024 * 1024) throw new PayloadTooLargeException({ error: 'FILE_TOO_LARGE', message: `Fichier trop volumineux (max ${max} Mo)` });
+    await this.quotas.assertStorageFor(file.size);
   }
 
   /** Un plan ne peut être rattaché qu'à un objet foncier lié au dossier. */

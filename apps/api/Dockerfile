@@ -19,5 +19,6 @@ COPY --from=build /repo/apps/api/prisma apps/api/prisma
 COPY --from=build /repo/apps/api/package.json apps/api/
 WORKDIR /repo/apps/api
 EXPOSE 4100
-# Applique les migrations puis démarre (migrate deploy est idempotent).
-CMD ["sh", "-c", "node ../../node_modules/prisma/build/index.js migrate deploy && node dist/main.js"]
+# Au démarrage (tout est idempotent) : migrations de la base plateforme, opérateur initial,
+# mise à jour de toutes les bases cabinet, puis lancement de l'API.
+CMD ["sh", "-c", "node ../../node_modules/prisma/build/index.js migrate deploy --schema prisma/platform/schema.prisma && node dist/cli/platform-seed.js && node dist/cli/migrate-tenants.js && node dist/main.js"]

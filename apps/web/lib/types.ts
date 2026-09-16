@@ -28,6 +28,33 @@ export interface AuthUser extends UserPublic {
   roles: string[];
   permissions: string[];
   mustChangePassword: boolean;
+  tenant: string;
+}
+
+export type Plan = 'ESSAI' | 'ESSENTIEL' | 'PROFESSIONNEL' | 'ENTREPRISE';
+export type TenantStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'REJECTED' | 'ARCHIVED';
+export type TenantAccess = 'OK' | 'PENDING' | 'SUSPENDED' | 'REJECTED' | 'ARCHIVED' | 'NOT_PROVISIONED' | 'TRIAL_EXPIRED' | 'SUBSCRIPTION_EXPIRED';
+
+/** Cabinet de l'utilisateur connecté. */
+export interface TenantSummary {
+  slug: string;
+  name: string;
+  city: string | null;
+  plan: Plan;
+  planLabel: string;
+  maxUsers: number | null;
+  storageQuotaMb: number | null;
+  trialEndsAt: string | null;
+  paidUntil: string | null;
+  trialDaysLeft: number | null;
+  subscriptionDaysLeft: number | null;
+  access: TenantAccess;
+}
+
+export interface TenantUsage {
+  users: { used: number; limit: number | null };
+  storage: { usedMb: number; limitMb: number | null };
+  dossiers: number;
 }
 
 export interface Ref {
