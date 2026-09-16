@@ -99,12 +99,18 @@ function FitBounds({ data }: { data: GeoFeatureCollection | null }) {
   const key = data ? data.features.map((f) => f.id ?? '').join('|') : '';
   useEffect(() => {
     if (!data || data.features.length === 0) return;
-    try {
-      const bounds = L.geoJSON(data as never).getBounds();
-      if (bounds.isValid()) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 18 });
-    } catch {
-      /* géométries vides */
-    }
+    // Le conteneur peut encore changer de taille (onglet, chargement dynamique) : on recalcule avant de cadrer.
+    const fit = () => {
+      try {
+        map.invalidateSize();
+        const bounds = L.geoJSON(data as never).getBounds();
+        if (bounds.isValid()) map.fitBounds(bounds, { padding: [48, 48], maxZoom: 19, animate: false });
+      } catch {
+        /* géométries vides */
+      }
+    };
+    const timers = [setTimeout(fit, 50), setTimeout(fit, 400)];
+    return () => timers.forEach(clearTimeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return null;
