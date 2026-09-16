@@ -6,7 +6,14 @@ import { AuthUser } from '../auth/auth.types';
 import { CurrentUser, RequirePermission } from '../auth/decorators';
 import { WorkflowService } from './workflow.service';
 
-const assignSchema = z.object({ userId: uuid, role: z.nativeEnum(AssignmentRole), instructions: optionalText, dueAt: isoDate.nullable().optional() });
+const assignSchema = z.object({
+  userId: uuid,
+  role: z.nativeEnum(AssignmentRole),
+  instructions: optionalText,
+  dueAt: isoDate.nullable().optional(),
+  /** Candidat retenu parmi les suggestions de l'assistant IA (tracé dans le journal). */
+  suggestion: z.object({ rank: z.number().int().min(1).max(20), score: z.number().min(0).max(100) }).nullable().optional(),
+});
 const responsibleSchema = z.object({ userId: uuid, reason: optionalText });
 const reassignSchema = z.object({ toUserId: uuid, reason: requiredText });
 const transitionSchema = z.object({ action: z.enum(['RECEIVE', 'START', 'WAIT', 'BLOCK', 'SUBMIT', 'CANCEL']), reason: optionalText, comment: optionalText });

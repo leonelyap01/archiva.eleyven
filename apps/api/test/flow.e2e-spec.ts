@@ -289,7 +289,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     expect((await as('agent1').get('/me/notifications/count').expect(200)).body.unread).toBe(0);
 
     const prefs = await as('agent1').get('/me/notification-preferences').expect(200);
-    expect(prefs.body).toHaveLength(8);
+    expect(prefs.body).toHaveLength(9);
     const updated = await as('agent1').put('/me/notification-preferences').send([{ category: 'ESCALADE', internal: true, email: false }]).expect(200);
     expect(updated.body.find((p: { category: string }) => p.category === 'ESCALADE').email).toBe(false);
   });
@@ -665,5 +665,114 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     expect(bad.body.error).toBe('PERIOD_INVERTED');
     await as('admin').get('/reporting/breakdown').query({ dimension: 'inconnu' }).expect(400);
     await as('admin').get('/reporting/drilldown').query({ metric: 'closed', key: 'x' }).expect(400);
+  });
+
+  it('L8 / §19 — IA assistive : résumé, suggestions, recherche, anomalies, risques, contrôle, synthèse quotidienne', async () => {
+    const tag = `IA-${Date.now()}`;
+    type Anomaly = { key: string; code: string; dossiers: { id: string }[] };
+    const client = (await as('admin').post('/clients').send({ type: 'PERSONNE_PHYSIQUE', name: 'E2E-IA', firstName: tag }).expect(201)).body;
+    const service = (await as('chef.topo').get('/service-types').expect(200)).body.find((s: { code: string }) => s.code === 'LEVE_TOPO');
+    const branch = (await as('chef.topo').get('/branches').expect(200)).body.find((b: { code: string }) => b.code === 'SG');
+    const create = async (ignoreDuplicates = false) => {
+      const d = await as('chef.topo').post('/dossiers').send({ title: `Levé ${tag}`, clientId: client.id, serviceTypeId: service.id, branchId: branch.id, orgUnitId: ctx.unitId, origin: { code: 'CLIENT', channel: 'E-mail' }, ignoreDuplicates }).expect(201);
+      for (const item of d.body.checklist) await as('chef.topo').patch(`/dossiers/${d.body.id}/checklist/${item.id}`).send({ checked: true }).expect(200);
+      return d.body.id as string;
+    };
+    const dossierId = await create();
+    const q = await as('chef.topo').post(`/dossiers/${dossierId}/qualify`).send({ executantId: ctx.agent1Id }).expect(201);
+    const step = q.body.steps[0];
+    const exec = step.assignments[0];
+
+    // Suggestions d'affectation : explicables, séparation des fonctions respectée, choix tracé.
+    await as('agent1').get(`/ai/dossiers/${dossierId}/steps/${step.id}/suggestions`).expect(403);
+    const again = await as('chef.topo').get(`/ai/dossiers/${dossierId}/steps/${step.id}/suggestions`).query({ role: 'EXECUTANT' }).expect(200);
+    expect(again.body.excluded.find((e: { user: { id: string } }) => e.user.id === ctx.agent1Id).reason).toContain('Déjà affecté');
+    const ctrl = await as('chef.topo').get(`/ai/dossiers/${dossierId}/steps/${step.id}/suggestions`).query({ role: 'CONTROLEUR' }).expect(200);
+    const controle = (await as('chef.topo').get('/users?q=controle').expect(200)).body.items[0];
+    const pick = ctrl.body.suggestions.find((s: { user: { id: string } }) => s.user.id === controle.id);
+    expect(pick).toBeDefined();
+    expect(pick.reasons.length).toBeGreaterThan(0);
+    expect(pick.score).toBeGreaterThan(0);
+    expect(ctrl.body.suggestions.every((s: { user: { id: string } }) => s.user.id !== ctx.agent1Id)).toBe(true);
+    await as('chef.topo').post(`/dossiers/${dossierId}/steps/${step.id}/assignments`).send({ userId: controle.id, role: 'CONTROLEUR', suggestion: { rank: pick.rank, score: pick.score } }).expect(201);
+    const timeline = (await as('chef.topo').get(`/dossiers/${dossierId}/timeline`).expect(200)).body;
+    expect(timeline.find((e: { eventType: string; newState: { role?: string } }) => e.eventType === 'ASSIGNMENT.CREATED' && e.newState.role === 'CONTROLEUR').newState.aiSuggestion).toEqual({ rank: pick.rank, score: pick.score });
+
+    // Recherche documentaire : texte extrait, thésaurus (TF = titre foncier), droits sur les pièces confidentielles.
+    await as('agent1').post(`/dossiers/${dossierId}/documents`).field('title', 'PV de bornage').field('classCode', 'PV_BORNAGE').attach('file', Buffer.from(`Procès-verbal ${tag}\nTF 4471 de Bingerville, bornes B1 à B4.`), 'pv.txt').expect(201);
+    await as('chef.topo').post(`/dossiers/${dossierId}/documents`).field('title', 'Note interne').field('classCode', 'CALCULS').field('confidential', 'true').attach('file', Buffer.from(`Titre foncier 4471 ${tag} : honoraires négociés`), 'note.txt').expect(201);
+    const found = await as('chef.topo').get('/ai/search').query({ q: `titre foncier 4471 ${tag}` }).expect(200);
+    expect(found.body.items.map((i: { title: string }) => i.title).sort()).toEqual(['Note interne', 'PV de bornage']);
+    expect(found.body.expansions[0].synonyms).toContain('tf');
+    expect(found.body.items[0].snippet).toContain('⟦');
+    const agentFound = await as('agent1').get('/ai/search').query({ q: `titre foncier 4471 ${tag}` }).expect(200);
+    expect(agentFound.body.items.map((i: { title: string }) => i.title)).toEqual(['PV de bornage']);
+    await as('agent1').get('/ai/search').query({ q: 'x' }).expect(400);
+
+    // Résumé de dossier : données autorisées uniquement (pas de finances pour l'agent), sans modèle externe.
+    const summary = await as('chef.topo').get(`/ai/dossiers/${dossierId}/summary`).query({ narrative: 'true' }).expect(200);
+    expect(summary.body.sections.map((s: { title: string }) => s.title)).toEqual(expect.arrayContaining(['Situation', 'Points d’attention', 'Finances', 'Prochaine action suggérée']));
+    expect(summary.body.text).toContain(tag);
+    expect(summary.body.narrative).toBeNull();
+    expect(summary.body.llm.available).toBe(false);
+    const agentSummary = await as('agent1').get(`/ai/dossiers/${dossierId}/summary`).expect(200);
+    expect(agentSummary.body.sections.map((s: { title: string }) => s.title)).not.toContain('Finances');
+    await as('agent.yam').get(`/ai/dossiers/${dossierId}/summary`).expect(404);
+
+    // Risque de retard : probabilité, niveau, base historique et facteurs explicatifs.
+    await as('agent1').get('/ai/risks').expect(403);
+    const risks = await as('chef.topo').get('/ai/risks').query({ dossierId }).expect(200);
+    expect(risks.body).toHaveLength(1);
+    expect(risks.body[0]).toMatchObject({ assignmentId: exec.id, overdue: false });
+    expect(risks.body[0].probability).toBeGreaterThanOrEqual(0);
+    expect(risks.body[0].factors[0].label).toBe('Base historique');
+    expect(['PRESTATION_ETAPE', 'ETAPE', 'TOUTES_ETAPES', 'AUCUN']).toContain(risks.body[0].basis.scope);
+
+    // Doublon probable (même client, même prestation), créé en passant outre l'avertissement : détecté, puis écarté avec motif tracé.
+    const twin = await create(true);
+    const anomalies = (await as('chef.topo').get('/ai/anomalies').expect(200)).body as Anomaly[];
+    const dup = anomalies.find((a) => a.code === 'DUP_CLIENT_SERVICE' && a.dossiers.some((d) => d.id === twin));
+    expect(dup).toBeDefined();
+    expect(dup!.dossiers.map((d) => d.id).sort()).toEqual([dossierId, twin].sort());
+    await as('chef.topo').post('/ai/signals/dismiss').send({ key: dup!.key, reason: 'Deux parcelles distinctes' }).expect(404); // pas encore enregistré
+    const run = await as('admin').post('/ai/run').send({}).expect(200);
+    expect(run.body.indexed).toBeGreaterThanOrEqual(0);
+    await as('chef.topo').post('/ai/signals/dismiss').send({ key: dup!.key, reason: 'x' }).expect(400);
+    await as('chef.topo').post('/ai/signals/dismiss').send({ key: dup!.key, reason: 'Deux parcelles distinctes' }).expect(200);
+    expect(((await as('chef.topo').get('/ai/anomalies').expect(200)).body as Anomaly[]).some((a) => a.key === dup!.key)).toBe(false);
+    const withDismissed = (await as('chef.topo').get('/ai/anomalies').query({ includeDismissed: 'true' }).expect(200)).body;
+    expect(withDismissed.find((a: Anomaly & { dismissed: { reason: string } }) => a.key === dup!.key).dismissed.reason).toBe('Deux parcelles distinctes');
+    const audit = await as('auditeur').get('/audit/events').query({ eventType: 'AI.SIGNAL_DISMISSED', pageSize: 5 }).expect(200);
+    expect(audit.body.items[0].reason).toBe('Deux parcelles distinctes');
+
+    // Assistant de préparation de contrôle.
+    for (const action of ['RECEIVE', 'START', 'SUBMIT']) await as('agent1').post(`/assignments/${exec.id}/transition`).send({ action }).expect(201);
+    const control = await as('controle').post(`/assignments/${exec.id}/controls`).send({}).expect(201);
+    const assist = await as('controle').get(`/ai/controls/${control.body.id}/assist`).expect(200);
+    expect(assist.body.executor.name).toBe('Franck Tanoh');
+    expect(Array.isArray(assist.body.frequentFailures)).toBe(true);
+    expect(assist.body.documents.step.length + assist.body.documents.missingClasses.length).toBeGreaterThanOrEqual(0);
+    expect(assist.body.disclaimer).toContain('contrôleur');
+
+    // Tendances, prévisions de coût (profil financier), état de l'assistant.
+    const trends = await as('chef.topo').get('/ai/trends').expect(200);
+    expect(trends.body.weeks).toHaveLength(12);
+    await as('controle').get('/ai/cost-forecasts').expect(403);
+    expect(Array.isArray((await as('chef.topo').get('/ai/cost-forecasts').expect(200)).body)).toBe(true);
+    const status = await as('agent1').get('/ai/status').expect(200);
+    expect(status.body.llm).toEqual({ configured: false, enabled: false });
+
+    // Synthèse managériale quotidienne : consultable, envoyée une seule fois par jour.
+    const brief = await as('chef.topo').get('/ai/daily-brief').expect(200);
+    expect(brief.body.text).toContain('Synthèse du');
+    expect(brief.body.counts).toHaveProperty('overdue');
+    await as('agent1').post('/ai/run').send({ forceBrief: true }).expect(403);
+    await as('admin').post('/ai/run').send({ forceBrief: true }).expect(200);
+    const count = async () => (await as('chef.topo').get('/me/notifications').query({ category: 'SYNTHESE', pageSize: 100 }).expect(200)).body.items.filter((n: { type: string }) => n.type === 'IA.SYNTHESE_QUOTIDIENNE').length;
+    const first = await count();
+    expect(first).toBeGreaterThanOrEqual(1);
+    await as('admin').post('/ai/run').send({ forceBrief: true }).expect(200);
+    expect(await count()).toBe(first);
+    expect((await as('auditeur').get('/audit/verify').expect(200)).body.ok).toBe(true);
   });
 });

@@ -183,8 +183,23 @@ DG/DGG/PDG et la permission `dossier.read_all` donnent la vision consolidée.
   `/reporting/breakdown?dimension=…`, `/reporting/drilldown?metric=…[&dimension&key]`, `/reporting/export.csv`.
 - Web : `/reporting` (filtres dans l'URL, graphiques SVG sans dépendance `components/charts.tsx`).
 
+## IA assistive (L8, M13, CDC §19)
+
+- **Moteur local** (`ai-stats.ts`, `ai-rules.ts`, purs et testés) : probabilités empiriques conditionnelles avec lissage,
+  ajustements en log-odds traduits en points pour l'explication, régression linéaire pondérée, similarité de trigrammes,
+  score de suggestion décomposé. Aucun modèle opaque ni apprentissage hors du cabinet : chaque base de cabinet fournit
+  son propre historique.
+- `AiInsightsService` : risques, coûts, inactivité, anomalies (dont PostGIS pour les parcelles superposées), tendances,
+  synthèse ; job planifié (`AI_CRON`, itération sur les cabinets) qui tient à jour `ai_signals` (première et dernière
+  détection, notification, résolution, mise à l'écart motivée) et envoie alertes préventives et synthèse du matin.
+- `AiSearchService` : indexation incrémentale (dernière version de chaque document) dans `ai_document_index`
+  (`tsvector` pondéré titre/contenu, index GIN), requête construite en groupes de synonymes, filtrage par périmètre,
+  pièces confidentielles et suppression logique.
+- `LlmService` : fournisseur externe facultatif (API Messages d'Anthropic), double verrou plateforme + cabinet,
+  pseudonymisation, délai maximal, journalisation sans contenu, repli silencieux sur la réponse locale.
+
 ## Prochains lots
 
-- **L8** : couche IA assistive. **L9** : mobile et intégrations.
+- **L9** : mobile et intégrations.
 - Plateforme : facturation automatisée des abonnements (paiement mobile), MFA des opérateurs, sauvegarde et
   restauration par cabinet, export complet des données d'un cabinet résilié.

@@ -17,6 +17,8 @@ export interface CreateAssignmentInput {
   role: AssignmentRole;
   instructions?: string | null;
   dueAt?: Date | null;
+  /** Affectation retenue parmi les suggestions de l'assistant IA (rang, score). */
+  suggestion?: { rank: number; score: number } | null;
 }
 
 const assignmentInclude = {
@@ -145,7 +147,7 @@ export class WorkflowService {
       entityType: 'ASSIGNMENT',
       entityId: assignment.id,
       dossierId: input.dossierId,
-      newState: { userId: input.userId, role: input.role, stepId: input.stepId, stepName: step.name, status: 'OUVERT', dueAt: assignment.dueAt, instructions: input.instructions ?? undefined },
+      newState: { userId: input.userId, role: input.role, stepId: input.stepId, stepName: step.name, status: 'OUVERT', dueAt: assignment.dueAt, instructions: input.instructions ?? undefined, aiSuggestion: input.suggestion ?? undefined },
     });
     // Matrice §17 « Dossier reçu » : exécutant + N+1.
     const roleLabel = { EXECUTANT: 'exécutant', CONTROLEUR: 'contrôleur', VALIDEUR: 'valideur', OBSERVATEUR: 'observateur', SUPPLEANT: 'suppléant' }[input.role];

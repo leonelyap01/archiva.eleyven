@@ -35,6 +35,15 @@ export const DEFAULT_SETTINGS: Record<string, { value: unknown; description: str
   'sig.default_lng': { value: DEFAULT_MAP_CENTER[1], description: 'Longitude du centre de carte par défaut' },
   'sig.default_zoom': { value: 12, description: 'Niveau de zoom initial de la carte' },
   'sig.import_max_features': { value: 500, description: 'Nombre maximal d’entités par import GeoJSON' },
+  'ia.delay_risk_alert_percent': { value: 70, description: 'IA : probabilité de retard (%) déclenchant une alerte préventive' },
+  'ia.cost_overrun_alert_percent': { value: 100, description: 'IA : coût final projeté (% du budget) déclenchant une alerte' },
+  'ia.inactivity_quantile': { value: 90, description: 'IA : centile des intervalles d’activité habituels au-delà duquel une inactivité est anormale' },
+  'ia.min_history': { value: 5, description: 'IA : nombre minimal de cas historiques pour une estimation propre à l’étape' },
+  'ia.area_tolerance_percent': { value: 10, description: 'IA : écart toléré entre surface déclarée et surface calculée (%)' },
+  'ia.trend_weeks': { value: 12, description: 'IA : nombre de semaines analysées pour la détection de tendances' },
+  'ia.daily_brief_enabled': { value: true, description: 'IA : envoyer la synthèse managériale quotidienne' },
+  'ia.daily_brief_hour': { value: 7, description: 'IA : heure d’envoi de la synthèse quotidienne (heure d’Abidjan)' },
+  'ia.llm_enabled': { value: false, description: 'IA : autoriser la reformulation par un modèle de langage externe (si configuré par la plateforme)' },
 };
 
 @Injectable()

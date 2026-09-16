@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { Check, ClipboardList, Clock3, FileText, MapPin, Plus, ShieldCheck, Users } from 'lucide-react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
+import { AiSummaryCard, AssigneeSuggestionsPanel } from '@/components/ai';
 import { AssignmentActions } from '@/components/assignment-actions';
 import { DossierDocuments } from '@/components/dossier-documents';
 import { DossierFinanceTab } from '@/components/dossier-finance';
@@ -15,7 +16,7 @@ import { AssignmentStatusBadge, Avatar, Card, DossierStatusBadge, DueDate, Empty
 import { api, qs } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { eventTypeLabel, fmtDateTime, fmtMoney, fullName, originLabel, relativeTime, roleLabel, stepStatusLabel } from '@/lib/labels';
-import type { Dossier360, Paged, Step, TimelineEvent, UserPublic } from '@/lib/types';
+import type { AssignmentRole, Dossier360, Paged, Step, TimelineEvent, UserPublic } from '@/lib/types';
 
 function DossierView() {
   const { id } = useParams<{ id: string }>();
@@ -70,6 +71,7 @@ function DossierView() {
 
       <Tabs current={tab} hrefFor={(k) => `/dossiers/${id}${qs({ tab: k })}`} tabs={[{ key: 'synthese', label: 'Synthèse' }, { key: 'workflow', label: 'Workflow & responsabilités', count: x.steps.reduce((n, s) => n + s.assignments.filter((a) => a.active).length, 0) }, { key: 'documents', label: 'Documents' }, { key: 'qualite', label: 'Qualité' }, { key: 'finance', label: 'Finances' }, { key: 'foncier', label: 'Foncier & carte' }, { key: 'timeline', label: 'Chronologie' }]} />
 
+      {tab === 'synthese' && can('ai.use') && <div className="mb-6"><AiSummaryCard dossierId={id} /></div>}
       {tab === 'synthese' && <Synthese x={x} canEdit={open && can('dossier.update')} onChecklist={(itemId, checked) => act.mutate({ path: `/dossiers/${id}/checklist/${itemId}`, method: 'PATCH', body: { checked } })} onAdd={(label) => act.mutate({ path: `/dossiers/${id}/checklist`, body: { label, mandatory: true } })} />}
       {tab === 'workflow' && <Workflow x={x} canAssign={x.status === 'EN_COURS' && can('workflow.assign')} userOptions={userOptions} onDone={refresh} onAssign={(stepId, body) => act.mutate({ path: `/dossiers/${id}/steps/${stepId}/assignments`, body })} onResponsible={(stepId, userId) => act.mutate({ path: `/steps/${stepId}/responsible`, method: 'PUT', body: { userId } })} />}
       {tab === 'documents' && <DossierDocuments dossierId={id} steps={x.steps} open={open} />}
@@ -226,10 +228,11 @@ function Workflow({ x, canAssign, userOptions, onDone, onAssign, onResponsible }
         </Card>
       ))}
       <Modal title={assign ? `Affecter — étape ${assign.step.position} · ${assign.step.name}` : ''} description="Séparation des fonctions : l’exécutant ne peut pas être contrôleur ou valideur de la même étape." open={!!assign} onClose={() => setAssign(null)}
-        footer={<><button type="button" className="btn-secondary" onClick={() => setAssign(null)}>Fermer</button><button type="button" className="btn-primary" disabled={!f.userId} onClick={() => { if (assign) { onAssign(assign.step.id, { userId: f.userId, role: f.role, instructions: f.instructions || undefined, dueAt: f.dueAt ? new Date(f.dueAt).toISOString() : undefined }); setAssign(null); } }}>Affecter</button></>}>
+        footer={<><button type="button" className="btn-secondary" onClick={() => setAssign(null)}>Fermer</button><button type="button" className="btn-primary" disabled={!f.userId} onClick={() => { if (assign) { onAssign(assign.step.id, { userId: f.userId, role: f.role, instructions: f.instructions || undefined, dueAt: f.dueAt ? new Date(f.dueAt).toISOString() : undefined, suggestion: f.pickedUser && f.pickedUser === f.userId ? { rank: Number(f.pickedRank), score: Number(f.pickedScore) } : undefined }); setAssign(null); } }}>Affecter</button></>}>
         <div className="space-y-4">
+          {assign && <AssigneeSuggestionsPanel dossierId={x.id} stepId={assign.step.id} role={f.role as AssignmentRole} selected={f.userId} onPick={(s) => setF({ ...f, userId: s.user.id, pickedUser: s.user.id, pickedRank: String(s.rank), pickedScore: String(s.score) })} />}
           <Field label="Collaborateur" required><select className="input" value={f.userId ?? ''} onChange={(e) => setF({ ...f, userId: e.target.value })}><option value="">Sélectionner…</option>{userOptions}</select></Field>
-          <Field label="Rôle"><select className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{(Object.keys(roleLabel) as (keyof typeof roleLabel)[]).map((r) => <option key={r} value={r}>{roleLabel[r]}</option>)}</select></Field>
+          <Field label="Rôle"><select className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value, userId: '', pickedUser: '' })}>{(Object.keys(roleLabel) as (keyof typeof roleLabel)[]).map((r) => <option key={r} value={r}>{roleLabel[r]}</option>)}</select></Field>
           <Field label="Consignes"><textarea className="input" rows={2} value={f.instructions ?? ''} onChange={(e) => setF({ ...f, instructions: e.target.value })} /></Field>
           <Field label="Échéance spécifique" hint="Par défaut : échéance de l’étape."><input className="input" type="datetime-local" value={f.dueAt ?? ''} onChange={(e) => setF({ ...f, dueAt: e.target.value })} /></Field>
         </div>

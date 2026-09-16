@@ -5,7 +5,7 @@ export type OriginCode = 'SIEGE' | 'SUCCURSALE' | 'CLIENT' | 'RECOMMANDATION' | 
 export type StepStatus = 'A_VENIR' | 'ACTIVE' | 'TERMINEE' | 'ANNULEE';
 export type AssignmentRole = 'EXECUTANT' | 'CONTROLEUR' | 'VALIDEUR' | 'OBSERVATEUR' | 'SUPPLEANT';
 export type AssignmentStatus = 'OUVERT' | 'RECU' | 'EN_COURS' | 'EN_ATTENTE' | 'BLOQUE' | 'A_CONTROLER' | 'A_CORRIGER' | 'EN_VALIDATION' | 'VALIDE' | 'TERMINE' | 'ANNULE';
-export type NotificationCategory = 'DOSSIER' | 'WORKFLOW' | 'CONTROLE' | 'VALIDATION' | 'ESCALADE' | 'ATTENTION' | 'FINANCE' | 'SYSTEME';
+export type NotificationCategory = 'DOSSIER' | 'WORKFLOW' | 'CONTROLE' | 'VALIDATION' | 'ESCALADE' | 'ATTENTION' | 'FINANCE' | 'SYSTEME' | 'SYNTHESE';
 export type CostKind = 'PERSONNEL' | 'TERRAIN' | 'TRANSPORT' | 'MATERIEL' | 'SOUS_TRAITANCE' | 'ADMINISTRATIF' | 'AUTRE';
 export type InvoiceStatus = 'BROUILLON' | 'EMISE' | 'PARTIELLEMENT_PAYEE' | 'PAYEE' | 'ANNULEE';
 export type PaymentMethod = 'ESPECES' | 'VIREMENT' | 'CHEQUE' | 'MOBILE_MONEY' | 'AUTRE';
@@ -786,4 +786,167 @@ export interface DrillItem {
   value: number | null;
   detail: string;
   amounts?: { cost: number; billed: number; margin: number } | null;
+}
+
+// --- L8 : IA assistive (CDC §19) -------------------------------------------------------
+
+export type RiskLevel = 'FAIBLE' | 'MODERE' | 'ELEVE' | 'CRITIQUE';
+export interface AiFactor { label: string; impact: number; detail?: string }
+export interface DossierRef { id: string; reference: string; title: string }
+
+export interface DelayRisk {
+  assignmentId: string;
+  dossier: DossierRef & { dueAt: string | null };
+  step: { id: string; name: string; position: number };
+  user: { id: string; name: string };
+  status: AssignmentStatus;
+  dueAt: string;
+  overdue: boolean;
+  probability: number;
+  level: RiskLevel;
+  expectedEnd: string;
+  basis: { sample: number; scope: 'PRESTATION_ETAPE' | 'ETAPE' | 'TOUTES_ETAPES' | 'AUCUN' };
+  factors: AiFactor[];
+  projectedDossierEnd: string | null;
+  dossierSlipDays: number | null;
+}
+
+export interface CostForecast {
+  dossier: DossierRef;
+  budget: number;
+  costSoFar: number;
+  committedOutstanding: number;
+  progress: number;
+  projected: number;
+  percent: number;
+  method: 'EXTRAPOLATION' | 'HISTORIQUE' | 'REEL';
+  historicalMedian: number | null;
+  level: RiskLevel;
+  explanation: string;
+}
+
+export interface InactivityAnomaly {
+  assignmentId: string;
+  dossier: DossierRef;
+  step: string;
+  user: { id: string; name: string };
+  status: AssignmentStatus;
+  idleHours: number;
+  typicalHours: number | null;
+  thresholdHours: number;
+  sample: number;
+  severity: 'MODEREE' | 'ELEVEE';
+  explanation: string;
+}
+
+export interface AiAnomaly {
+  key: string;
+  kind: 'DOUBLON' | 'INCOHERENCE';
+  code: string;
+  severity: 'INFO' | 'MODEREE' | 'ELEVEE';
+  title: string;
+  detail: string;
+  dossiers: DossierRef[];
+  clients?: { id: string; code: string; name: string }[];
+  firstSeenAt?: string | null;
+  dismissed?: { at: string; reason: string | null } | null;
+}
+
+export interface AiTrend {
+  dimension: 'branch' | 'serviceType' | 'orgUnit';
+  key: string;
+  label: string;
+  metric: 'slaRate' | 'leadDays' | 'correctionRate' | 'volume';
+  direction: 'DEGRADATION' | 'AMELIORATION' | 'HAUSSE' | 'BAISSE';
+  change: number;
+  unit: 'pts' | '%';
+  series: (number | null)[];
+  r2: number;
+  sample: number;
+  explanation: string;
+}
+
+export type BriefKind = 'RETARD' | 'RISQUE' | 'BLOCAGE' | 'ESCALADE' | 'CONTROLE' | 'COUT' | 'INACTIVITE' | 'ANOMALIE';
+export interface DailyBrief {
+  generatedAt: string;
+  alertPercent: number;
+  counts: { overdue: number; highRisk: number; blocked: number; escalations: number; controlsWaiting: number; costOverruns: number | null; inactive: number; anomalies: number };
+  items: { kind: BriefKind; score: number; dossier: DossierRef; step?: string | null; user?: string | null; reason: string; action: string }[];
+  yesterday: { created: number; closed: number; controls: number; nonConforming: number };
+  text: string;
+}
+
+export interface AiSummary {
+  dossierId: string;
+  reference: string;
+  generatedAt: string;
+  sections: { title: string; lines: string[]; tone?: 'info' | 'warning' | 'danger' | 'success' }[];
+  text: string;
+  narrative: string | null;
+  llm: { available: boolean };
+  disclaimer: string;
+  risk: DelayRisk | null;
+}
+
+export interface AssigneeSuggestion {
+  rank: number;
+  user: { id: string; firstName: string; lastName: string; jobTitle: string | null };
+  score: number;
+  competence: number;
+  workload: number;
+  availability: number;
+  proximity: number;
+  reasons: string[];
+}
+export interface AssigneeSuggestions {
+  step: { id: string; name: string };
+  role: AssignmentRole;
+  teamLoad: number;
+  suggestions: AssigneeSuggestion[];
+  excluded: { user: { id: string; firstName: string; lastName: string }; reason: string }[];
+  method: string;
+  disclaimer: string;
+}
+
+export interface ControlAssist {
+  controlId: string;
+  cycle: number;
+  executor: { name: string; controls: number; nonConformRate: number | null; recentObservations: { code: string; severity: Severity; description: string; raisedAt: string }[] };
+  submittedAt: string | null;
+  waitingHours: number | null;
+  frequentFailures: { label: string; failures: number; checks: number; rate: number }[];
+  openObservations: { id: string; code: string; severity: Severity; status: ObservationStatus; description: string }[];
+  documents: { step: { title: string; className: string; version: number; validated: boolean }[]; newSincePrevious: string[]; missingClasses: string[] };
+  focus: { point: string; reason: string }[];
+  disclaimer: string;
+}
+
+export interface SearchHit {
+  documentId: string;
+  title: string;
+  description: string | null;
+  className: string;
+  confidential: boolean;
+  version: number;
+  fileName: string;
+  dossier: DossierRef;
+  score: number;
+  snippet: string;
+  matchedIn: ('TITRE' | 'CONTENU')[];
+}
+export interface SearchResult {
+  query: string;
+  expansions: { term: string; synonyms: string[] }[];
+  total: number;
+  items: SearchHit[];
+  coverage: { documents: number; byStatus: Record<string, number> };
+}
+
+export interface AiStatus {
+  engine: string;
+  llm: { configured: boolean; enabled: boolean };
+  search: { documents: number; byStatus: Record<string, number> };
+  thresholds: { delayRiskPercent: number; costOverrunPercent: number };
+  dailyBrief: { enabled: boolean; hour: number };
+  lastRun: { startedAt: string; durationMs: number; indexed: number; signals: number; raised: number; resolved: number; briefs: number } | null;
 }

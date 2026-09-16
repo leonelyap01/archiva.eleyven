@@ -67,6 +67,10 @@ services:
       SMTP_FROM: ${SMTP_FROM}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       MONITORING_CRON: ${MONITORING_CRON:-*/10 * * * *}
+      AI_CRON: ${AI_CRON:-5 * * * *}
+      AI_PROVIDER: ${AI_PROVIDER:-none}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-claude-sonnet-5}
       STORAGE_DIR: /repo/storage
       NODE_ENV: production
     volumes:

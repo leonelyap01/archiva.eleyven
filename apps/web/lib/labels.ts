@@ -160,6 +160,7 @@ export const categoryLabel: Record<NotificationCategory, string> = {
   ATTENTION: 'Attention',
   FINANCE: 'Finance',
   SYSTEME: 'Système',
+  SYNTHESE: 'Assistant IA',
 };
 export const categoryClass: Record<NotificationCategory, string> = {
   DOSSIER: 'bg-sky-100 text-sky-700',
@@ -170,6 +171,7 @@ export const categoryClass: Record<NotificationCategory, string> = {
   ATTENTION: 'bg-amber-100 text-amber-800',
   FINANCE: 'bg-emerald-100 text-emerald-800',
   SYSTEME: 'bg-slate-100 text-slate-600',
+  SYNTHESE: 'bg-indigo-50 text-indigo-700',
 };
 
 export const eventTypeLabel: Record<string, string> = {
@@ -228,6 +230,10 @@ export const eventTypeLabel: Record<string, string> = {
   'LAND_OBJECT.UNLINKED': 'Objet foncier détaché',
   'LAND_OBJECT.IMPORTED': 'Import géographique',
   'LAND_GEOMETRY.VERSION_ADDED': 'Nouvelle géométrie',
+  'AI.SIGNAL_RAISED': 'Alerte préventive de l’assistant IA',
+  'AI.SIGNAL_DISMISSED': 'Signal IA écarté',
+  'AI.DAILY_BRIEF_SENT': 'Synthèse quotidienne envoyée',
+  'AI.LLM_REQUEST': 'Appel au modèle de langage externe',
   'AUTH.LOGIN_SUCCESS': 'Connexion',
   'AUTH.LOGIN_FAILED': 'Échec de connexion',
   'AUTH.LOGOUT': 'Déconnexion',

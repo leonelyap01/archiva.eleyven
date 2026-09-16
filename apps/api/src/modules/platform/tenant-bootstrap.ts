@@ -47,6 +47,8 @@ export const PERMISSIONS: [string, string, string][] = [
   ['finance.export', 'M09', 'Export comptable'],
   ['reporting.view', 'M12', 'Consulter les tableaux de bord et KPI de son périmètre'],
   ['reporting.export', 'M12', 'Exporter les tableaux de reporting'],
+  ['ai.use', 'M13', 'Utiliser l’assistance IA : résumé de dossier, recherche documentaire, suggestions, préparation de contrôle'],
+  ['ai.insights', 'M13', 'Consulter risques, anomalies, tendances et synthèse quotidienne ; écarter un signal'],
   ['sig.read', 'M10', 'Consulter la carte et les objets fonciers'],
   ['sig.edit', 'M10', 'Créer et modifier les objets fonciers, géométries et liens'],
 ];
@@ -56,29 +58,30 @@ const DOC_BASIC = ['document.read', 'document.upload', 'document.download'];
 const FIN_ALL = ['finance.read', 'finance.budget', 'finance.cost', 'finance.time', 'finance.invoice', 'finance.payment', 'finance.report', 'finance.export'];
 const SIG_ALL = ['sig.read', 'sig.edit'];
 const REPORT_ALL = ['reporting.view', 'reporting.export'];
+const AI_ALL = ['ai.use', 'ai.insights'];
 
 export const ROLES: Record<string, { name: string; description: string; permissions: string[] }> = {
   ADMIN: { name: 'Administrateur fonctionnel', description: 'Toutes les permissions', permissions: PERMISSIONS.map((p) => p[0]) },
   DIRECTION: {
     name: 'Direction',
     description: 'Pilotage, arbitrage, validation',
-    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'dossier.reopen', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, ...FIN_ALL, ...SIG_ALL, ...REPORT_ALL],
+    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'dossier.reopen', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, ...FIN_ALL, ...SIG_ALL, ...REPORT_ALL, ...AI_ALL],
   },
   MANAGER: {
     name: 'Responsable d’équipe (N+1 / N+2)',
     description: 'Supervise, affecte, contrôle',
-    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, 'finance.read', 'finance.budget', 'finance.cost', 'finance.time', 'finance.report', ...SIG_ALL, ...REPORT_ALL],
+    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, 'finance.read', 'finance.budget', 'finance.cost', 'finance.time', 'finance.report', ...SIG_ALL, ...REPORT_ALL, ...AI_ALL],
   },
   GEOMETRE_EXPERT: {
     name: 'Géomètre-Expert',
     description: 'Valide les livrables réglementés',
-    permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.update', 'dossier.qualify', 'workflow.assign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, 'finance.read', 'finance.cost', 'finance.time', ...SIG_ALL, 'reporting.view'],
+    permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.update', 'dossier.qualify', 'workflow.assign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, 'finance.read', 'finance.cost', 'finance.time', ...SIG_ALL, 'reporting.view', ...AI_ALL],
   },
-  CONTROLEUR: { name: 'Contrôleur qualité', description: 'Contrôle les travaux soumis', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', 'workflow.control', 'audit.read', ...DOC_BASIC, 'sig.read', 'reporting.view'] },
-  AGENT: { name: 'Agent / technicien', description: 'Traite ses affectations', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', ...DOC_BASIC, ...SIG_ALL, 'reporting.view'] },
-  COMMERCIAL: { name: 'Commercial', description: 'Crée dossiers, clients, origines, factures', permissions: ['user.read', 'referential.read', 'referential.manage', 'dossier.create', 'dossier.read', 'dossier.update', ...DOC_BASIC, 'finance.read', 'finance.invoice', 'sig.read', 'reporting.view'] },
-  COMPTABLE: { name: 'Comptable', description: 'Facturation, encaissements, export comptable', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'document.read', 'document.download', 'finance.read', 'finance.cost', 'finance.invoice', 'finance.payment', 'finance.report', 'finance.export', 'sig.read', ...REPORT_ALL] },
-  AUDITEUR: { name: 'Auditeur', description: 'Lecture globale et audit', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'audit.read', 'audit.verify', 'document.read', 'document.download', 'document.confidential', 'finance.read', 'finance.report', 'finance.export', 'sig.read', ...REPORT_ALL] },
+  CONTROLEUR: { name: 'Contrôleur qualité', description: 'Contrôle les travaux soumis', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', 'workflow.control', 'audit.read', ...DOC_BASIC, 'sig.read', 'reporting.view', 'ai.use'] },
+  AGENT: { name: 'Agent / technicien', description: 'Traite ses affectations', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', ...DOC_BASIC, ...SIG_ALL, 'reporting.view', 'ai.use'] },
+  COMMERCIAL: { name: 'Commercial', description: 'Crée dossiers, clients, origines, factures', permissions: ['user.read', 'referential.read', 'referential.manage', 'dossier.create', 'dossier.read', 'dossier.update', ...DOC_BASIC, 'finance.read', 'finance.invoice', 'sig.read', 'reporting.view', 'ai.use'] },
+  COMPTABLE: { name: 'Comptable', description: 'Facturation, encaissements, export comptable', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'document.read', 'document.download', 'finance.read', 'finance.cost', 'finance.invoice', 'finance.payment', 'finance.report', 'finance.export', 'sig.read', ...REPORT_ALL, ...AI_ALL] },
+  AUDITEUR: { name: 'Auditeur', description: 'Lecture globale et audit', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'audit.read', 'audit.verify', 'document.read', 'document.download', 'document.confidential', 'finance.read', 'finance.report', 'finance.export', 'sig.read', ...REPORT_ALL, ...AI_ALL] },
 };
 
 export const DEFAULT_SETTING_VALUES: [string, unknown, string][] = [
@@ -100,6 +103,11 @@ export const DEFAULT_SETTING_VALUES: [string, unknown, string][] = [
   ['sig.default_lng', DEFAULT_MAP_CENTER[1], 'Longitude du centre de carte par défaut'],
   ['sig.default_zoom', 12, 'Niveau de zoom initial de la carte'],
   ['sig.import_max_features', 500, 'Entités max par import GeoJSON'],
+  ['ia.delay_risk_alert_percent', 70, 'IA : probabilité de retard (%) déclenchant une alerte préventive'],
+  ['ia.cost_overrun_alert_percent', 100, 'IA : coût final projeté (% du budget) déclenchant une alerte'],
+  ['ia.daily_brief_enabled', true, 'IA : envoyer la synthèse managériale quotidienne'],
+  ['ia.daily_brief_hour', 7, 'IA : heure d’envoi de la synthèse quotidienne (heure d’Abidjan)'],
+  ['ia.llm_enabled', false, 'IA : autoriser la reformulation par un modèle de langage externe'],
 ];
 
 export interface ReferenceData {

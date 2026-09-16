@@ -44,6 +44,13 @@ const schema = z.object({
   SMTP_FROM: z.string().default('SIGTAF <no-reply@sigtaf.local>'),
   /** Expression cron (5 champs) du job de surveillance SLA / escalades. */
   MONITORING_CRON: z.string().default('*/10 * * * *'),
+  /** Expression cron du job IA (signaux, indexation documentaire, synthèse quotidienne). */
+  AI_CRON: z.string().default('5 * * * *'),
+  /** Modèle de langage externe facultatif (none = aucune donnée transmise hors plateforme). */
+  AI_PROVIDER: z.enum(['none', 'anthropic']).default('none'),
+  AI_API_KEY: z.string().optional().transform((v) => v || undefined),
+  AI_MODEL: z.string().default('claude-sonnet-5'),
+  AI_BASE_URL: z.string().url().default('https://api.anthropic.com'),
   /** Répertoire de stockage des fichiers GED (relatif au cwd de l'API ou absolu) ; un sous-dossier par cabinet. */
   STORAGE_DIR: z.string().default('../../storage'),
   /** Cookies « Secure » (HTTPS obligatoire) — activé automatiquement en production. */

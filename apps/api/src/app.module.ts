@@ -21,6 +21,7 @@ import { OrgModule } from './modules/org/org.module';
 import { PlatformModule } from './modules/platform/platform.module';
 import { ReferentialsModule } from './modules/referentials/referentials.module';
 import { ReportingModule } from './modules/reporting/reporting.module';
+import { AiModule } from './modules/ai/ai.module';
 import { ScopeModule } from './modules/scope/scope.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { SupervisionModule } from './modules/supervision/supervision.module';
@@ -45,6 +46,7 @@ import { WorkflowModule } from './modules/workflow/workflow.module';
     WorkflowModule,
     SupervisionModule,
     ReportingModule,
+    AiModule,
     AuditModule,
     StorageModule,
     DocumentsModule,

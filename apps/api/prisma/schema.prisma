@@ -810,6 +810,7 @@ model Document {
   createdBy User             @relation("DocumentCreator", fields: [createdById], references: [id])
   deletedBy User?            @relation("DocumentDeleter", fields: [deletedById], references: [id])
   versions  DocumentVersion[]
+  aiIndex   AiDocumentIndex?
 
   @@index([dossierId, deletedAt])
   @@map("documents")
@@ -1004,6 +1005,7 @@ enum NotificationCategory {
   ATTENTION
   FINANCE
   SYSTEME
+  SYNTHESE
 }
 
 enum EscalationTrigger {
@@ -1485,4 +1487,50 @@ model Event {
   @@index([actorId, occurredAt])
   @@index([eventType])
   @@map("events")
+}
+
+// ============================================================================
+// L8 — IA assistive et automatisations (M13, CDC §19)
+// ============================================================================
+
+/// Index de recherche documentaire : texte extrait de la dernière version et vecteur plein texte
+/// (configuration `sigtaf_fr` : français, sans accents). Alimenté par le service IA, jamais par l'utilisateur.
+model AiDocumentIndex {
+  documentId String                    @id @db.Uuid
+  versionId  String                    @db.Uuid
+  dossierId  String                    @db.Uuid
+  /// OK, EMPTY (aucun texte, ex. PDF scanné), UNSUPPORTED, FAILED.
+  status     String                    @db.VarChar(20)
+  method     String                    @db.VarChar(20)
+  content    String
+  tsv        Unsupported("tsvector")?
+  indexedAt  DateTime                  @default(now()) @db.Timestamptz(3)
+
+  document Document @relation(fields: [documentId], references: [id])
+
+  @@index([dossierId])
+  @@index([tsv], type: Gin)
+  @@map("ai_document_index")
+}
+
+/// État des signaux IA (risques, anomalies, prévisions) : détection, notification et mise à l'écart
+/// motivée par un humain (l'IA assiste, elle ne décide pas).
+model AiSignal {
+  key           String    @id @db.VarChar(160)
+  kind          String    @db.VarChar(40)
+  dossierId     String?   @db.Uuid
+  severity      String    @db.VarChar(12)
+  title         String
+  score         Float?
+  firstSeenAt   DateTime  @default(now()) @db.Timestamptz(3)
+  lastSeenAt    DateTime  @default(now()) @db.Timestamptz(3)
+  resolvedAt    DateTime? @db.Timestamptz(3)
+  notifiedAt    DateTime? @db.Timestamptz(3)
+  dismissedAt   DateTime? @db.Timestamptz(3)
+  dismissedById String?   @db.Uuid
+  dismissReason String?
+
+  @@index([kind, resolvedAt])
+  @@index([dossierId])
+  @@map("ai_signals")
 }

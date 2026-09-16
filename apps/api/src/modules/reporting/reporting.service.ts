@@ -223,7 +223,7 @@ export class ReportingService {
     ];
     const header = `# SIGTAF — reporting par ${dimension} du ${period.from.toISOString().slice(0, 10)} au ${period.to.toISOString().slice(0, 10)}`;
     const lines = [header, cols.map((c) => c[1]).join(';'), ...rows.map((r) => cols.map(([k]) => esc(r[k])).join(';'))];
-    return '﻿' + lines.join('\r\n');
+    return '\uFEFF' + lines.join('\r\n');
   }
 
   // --- Internes -----------------------------------------------------------------------

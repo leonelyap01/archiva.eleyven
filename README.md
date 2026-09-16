@@ -2,7 +2,7 @@
 
 Plateforme SaaS **multi-cabinets** pour les Géomètres-Experts de **Côte d’Ivoire** (chaque cabinet, avec ses succursales,
 dispose de son espace et de **sa propre base de données**), réalisée d'après le
-[cahier des charges maître V1.0](CDC_SIGTAF_MAITRE_V1_0-1.docx). Ce dépôt couvre les **lots L0 → L7**
+[cahier des charges maître V1.0](CDC_SIGTAF_MAITRE_V1_0-1.docx). Ce dépôt couvre les **lots L0 → L8**
 du backlog (§32) : IAM et référentiels, création/qualification/registre des dossiers, workflow,
 affectations, statuts horodatés, Event Log, Control Tower, notifications multi-canal, relances et
 escalades hiérarchiques planifiées (matrice §17), GED versionnée avec empreintes, contrôle qualité
@@ -12,7 +12,10 @@ marge, reporting, export comptable) et **SIG** : objets fonciers avec géométri
 carte des dossiers, recherche par zone ou identifiant foncier, couches paramétrables, plans rattachés,
 import/export GeoJSON, et **reporting / Control Tower consolidée** : KPI du §18 par période et par
 niveau hiérarchique, tendances, comparatif des succursales, prestations, équipes et contrôleurs,
-drill-down jusqu’au dossier et export CSV.
+drill-down jusqu’au dossier et export CSV, et une **couche IA assistive et explicable** : résumé de dossier,
+recherche documentaire plein texte (thésaurus foncier), doublons et incohérences, inactivité anormale, risque de
+retard, dépassement de coût prévu, suggestion d’affectation, préparation de contrôle, synthèse managériale
+quotidienne et tendances par succursale, prestation et équipe.
 
 ## Plateforme multi-cabinets
 
@@ -98,10 +101,24 @@ succursale pour `resp.yam` / `resp.bke`, équipe pour `chef.topo` / `chef.foncie
 Le seed ajoute environ 110 dossiers clôturés sur 12 mois (étapes, contrôles, blocages, temps, dépenses, factures,
 règlements) pour que les tendances soient lisibles.
 
+## Assistant IA (L8)
+
+- **Local par défaut** : statistiques explicables sur l’historique du cabinet (durées réelles des étapes, intervalles
+  d’activité, contrôles, coûts) ; aucune donnée ne quitte la plateforme. Chaque résultat affiche ses facteurs.
+- **Modèle de langage facultatif** (reformulation des résumés) : `AI_PROVIDER=anthropic`, `AI_API_KEY`, `AI_MODEL`
+  côté plateforme, puis activation par chaque cabinet (paramètre `ia.llm_enabled`). Identités masquées avant envoi,
+  appels journalisés (`AI.LLM_REQUEST`) sans leur contenu.
+- **Automatisations** (`AI_CRON`, par défaut toutes les heures) : indexation des nouvelles pièces, alertes préventives
+  (risque de retard ≥ `ia.delay_risk_alert_percent`, coût projeté ≥ `ia.cost_overrun_alert_percent`), enregistrement des
+  anomalies, et synthèse du matin (`ia.daily_brief_hour`, heure d’Abidjan) aux responsables.
+- Permissions `ai.use` (tous les rôles) et `ai.insights` (direction, responsables, géomètres-experts, comptabilité, audit).
+- Écran `/assistant`, résumé dans l’onglet Synthèse du dossier, suggestions dans « Affecter », préparation dans la page de contrôle.
+- La recherche lit le texte des fichiers texte, PDF natifs, DOCX et ODT ; les scans (PDF image) ne sont pas lus (pas d’OCR).
+
 ## Tests
 
 ```bash
-npm run test:unit -w apps/api   # règles pures : affectations, escalades, qualité, finance, SIG, reporting, SaaS (sans base)
+npm run test:unit -w apps/api   # règles pures : affectations, escalades, qualité, finance, SIG, reporting, IA, SaaS (sans base)
 npm run test:e2e  -w apps/api   # CA-01 → CA-10 (cabinet demo) + inscription, provisionnement, cloisonnement, quotas
 ```
 

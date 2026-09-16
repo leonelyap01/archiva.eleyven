@@ -58,6 +58,25 @@
 | E11 Coûts · E12 Facturation | `/dossiers/[id]?tab=finance` ; consolidé : `/finance` (KPI, rentabilité par axe, factures, budgets à risque, export CSV) |
 | E13 Carte SIG | `/carte` (dossiers et objets fonciers du périmètre, recherche par zone / identifiant, export) ; `/dossiers/[id]?tab=foncier` (objets liés, dessin, versions, import) |
 | E14 Reporting | `/reporting` (KPI §18 avec évolution, tendances, backlog, CA par origine, comparatif par axe, drill-down, export CSV) |
+| Assistant IA (M13) | `/assistant` (synthèse du jour, risques, anomalies, inactivité, prévisions de coût, tendances, recherche documentaire) ; résumé du dossier, suggestions d’affectation, préparation de contrôle |
+
+## IA et innovation (§19) → implémentation
+
+Principe : assistance **explicable**, **soumise aux droits** (périmètre, finances, pièces confidentielles) et **sans décision** :
+chaque sortie liste ses facteurs, et les choix restent aux utilisateurs (un signal peut être écarté avec motif tracé).
+
+| Exigence §19 | Implémentation (`apps/api/src/modules/ai`) | Écran |
+|---|---|---|
+| Résumé automatique d'un dossier | `GET /ai/dossiers/:id/summary` : situation, points d'attention, finances (si autorisé), faits marquants, prochaine action ; reformulation facultative par modèle externe | onglet Synthèse du dossier |
+| Recherche dans la GED | index plein texte `ai_document_index` (config `sigtaf_fr` : français sans accents), texte extrait (TXT, CSV, JSON, XML/HTML, DOCX, ODT, PDF natif), thésaurus foncier (TF, ACD, ACP, CF, PV…), passages surlignés | `/assistant` › Recherche |
+| Doublons et incohérences | règles : même client + prestation, même identifiant foncier, intitulés proches, parcelles superposées (PostGIS), fiches client ; surfaces, coordonnées hors Côte d'Ivoire, échéance irréaliste, étape contrôlée sans contrôle conforme, temps imputé par un non-affecté, clôturé non facturé, facture éloignée du devis | `/assistant` › Doublons et incohérences |
+| Dossiers anormalement inactifs | inactivité comparée au centile (`ia.inactivity_quantile`) des intervalles d'activité de la même étape | `/assistant` › Inactivité |
+| Prédiction du risque de retard | P(durée > échéance \| durée > temps écoulé) sur les étapes comparables (même prestation et étape, sinon même étape), ajustée (blocage, attente, corrections, inactivité, charge, rythme de l'exécutant) ; fin estimée et glissement du dossier | `/assistant` › Risques ; alerte préventive |
+| Détection de dépassement de coût | coût final projeté : extrapolation selon l'avancement (SLA des étapes terminées) ou coût médian de la prestation, engagements inclus | `/assistant` › Prévisions de coût ; alerte |
+| Suggestion d'affectation | score /100 : compétence (expérience de l'étape et de la prestation, délais, conformité), charge, disponibilité (retards, échéances, absence, connexion), proximité ; séparation des fonctions ; choix tracé (`aiSuggestion`) | fenêtre « Affecter » |
+| Assistant de préparation de contrôle | critères souvent non conformes, observations à vérifier, historique de l'exécutant, pièces manquantes ou nouvelles | page de contrôle |
+| Résumé managérial quotidien | `GET /ai/daily-brief` ; envoi chaque matin (notification + e-mail, catégorie « Assistant IA »), un par jour et par responsable | `/assistant` › Synthèse du jour |
+| Tendances par succursale, prestation, équipe | régression linéaire pondérée sur les semaines complètes (respect SLA, taux de correction, délai, volume), seuils de significativité | `/assistant` › Tendances |
 
 ## Reporting et KPI (§18) → implémentation
 

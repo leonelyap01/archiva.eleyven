@@ -6,6 +6,9 @@
  * même jeu de données) ; ignorée si un historique de plus de 60 jours existe déjà.
  */
 import { OriginCode, Prisma, PrismaClient } from '@prisma/client';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 
 const H = 3_600_000;
 const D = 24 * H;
@@ -333,4 +336,70 @@ export async function seedHistory(prisma: PrismaClient, ctx: HistoryContext): Pr
     }
   }
   console.log(`   ${created} dossiers historiques créés`);
+}
+
+/**
+ * Pièces de démonstration pour la recherche documentaire (L8) : procès-verbaux, notes de calcul et
+ * rapports au format texte, rattachés aux dossiers historiques. Ignoré si déjà présent.
+ */
+export async function seedHistoryDocuments(prisma: PrismaClient, ctx: HistoryContext & { storageRoot: string }): Promise<void> {
+  const marker = 'Pièce de démonstration (recherche documentaire)';
+  if ((await prisma.document.count({ where: { description: marker } })) > 0) {
+    console.log('→ Pièces de démonstration déjà présentes, aucun ajout.');
+    return;
+  }
+  const dossiers = await prisma.dossier.findMany({
+    where: { createdAt: { lt: new Date(Date.now() - 60 * D) }, documents: { none: {} } },
+    select: { id: true, reference: true, title: true, landReference: true, locality: true, district: true, areaSqm: true, ownerId: true, createdAt: true, closedAt: true, serviceType: { select: { code: true } }, client: { select: { name: true, firstName: true } } },
+    orderBy: { createdAt: 'asc' },
+    take: 60,
+  });
+  if (!dossiers.length) return;
+  console.log('→ Pièces de démonstration (recherche documentaire)');
+  const classes = new Map((await prisma.documentClass.findMany({ select: { id: true, code: true } })).map((c) => [c.code, c.id]));
+  const r = prng(918);
+  let n = 0;
+  for (const d of dossiers) {
+    const tf = d.landReference ?? `TF ${r.int(1000, 99999)} de ${d.district ?? 'Abidjan'}`;
+    const area = Math.round(Number(d.areaSqm ?? r.int(500, 5000)));
+    const client = `${d.client.name}${d.client.firstName ? ` ${d.client.firstName}` : ''}`;
+    const date = (d.closedAt ?? d.createdAt).toISOString().slice(0, 10);
+    const bornes = Array.from({ length: 4 }, (_, i) => `B${i + 1} : X = ${r.int(380000, 420000)}.${r.int(10, 99)} m ; Y = ${r.int(580000, 620000)}.${r.int(10, 99)} m`).join('\n');
+    const docs: { cls: string; title: string; file: string; body: string }[] = [
+      {
+        cls: 'PV_BORNAGE',
+        title: `Procès-verbal de bornage — ${d.locality ?? d.reference}`,
+        file: 'pv-bornage.txt',
+        body: `PROCÈS-VERBAL DE BORNAGE CONTRADICTOIRE\nDossier ${d.reference} — ${d.title}\nRequérant : ${client}\nTitre foncier : ${tf}\nLocalité : ${d.locality ?? ''}, sous-préfecture de ${d.district ?? ''}\n\nLe ${date}, en présence des riverains dûment convoqués, le géomètre-expert a procédé à l’implantation des bornes et à la reconnaissance des limites de la parcelle.\nContenance mesurée : ${area} m².\nCoordonnées des bornes (système WGS 84 / UTM 30N) :\n${bornes}\n\nAucune contestation n’a été formulée par les voisins présents. Le présent procès-verbal est signé par les parties.`,
+      },
+      {
+        cls: 'CALCULS',
+        title: `Note de calcul des coordonnées — ${d.reference}`,
+        file: 'note-calcul.txt',
+        body: `NOTE DE CALCUL\nLevé GNSS en mode RTK, rattachement au réseau géodésique national.\nFermeture planimétrique : ${r.int(1, 9)} cm (tolérance 10 cm).\nSuperficie calculée : ${area} m² ; périmètre : ${r.int(80, 400)} m.\nRéférence foncière : ${tf}.\n${bornes}`,
+      },
+    ];
+    if (d.serviceType.code === 'ACD' || d.serviceType.code === 'CERTIFICAT_FONCIER') {
+      docs.push({
+        cls: 'PLAN_SITUATION',
+        title: `Extrait topographique — ${d.locality ?? d.reference}`,
+        file: 'extrait-topographique.txt',
+        body: `EXTRAIT TOPOGRAPHIQUE\nDossier technique ${d.serviceType.code === 'ACD' ? 'd’arrêté de concession définitive (ACD), lettre d’attribution jointe' : 'de délimitation pour certificat foncier, attestation villageoise jointe'}.\nParcelle située à ${d.locality ?? ''} (${d.district ?? ''}), contenance ${area} m².`,
+      });
+    }
+    for (const doc of docs) {
+      const classId = classes.get(doc.cls);
+      if (!classId) continue;
+      const created = await prisma.document.create({ data: { dossierId: d.id, classId, title: doc.title, description: marker, createdById: d.ownerId, versionCount: 1, createdAt: d.closedAt ?? d.createdAt } });
+      const buf = Buffer.from(doc.body, 'utf8');
+      const storageKey = `${d.id}/${created.id}/v1-${randomUUID()}.txt`;
+      const full = path.resolve(ctx.storageRoot, storageKey);
+      await mkdir(path.dirname(full), { recursive: true });
+      await writeFile(full, buf, { flag: 'wx' });
+      await prisma.documentVersion.create({ data: { documentId: created.id, version: 1, fileName: doc.file, mimeType: 'text/plain', size: buf.length, sha256: createHash('sha256').update(buf).digest('hex'), storageKey, uploadedById: d.ownerId, uploadedAt: d.closedAt ?? d.createdAt } });
+      await prisma.event.create({ data: { eventType: 'DOCUMENT.CREATED', entityType: 'DOCUMENT', entityId: created.id, dossierId: d.id, actorId: d.ownerId, newState: { title: doc.title, class: doc.cls, version: 1, fileName: doc.file, seed: 'history' } } });
+      n++;
+    }
+  }
+  console.log(`   ${n} pièces créées`);
 }

@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { AlertTriangle, CheckCircle2, ClipboardCheck, Plus, XCircle } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { ControlAssistantCard } from '@/components/ai';
 import { useToast } from '@/components/toast';
 import { Card, Empty, ErrorBox, Field, Modal, PageHeader, Skeleton, UserChip } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -122,6 +123,7 @@ export default function ControlPage() {
         </div>
 
         <div className="space-y-6">
+          {x.status === 'EN_COURS' && <ControlAssistantCard controlId={x.id} />}
           <Card title="Décision">
             <div className={clsx('flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium', preview === 'CONFORME' ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800')}>
               {preview === 'CONFORME' ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
