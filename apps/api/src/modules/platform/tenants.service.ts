@@ -2,9 +2,11 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { hash as argonHash } from '@node-rs/argon2';
 import { PlatformPrisma, PlatformPrismaService, type Plan, type Tenant, type TenantStatus } from '../../common/platform/platform-prisma.service';
 import { TenantDatabases } from '../../common/tenancy/tenant-databases.service';
-import { TenantRegistry } from '../../common/tenancy/tenant-registry.service';
+import { EventLogService, EventTypes } from '../../common/events/event-log.service';
+import { TenantRegistry, toTenantContext } from '../../common/tenancy/tenant-registry.service';
 import { appUrl, loadEnv } from '../../config/env';
-import { assertPasswordPolicy } from '../auth/auth.service';
+import { assertPasswordPolicy, AuthService, hashPassword } from '../auth/auth.service';
+import { temporaryPassword } from '../users/users.service';
 import { PlatformEventsService, PlatformEventTypes } from './platform-events.service';
 import { PlatformMailer } from './platform-mailer.service';
 import { COUNTRY } from './country-profile';
@@ -50,6 +52,8 @@ export class TenantsService {
     private readonly registry: TenantRegistry,
     private readonly databases: TenantDatabases,
     private readonly mailer: PlatformMailer,
+    private readonly tenantEvents: EventLogService,
+    private readonly auth: AuthService,
   ) {}
 
   // --- Inscription publique ------------------------------------------------------
@@ -291,6 +295,41 @@ export class TenantsService {
     });
     this.registry.invalidate(before.slug);
     return this.get(id);
+  }
+
+  /**
+   * Support : le gérant a perdu l'accès (mot de passe oublié, compte verrouillé). Un mot de passe
+   * provisoire est généré pour le compte gérant (ou, à défaut, le premier administrateur actif),
+   * à changer à la connexion ; ses sessions sont fermées. Tracé dans les deux journaux.
+   */
+  async resetAdminAccess(id: string, reason: string) {
+    const t = await this.find(id);
+    if (t.status !== 'ACTIVE' || !t.dbName || !t.provisionedAt) {
+      throw new ConflictException({ error: 'INVALID_STATUS', message: 'Seul un cabinet actif peut être débloqué' });
+    }
+    const db = this.databases.client(t.dbName);
+    const signup = t.signup as SignupData | null;
+    const admin =
+      (signup?.adminUserId ? await db.user.findFirst({ where: { id: signup.adminUserId, deactivatedAt: null } }) : null) ??
+      (await db.user.findFirst({ where: { deactivatedAt: null, roles: { some: { role: { code: 'ADMIN' } } } }, orderBy: { createdAt: 'asc' } }));
+    if (!admin) throw new NotFoundException({ error: 'NO_ADMIN', message: 'Aucun administrateur actif dans ce cabinet' });
+
+    const password = temporaryPassword();
+    const passwordHash = await hashPassword(password);
+    await this.registry.runAs(toTenantContext(t), () =>
+      db.$transaction(async (tx) => {
+        await tx.user.update({ where: { id: admin.id }, data: { passwordHash, mustChangePassword: true, failedLogins: 0, lockedUntil: null } });
+        await tx.session.updateMany({ where: { userId: admin.id, revokedAt: null }, data: { revokedAt: new Date() } });
+        await this.tenantEvents.append(tx, { eventType: EventTypes.ADMIN_PASSWORD_RESET, entityType: 'USER', entityId: admin.id, actorId: null, newState: { by: 'SUPPORT_SIGTAF' }, reason });
+      }).then(() => this.auth.invalidateUser(admin.id)),
+    );
+    await this.events.appendNow({ eventType: PlatformEventTypes.TENANT_ADMIN_ACCESS_RESET, entityType: 'TENANT', entityId: id, newState: { adminEmail: admin.email }, reason });
+    void this.mailer.send(
+      admin.email,
+      'Réinitialisation de votre accès',
+      `Bonjour ${admin.firstName},\n\nÀ votre demande, l’équipe SIGTAF a réinitialisé l’accès de votre compte dans l’espace « ${t.name} ».\nUn mot de passe provisoire vous est communiqué par l’équipe SIGTAF ; vous devrez le changer à la connexion.\n\nCode cabinet : ${t.slug}\nConnexion : ${appUrl(this.env, `/login?cabinet=${t.slug}`, t.slug)}\n\nSi vous n’êtes pas à l’origine de cette demande, contactez-nous immédiatement.`,
+    );
+    return { email: admin.email, name: `${admin.firstName} ${admin.lastName}`, temporaryPassword: password };
   }
 
   async update(id: string, patch: TenantPatch) {

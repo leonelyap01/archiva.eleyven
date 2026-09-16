@@ -118,6 +118,7 @@ export const platformEventLabel: Record<string, string> = {
   'TENANT.REACTIVATED': 'Cabinet réactivé',
   'TENANT.ARCHIVED': 'Cabinet résilié',
   'TENANT.UPDATED': 'Fiche / formule modifiée',
+  'TENANT.ADMIN_ACCESS_RESET': 'Accès du gérant réinitialisé',
 };
 
 export const fmtDate = (v?: string | null) => (v ? new Date(v).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');

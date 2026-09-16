@@ -140,6 +140,27 @@ const ADMIN = `gerant@${SLUG}.ci`;
     expect(refreshed.body.refreshToken.startsWith(`${SLUG}~`)).toBe(true);
   });
 
+  it('empêche le gérant de se bloquer et permet au support de rétablir son accès', async () => {
+    const me = await http.get('/auth/me').set(bearer(tenantToken)).expect(200);
+    const self = await http.post(`/users/${me.body.user.id}/reset-password`).set(bearer(tenantToken)).expect(400);
+    expect(self.body.error).toBe('SELF_RESET');
+    await http.post(`/users/${me.body.user.id}/deactivate`).set(bearer(tenantToken)).send({}).expect(400);
+
+    // Mot de passe perdu : le support génère un mot de passe provisoire.
+    await http.post(`/platform/tenants/${tenantId}/reset-admin-access`).set(bearer(platformToken)).send({ reason: 'x' }).expect(400);
+    const reset = await http.post(`/platform/tenants/${tenantId}/reset-admin-access`).set(bearer(platformToken)).send({ reason: 'Demande téléphonique du gérant' }).expect(200);
+    expect(reset.body.email).toBe(ADMIN);
+    // Les sessions du gérant sont fermées ; l'ancien mot de passe ne fonctionne plus.
+    await http.get('/dossiers').set(bearer(tenantToken)).expect(401);
+    await http.post('/auth/login').send({ tenant: SLUG, email: ADMIN, password: PASSWORD }).expect(401);
+    const relog = await http.post('/auth/login').send({ tenant: SLUG, email: ADMIN, password: reset.body.temporaryPassword }).expect(200);
+    expect(relog.body.user.mustChangePassword).toBe(true);
+    await http.post('/auth/change-password').set(bearer(relog.body.accessToken)).send({ currentPassword: reset.body.temporaryPassword, newPassword: PASSWORD }).expect(204);
+    tenantToken = relog.body.accessToken;
+    const audit = await http.get('/audit/events').query({ pageSize: 50 }).set(bearer(tenantToken)).expect(200);
+    expect(audit.body.items.some((e: { eventType: string; reason: string | null }) => e.eventType === 'ADMIN.PASSWORD_RESET' && e.reason === 'Demande téléphonique du gérant')).toBe(true);
+  });
+
   it('cloisonne strictement les cabinets', async () => {
     const own = await http.get('/dossiers').set(bearer(tenantToken)).expect(200);
     expect(own.body.total).toBe(0);
@@ -201,7 +222,7 @@ const ADMIN = `gerant@${SLUG}.ci`;
   it('trace toutes les décisions dans un journal plateforme chaîné', async () => {
     const events = await http.get('/platform/events').query({ tenantId, pageSize: 50 }).set(bearer(platformToken)).expect(200);
     const types = events.body.items.map((e: { eventType: string }) => e.eventType);
-    expect(types).toEqual(expect.arrayContaining(['TENANT.SIGNUP', 'TENANT.APPROVED', 'TENANT.PROVISIONED', 'TENANT.SUSPENDED', 'TENANT.REACTIVATED', 'TENANT.UPDATED']));
+    expect(types).toEqual(expect.arrayContaining(['TENANT.SIGNUP', 'TENANT.APPROVED', 'TENANT.PROVISIONED', 'TENANT.ADMIN_ACCESS_RESET', 'TENANT.SUSPENDED', 'TENANT.REACTIVATED', 'TENANT.UPDATED']));
     const verify = await http.get('/platform/events/verify').set(bearer(platformToken)).expect(200);
     expect(verify.body.valid).toBe(true);
     const stats = await http.get('/platform/stats').set(bearer(platformToken)).expect(200);

@@ -2,7 +2,8 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } 
 import { HierarchyLevel } from '@prisma/client';
 import { z } from 'zod';
 import { money, optionalText, pagination, requiredText, uuid, ZodPipe } from '../../common/validation/zod';
-import { RequirePermission } from '../auth/decorators';
+import { AuthUser } from '../auth/auth.types';
+import { CurrentUser, RequirePermission } from '../auth/decorators';
 import { UsersService } from './users.service';
 
 const listSchema = pagination.extend({
@@ -64,8 +65,8 @@ export class UsersController {
 
   @Post('users/:id/deactivate')
   @RequirePermission('user.manage')
-  deactivate(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(activeSchema)) body: z.infer<typeof activeSchema>) {
-    return this.users.setActive(id, false, body.reason ?? undefined);
+  deactivate(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(activeSchema)) body: z.infer<typeof activeSchema>, @CurrentUser() user: AuthUser) {
+    return this.users.setActive(id, false, body.reason ?? undefined, user.id);
   }
 
   @Post('users/:id/reactivate')
@@ -82,8 +83,8 @@ export class UsersController {
 
   @Post('users/:id/reset-password')
   @RequirePermission('user.manage')
-  resetPassword(@Param('id', ParseUUIDPipe) id: string) {
-    return this.users.resetPassword(id);
+  resetPassword(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.users.resetPassword(id, user.id);
   }
 
   @Get('roles')

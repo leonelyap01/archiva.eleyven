@@ -135,7 +135,10 @@ export class UsersService {
     return user;
   }
 
-  async setActive(id: string, active: boolean, reason?: string) {
+  async setActive(id: string, active: boolean, reason?: string, actorId?: string) {
+    if (!active && id === actorId) {
+      throw new BadRequestException({ error: 'SELF_DEACTIVATION', message: 'Vous ne pouvez pas désactiver votre propre compte' });
+    }
     const before = await this.get(id);
     if (active === !before.deactivatedAt) return before;
     if (active) await this.quotas.assertCanAddUser();
@@ -175,7 +178,11 @@ export class UsersService {
     return user;
   }
 
-  async resetPassword(id: string) {
+  async resetPassword(id: string, actorId?: string) {
+    // Réinitialiser son propre mot de passe fermerait sa session sans que personne ne connaisse le nouveau.
+    if (id === actorId) {
+      throw new BadRequestException({ error: 'SELF_RESET', message: 'Pour votre propre compte, utilisez « Changer le mot de passe » dans votre menu' });
+    }
     await this.get(id);
     const password = temporaryPassword();
     await this.prisma.$transaction(async (tx) => {

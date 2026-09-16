@@ -2,20 +2,22 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Ban, CheckCircle2, Database, FolderOpen, HardDrive, RefreshCw, RotateCcw, Save, Users, XCircle } from 'lucide-react';
+import { Ban, CheckCircle2, Database, FolderOpen, HardDrive, KeyRound, RefreshCw, RotateCcw, Save, Users, XCircle } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
+import { TempPassword } from '@/components/temp-password';
 import { useToast } from '@/components/toast';
 import { Card, ErrorBox, Field, Kpi, Modal, PageHeader, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
 import { accessLabel, fmtDate, PLAN_OPTIONS, platformEventLabel, tenantStatusClass, tenantStatusLabel, toDateInput, type PlatformEvent, type TenantDetail } from '@/lib/platform';
 import type { Plan } from '@/lib/types';
 
-type Decision = 'reject' | 'suspend' | 'archive' | null;
+type Decision = 'reject' | 'suspend' | 'archive' | 'reset-admin-access' | null;
 const DECISIONS: Record<Exclude<Decision, null>, { title: string; label: string; description: string }> = {
   reject: { title: 'Refuser l’inscription', label: 'Refuser', description: 'Le cabinet sera informé par e-mail du motif.' },
   suspend: { title: 'Suspendre le cabinet', label: 'Suspendre', description: 'Plus aucun collaborateur ne pourra se connecter. Les données sont conservées.' },
   archive: { title: 'Résilier le cabinet', label: 'Résilier', description: 'Accès fermé définitivement. La base est conservée pour la restitution des données.' },
+  'reset-admin-access': { title: 'Débloquer le gérant', label: 'Générer un mot de passe provisoire', description: 'À utiliser quand le gérant a perdu son mot de passe. Ses sessions sont fermées ; il devra changer le mot de passe provisoire à la connexion. Vérifiez son identité avant de le lui transmettre.' },
 };
 
 export default function TenantDetailPage() {
@@ -27,14 +29,22 @@ export default function TenantDetailPage() {
   const [decision, setDecision] = useState<Decision>(null);
   const [reason, setReason] = useState('');
   const [approvePlan, setApprovePlan] = useState<Plan | ''>('');
+  const [temp, setTemp] = useState<{ value: string; forWho: string } | null>(null);
 
   const refresh = (data?: TenantDetail) => {
     if (data) qc.setQueryData(['platform', 'tenant', id], data);
     qc.invalidateQueries({ queryKey: ['platform'] });
   };
   const action = useMutation({
-    mutationFn: ({ path, body }: { path: string; body?: unknown }) => api<TenantDetail>(`/platform/tenants/${id}/${path}`, { method: 'POST', json: body ?? {} }),
+    mutationFn: ({ path, body }: { path: string; body?: unknown }) => api<TenantDetail & { temporaryPassword?: string; email?: string; name?: string }>(`/platform/tenants/${id}/${path}`, { method: 'POST', json: body ?? {} }),
     onSuccess: (data, v) => {
+      if (v.path === 'reset-admin-access') {
+        setTemp({ value: data.temporaryPassword ?? '', forWho: `${data.name} (${data.email})` });
+        setDecision(null);
+        setReason('');
+        qc.invalidateQueries({ queryKey: ['platform'] });
+        return;
+      }
       refresh(data);
       setDecision(null);
       setReason('');
@@ -63,12 +73,15 @@ export default function TenantDetailPage() {
         actions={
           <div className="flex flex-wrap gap-2">
             {t.status === 'ACTIVE' && <button type="button" className="btn-secondary" onClick={() => action.mutate({ path: 'provision' })} disabled={action.isPending}><RefreshCw className="h-4 w-4" /> Resynchroniser la base</button>}
+            {t.status === 'ACTIVE' && <button type="button" className="btn-secondary" onClick={() => setDecision('reset-admin-access')}><KeyRound className="h-4 w-4" /> Débloquer le gérant</button>}
             {t.status === 'ACTIVE' && <button type="button" className="btn-danger" onClick={() => setDecision('suspend')}><Ban className="h-4 w-4" /> Suspendre</button>}
             {t.status === 'SUSPENDED' && <button type="button" className="btn-primary" onClick={() => action.mutate({ path: 'reactivate' })} disabled={action.isPending}><RotateCcw className="h-4 w-4" /> Réactiver</button>}
             {(t.status === 'ACTIVE' || t.status === 'SUSPENDED') && <button type="button" className="btn-ghost text-red-700" onClick={() => setDecision('archive')}>Résilier</button>}
           </div>
         }
       />
+
+      {temp && <div className="mb-6"><TempPassword value={temp.value} forWho={temp.forWho} onClose={() => setTemp(null)} /></div>}
 
       {t.status === 'PENDING' && (
         <section className="card mb-6 border-amber-200 bg-amber-50/60 p-5">
@@ -133,11 +146,11 @@ export default function TenantDetailPage() {
         footer={
           <>
             <button type="button" className="btn-secondary" onClick={() => setDecision(null)}>Annuler</button>
-            <button type="button" className="btn-danger" disabled={reason.trim().length < 3 || action.isPending} onClick={() => decision && action.mutate({ path: decision, body: { reason } })}>{decision ? DECISIONS[decision].label : ''}</button>
+            <button type="button" className={decision === 'reset-admin-access' ? 'btn-primary' : 'btn-danger'} disabled={reason.trim().length < 3 || action.isPending} onClick={() => decision && action.mutate({ path: decision, body: { reason } })}>{decision ? DECISIONS[decision].label : ''}</button>
           </>
         }
       >
-        <Field label="Motif" required hint="Communiqué au cabinet et conservé au journal.">
+        <Field label="Motif" required hint="Conservé au journal de la plateforme.">
           <textarea className="input min-h-24" value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
         </Field>
       </Modal>

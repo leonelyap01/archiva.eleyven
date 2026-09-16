@@ -198,6 +198,13 @@ export class PlatformController {
     return this.tenants.archive(id, body.reason);
   }
 
+  /** Débloque le gérant d'un cabinet : mot de passe provisoire affiché une seule fois. */
+  @Post('tenants/:id/reset-admin-access')
+  @HttpCode(200)
+  resetAdminAccess(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(reasonSchema)) body: z.infer<typeof reasonSchema>) {
+    return this.tenants.resetAdminAccess(id, body.reason);
+  }
+
   @Post('tenants/:id/provision')
   @HttpCode(200)
   provision(@Param('id', ParseUUIDPipe) id: string) {

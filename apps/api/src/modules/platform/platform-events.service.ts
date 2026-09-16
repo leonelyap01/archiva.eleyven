@@ -17,6 +17,7 @@ export const PlatformEventTypes = {
   TENANT_REACTIVATED: 'TENANT.REACTIVATED',
   TENANT_ARCHIVED: 'TENANT.ARCHIVED',
   TENANT_UPDATED: 'TENANT.UPDATED',
+  TENANT_ADMIN_ACCESS_RESET: 'TENANT.ADMIN_ACCESS_RESET',
 } as const;
 
 export type PlatformEventType = (typeof PlatformEventTypes)[keyof typeof PlatformEventTypes];

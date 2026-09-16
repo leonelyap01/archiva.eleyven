@@ -5,7 +5,9 @@ import clsx from 'clsx';
 import { KeyRound, Mail, Play, Plus, UserMinus, UserPlus } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useState } from 'react';
+import { TempPassword } from '@/components/temp-password';
 import { useToast } from '@/components/toast';
+import { useMe } from '@/lib/auth';
 import { Card, Empty, ErrorBox, Field, Modal, PageHeader, Skeleton, Tabs, Toggle, UserChip } from '@/components/ui';
 import { api, qs } from '@/lib/api';
 import { costKindLabel, fmtDateTime, relativeTime, severityClass, severityLabel } from '@/lib/labels';
@@ -47,22 +49,33 @@ function Users() {
   const [open, setOpen] = useState(false);
   const [f, setF] = useState<Record<string, string>>({ hierarchyLevel: 'EMPLOYE' });
   const [roleCodes, setRoleCodes] = useState<string[]>(['AGENT']);
-  const [temp, setTemp] = useState<string | null>(null);
+  const { user: me } = useMe();
+  const [temp, setTemp] = useState<{ value: string; forWho?: string } | null>(null);
+  const [confirmReset, setConfirmReset] = useState<UserRow | null>(null);
   const users = useQuery({ queryKey: ['admin', 'users', q], queryFn: () => api<Paged<UserRow>>(`/users${qs({ q, pageSize: 100 })}`) });
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => api<Role[]>('/roles') });
   const units = useQuery({ queryKey: ['org-units'], queryFn: () => api<Ref[]>('/org-units') });
   const branches = useQuery({ queryKey: ['branches'], queryFn: () => api<Ref[]>('/branches') });
   const all = useQuery({ queryKey: ['users', 'active'], queryFn: () => api<Paged<UserPublic>>('/users?pageSize=200&active=true') });
   const invalidate = () => qc.invalidateQueries({ queryKey: ['admin', 'users'] });
-  const create = useMutation({ mutationFn: (body: unknown) => api<{ temporaryPassword?: string }>('/users', { method: 'POST', json: body }), onSuccess: (r) => { setOpen(false); setTemp(r.temporaryPassword ?? null); invalidate(); toast.success('Utilisateur créé'); } });
+  const create = useMutation({ mutationFn: (body: unknown) => api<{ temporaryPassword?: string }>('/users', { method: 'POST', json: body }), onSuccess: (r, body) => { setOpen(false); setTemp(r.temporaryPassword ? { value: r.temporaryPassword, forWho: (body as { email?: string }).email } : null); invalidate(); toast.success('Utilisateur créé'); } });
   const toggle = useMutation({ mutationFn: ({ id, active }: { id: string; active: boolean }) => api(`/users/${id}/${active ? 'reactivate' : 'deactivate'}`, { method: 'POST', json: {} }), onSuccess: () => { invalidate(); toast.success('Statut mis à jour'); }, onError: (e) => toast.error(e) });
-  const reset = useMutation({ mutationFn: (id: string) => api<{ temporaryPassword: string }>(`/users/${id}/reset-password`, { method: 'POST' }), onSuccess: (r) => setTemp(r.temporaryPassword), onError: (e) => toast.error(e) });
+  const reset = useMutation({ mutationFn: (u: UserRow) => api<{ temporaryPassword: string }>(`/users/${u.id}/reset-password`, { method: 'POST' }), onSuccess: (r, u) => { setConfirmReset(null); setTemp({ value: r.temporaryPassword, forWho: `${u.firstName} ${u.lastName} (${u.email})` }); }, onError: (e) => { setConfirmReset(null); toast.error(e); } });
   const submit = (e: FormEvent) => { e.preventDefault(); create.mutate({ ...f, orgUnitId: f.orgUnitId || null, branchId: f.branchId || null, managerId: f.managerId || null, roleCodes }); };
   const set = (k: string) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   return (
     <div className="space-y-6">
-      {temp && <div className="flex flex-wrap items-center gap-3 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"><KeyRound className="h-4 w-4" /> Mot de passe temporaire (affiché une seule fois) : <code className="rounded bg-white px-2 py-0.5 font-mono font-semibold">{temp}</code><span className="text-xs">À changer à la première connexion.</span><button type="button" className="btn-ghost btn-xs ml-auto" onClick={() => setTemp(null)}>Fermer</button></div>}
+      {temp && <TempPassword value={temp.value} forWho={temp.forWho} onClose={() => setTemp(null)} />}
+      <Modal
+        open={confirmReset !== null}
+        onClose={() => setConfirmReset(null)}
+        title="Réinitialiser le mot de passe ?"
+        description={confirmReset ? `${confirmReset.firstName} ${confirmReset.lastName} (${confirmReset.email}) sera déconnecté. Un mot de passe provisoire, affiché une seule fois, sera à lui transmettre.` : undefined}
+        footer={<><button type="button" className="btn-secondary" onClick={() => setConfirmReset(null)}>Annuler</button><button type="button" className="btn-primary" disabled={reset.isPending} onClick={() => confirmReset && reset.mutate(confirmReset)}>Réinitialiser</button></>}
+      >
+        <p className="text-sm text-slate-600">Pensez à copier le mot de passe provisoire avant de fermer l’encadré.</p>
+      </Modal>
       <Card title="Utilisateurs" padded={false} actions={<div className="flex gap-2"><input className="input w-56" placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher un utilisateur" /><button type="button" className="btn-primary" onClick={() => setOpen(true)}><UserPlus className="h-4 w-4" /> Utilisateur</button></div>}>
         {users.isLoading ? <Skeleton rows={6} className="p-5" /> : (
           <div className="overflow-x-auto">
@@ -77,7 +90,11 @@ function Users() {
                     <td className="td text-xs">{u.manager ? `${u.manager.firstName} ${u.manager.lastName}` : '—'}</td>
                     <td className="td"><div className="flex flex-wrap gap-1">{u.roles.map((r) => <span key={r.role.code} className="badge border-slate-200 bg-slate-50 text-slate-600">{r.role.code}</span>)}</div></td>
                     <td className="td text-xs text-slate-500">{relativeTime(u.lastLoginAt)}</td>
-                    <td className="td"><div className="flex justify-end gap-1"><button type="button" className="btn-ghost btn-sm" onClick={() => reset.mutate(u.id)} title="Réinitialiser le mot de passe"><KeyRound className="h-3.5 w-3.5" /> MDP</button><button type="button" className={u.deactivatedAt ? 'btn-secondary btn-sm' : 'btn-danger btn-sm'} onClick={() => toggle.mutate({ id: u.id, active: !!u.deactivatedAt })}><UserMinus className="h-3.5 w-3.5" /> {u.deactivatedAt ? 'Réactiver' : 'Désactiver'}</button></div></td>
+                    <td className="td">{u.id === me.id ? (
+                      <div className="flex justify-end"><a href="/account/password" className="btn-ghost btn-sm" title="Votre propre compte"><KeyRound className="h-3.5 w-3.5" /> Changer mon mot de passe</a></div>
+                    ) : (
+                      <div className="flex justify-end gap-1"><button type="button" className="btn-ghost btn-sm" onClick={() => setConfirmReset(u)} title="Réinitialiser le mot de passe"><KeyRound className="h-3.5 w-3.5" /> Réinit. MDP</button><button type="button" className={u.deactivatedAt ? 'btn-secondary btn-sm' : 'btn-danger btn-sm'} onClick={() => toggle.mutate({ id: u.id, active: !!u.deactivatedAt })}><UserMinus className="h-3.5 w-3.5" /> {u.deactivatedAt ? 'Réactiver' : 'Désactiver'}</button></div>
+                    )}</td>
                   </tr>
                 ))}
               </tbody>
