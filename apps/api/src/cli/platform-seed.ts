@@ -10,6 +10,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { loadDotEnv, loadEnv } from '../config/env';
+import { COUNTRY } from '../modules/platform/country-profile';
 import { PLANS, slugError } from '../modules/platform/tenant-rules';
 
 loadDotEnv(__dirname);
@@ -40,26 +41,34 @@ async function main() {
       const err = slugError(slug);
       if (err && slug !== 'demo') throw new Error(`DEMO_TENANT_SLUG invalide : ${err}`);
       const def = PLANS.ENTREPRISE;
+      const demo = {
+        name: 'Cabinet de démonstration',
+        legalName: 'Cabinet Géomètre-Expert Démo SARL',
+        orderNumber: 'OGECI-DEMO-0001',
+        taxNumber: '0000000 A',
+        tradeRegister: 'CI-ABJ-0000-B-00000',
+        country: COUNTRY.code,
+        city: 'Abidjan',
+        address: 'Cocody, Abidjan',
+        phone: '+225 27 00 00 00 00',
+        dbName,
+      };
       await prisma.tenant.upsert({
         where: { slug },
         create: {
           slug,
-          name: 'Cabinet de démonstration',
-          legalName: 'Cabinet Géomètre-Expert Démo SARL',
-          orderNumber: 'ONGE-DEMO-0001',
-          city: 'Douala',
-          phone: '+237 600 00 00 00',
+          ...demo,
           contactEmail: process.env.SEED_ADMIN_EMAIL ?? 'admin@sigtaf.local',
           status: 'ACTIVE',
           plan: 'ENTREPRISE',
           maxUsers: def.maxUsers,
           storageQuotaMb: def.storageQuotaMb,
-          dbName,
           provisionedAt: new Date(),
           approvedAt: new Date(),
           notes: 'Cabinet de démonstration (données fictives).',
         },
-        update: {},
+        // Cabinet fictif : sa fiche et sa base suivent la configuration de démonstration.
+        update: demo,
       });
       console.log(`→ Cabinet de démonstration « ${slug} » → base ${dbName}`);
       await moveLegacyStorage(path.resolve(process.cwd(), env.STORAGE_DIR), slug);

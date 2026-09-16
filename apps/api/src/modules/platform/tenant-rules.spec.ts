@@ -2,7 +2,7 @@ import { accessState, daysLeft, dbNameFor, PLANS, slugError, suggestSlug } from 
 
 describe('règles SaaS multi-cabinets', () => {
   it('valide les codes cabinet', () => {
-    expect(slugError('cabinet-mballa')).toBeNull();
+    expect(slugError('cabinet-kouassi')).toBeNull();
     expect(slugError('ge2')).not.toBeNull(); // trop court
     expect(slugError('2cabinet')).not.toBeNull(); // commence par un chiffre
     expect(slugError('cabinet-')).not.toBeNull(); // finit par un tiret
@@ -13,14 +13,15 @@ describe('règles SaaS multi-cabinets', () => {
   });
 
   it('propose un code à partir du nom', () => {
-    expect(suggestSlug('Cabinet Mballa & Associés')).toBe('mballa-associes');
-    expect(suggestSlug('GÉO-EXPERT Yaoundé')).toBe('geo-expert-yaounde');
+    expect(suggestSlug('Cabinet Kouassi & Associés')).toBe('kouassi-associes');
+    expect(suggestSlug('GÉO-EXPERT Yamoussoukro')).toBe('geo-expert-yamoussoukro');
+    expect(suggestSlug('Cabinet N’Guessan & Fils')).toBe('n-guessan-fils');
     expect(suggestSlug('2G Topo')).toBe('cabinet-2g-topo');
-    expect(slugError(suggestSlug('Cabinet Ngono'))).toBeNull();
+    expect(slugError(suggestSlug('Cabinet Koné'))).toBeNull();
   });
 
   it('dérive un nom de base sûr', () => {
-    expect(dbNameFor('mballa-associes')).toBe('sigtaf_t_mballa_associes');
+    expect(dbNameFor('kouassi-associes')).toBe('sigtaf_t_kouassi_associes');
     expect(dbNameFor('a'.repeat(80)).length).toBe(63);
   });
 

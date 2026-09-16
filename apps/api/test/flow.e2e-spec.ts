@@ -17,6 +17,8 @@ const TENANT = process.env.DEMO_TENANT_SLUG ?? 'demo';
 const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
 
 (skip ? describe.skip : describe)('Parcours de vie du dossier (CDC §7)', () => {
+  // Base neuve ou code fraîchement recompilé : le délai Jest par défaut (5 s) est trop court.
+  jest.setTimeout(60_000);
   let app: INestApplication;
   let http: request.Agent;
   const tokens: Record<string, string> = {};
@@ -59,7 +61,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     await login('agent2');
     await login('controle');
     await login('expert');
-    await login('agent.yde');
+    await login('agent.yam');
     await login('auditeur');
     await http.get('/dossiers').expect(401);
   });
@@ -227,8 +229,8 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
   });
 
   it('CA-04 / RM-010 : périmètre — un agent d’une autre succursale ne voit pas le dossier, le N+1 le supervise', async () => {
-    await as('agent.yde').get(`/dossiers/${ctx.dossierId}`).expect(404);
-    const list = await as('agent.yde').get('/dossiers').expect(200);
+    await as('agent.yam').get(`/dossiers/${ctx.dossierId}`).expect(404);
+    const list = await as('agent.yam').get('/dossiers').expect(200);
     expect(list.body.items.some((x: { id: string }) => x.id === ctx.dossierId)).toBe(false);
 
     const overview = await as('chef.topo').get('/supervision/overview').expect(200);
@@ -340,7 +342,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     const timeline = await as('chef.topo').get(`/dossiers/${ctx.dossierId}/timeline`).expect(200);
     expect(timeline.body.map((e: { eventType: string }) => e.eventType)).toEqual(expect.arrayContaining(['DOCUMENT.CREATED', 'DOCUMENT.VERSION_ADDED', 'DOCUMENT.DOWNLOADED']));
 
-    await as('agent.yde').get(`/documents/${ctx.docId}`).expect(404); // hors périmètre
+    await as('agent.yam').get(`/documents/${ctx.docId}`).expect(404); // hors périmètre
     await as('agent1').post(`/documents/${ctx.docId}/delete`).send({ reason: 'x' }).expect(403); // pas la permission
 
     // L'expert n'est plus désigné sur une étape active : hors périmètre. Le propriétaire (chef de service) valide.
@@ -398,7 +400,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     const fix = await as('agent1').post(`/dossiers/${dossierId}/documents`).field('title', 'Notes de calcul rattachées').field('classCode', 'CALCULS').field('correctionOfObservationId', obs.body.id).attach('file', Buffer.from('calculs v1'), 'calculs.txt').expect(201);
     expect(fix.body.versions[0].correctionOf.code).toBe(obs.body.code);
     expect((await as('agent1').get(`/dossiers/${dossierId}/observations`).expect(200)).body[0].status).toBe('EN_CORRECTION');
-    const corrected = await as('agent1').post(`/observations/${obs.body.id}/correct`).send({ action: 'Rattachement recalculé sur le point géodésique CM-12', documentVersionId: fix.body.versions[0].id }).expect(201);
+    const corrected = await as('agent1').post(`/observations/${obs.body.id}/correct`).send({ action: 'Rattachement recalculé sur le point géodésique de référence', documentVersionId: fix.body.versions[0].id }).expect(201);
     expect(corrected.body.status).toBe('CORRIGEE');
     expect(corrected.body.correctionVersion.document.title).toBe('Notes de calcul rattachées');
     expect((await as('agent1').post(`/assignments/${execA.id}/transition`).send({ action: 'SUBMIT' }).expect(201)).body.status).toBe('A_CONTROLER');
@@ -477,9 +479,10 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     expect(dirNotif.body.items.some((n: { type: string; dossierId: string }) => n.type === 'BUDGET.WARNING' && n.dossierId === dossierId)).toBe(true);
 
     // Facturation (CDC §15) : brouillon → émission numérotée → règlements → soldée ; marge (CA-08).
-    const inv = await as('compta').post(`/dossiers/${dossierId}/invoices`).send({ lines: [{ label: 'Levé topographique — forfait', quantity: 1, unitPrice: 400000 }], taxRate: 19.25 }).expect(201);
+    const inv = await as('compta').post(`/dossiers/${dossierId}/invoices`).send({ lines: [{ label: 'Levé topographique — forfait', quantity: 1, unitPrice: 400000 }], taxRate: 18 }).expect(201);
     expect(inv.body.status).toBe('BROUILLON');
-    expect(Number(inv.body.total)).toBe(477000);
+    expect(Number(inv.body.total)).toBe(472000);
+    expect(inv.body.currency).toBe('XOF');
     await as('compta').post(`/invoices/${inv.body.id}/payments`).send({ amount: 1000, paidAt: now, method: 'ESPECES' }).expect(409); // brouillon
     const issued = await as('compta').post(`/invoices/${inv.body.id}/issue`).expect(201);
     expect(issued.body.number).toMatch(/^FAC-\d{4}-\d{5}$/);
@@ -489,22 +492,23 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     expect(p1.body.status).toBe('PARTIELLEMENT_PAYEE');
     expect(Number(p1.body.paidAmount)).toBe(200000);
     expect((await as('compta').post(`/invoices/${inv.body.id}/payments`).send({ amount: 400000, paidAt: now, method: 'ESPECES' }).expect(409)).body.error).toBe('OVERPAYMENT');
-    const p2 = await as('compta').post(`/invoices/${inv.body.id}/payments`).send({ amount: 277000, paidAt: now, method: 'MOBILE_MONEY' }).expect(201);
+    const p2 = await as('compta').post(`/invoices/${inv.body.id}/payments`).send({ amount: 272000, paidAt: now, method: 'MOBILE_MONEY' }).expect(201);
     expect(p2.body.status).toBe('PAYEE');
     expect(p2.body.payments).toHaveLength(2);
     expect((await as('compta').post(`/invoices/${inv.body.id}/cancel`).send({ reason: 'x' }).expect(409)).body.error).toBe('HAS_PAYMENTS');
 
     f = await as('chef.topo').get(`/dossiers/${dossierId}/finance`).expect(200);
-    expect(f.body.summary).toMatchObject({ invoiced: 477000, collected: 477000, outstanding: 0, totalCost: 194000, grossMargin: 283000, marginRate: 59.33 });
+    expect(f.body.summary).toMatchObject({ invoiced: 472000, collected: 472000, outstanding: 0, totalCost: 194000, grossMargin: 278000, marginRate: 58.9 });
+    expect(f.body.billing).toEqual({ taxRate: 18, currency: 'XOF' });
 
     // Reporting multi-axes, KPI et export comptable (§14, §15, §18).
     expect((await as('compta').get('/invoices?status=PAYEE').expect(200)).body.total).toBeGreaterThanOrEqual(1);
     const ov = await as('compta').get('/finance/overview').expect(200);
-    expect(ov.body.invoiced).toBeGreaterThanOrEqual(477000);
+    expect(ov.body.invoiced).toBeGreaterThanOrEqual(472000);
     expect(ov.body.averageCollectionDays).not.toBeNull();
     const rep = await as('compta').get('/finance/report?groupBy=serviceType').expect(200);
     const leve = rep.body.find((r: { label: string }) => r.label === 'Levé topographique');
-    expect(leve.invoiced).toBeGreaterThanOrEqual(477000);
+    expect(leve.invoiced).toBeGreaterThanOrEqual(472000);
     expect(leve.marginRate).not.toBeNull();
     const csv = await as('compta').get('/finance/export/invoices.csv').expect(200);
     expect(csv.headers['content-type']).toContain('text/csv');
@@ -519,9 +523,9 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
   it('L6 — SIG : objet foncier PostGIS, versions de géométrie, carte, recherche par zone, import/export GeoJSON, plans rattachés', async () => {
     const dossierId = ctx.dossierId;
     const tag = `E2E-${Date.now()}`;
-    // Carré d'environ 50 m × 50 m à Douala (WGS 84, longitude puis latitude).
-    const lng = 9.7 + Math.random() * 0.01;
-    const lat = 4.05 + Math.random() * 0.01;
+    // Carré d'environ 50 m × 50 m à Abidjan (WGS 84, longitude puis latitude).
+    const lng = -4.02 + Math.random() * 0.01;
+    const lat = 5.34 + Math.random() * 0.01;
     const d = 50 / 111_000;
     const dl = 50 / (111_000 * Math.cos((lat * Math.PI) / 180));
     const square = (s = 1) => ({ type: 'Polygon', coordinates: [[[lng, lat], [lng + dl * s, lat], [lng + dl * s, lat + d * s], [lng, lat + d * s], [lng, lat]]] });
@@ -558,7 +562,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     expect((await as('agent2').get(`/land-objects?bbox=${inside}`).expect(200)).body.items.some((o: { id: string }) => o.id === objId)).toBe(true);
     expect((await as('agent2').get(`/land-objects?bbox=${farAway}&q=${tag}`).expect(200)).body.total).toBe(0);
     await as('agent2').get('/land-objects?bbox=1,2,3').expect(400);
-    await as('agent.yde').get(`/land-objects/${objId}`).expect(404); // objet lié à un dossier invisible
+    await as('agent.yam').get(`/land-objects/${objId}`).expect(404); // objet lié à un dossier invisible
 
     // Carte des dossiers : la parcelle apparaît avec les propriétés du dossier.
     const map = await as('chef.topo').get(`/map/dossiers?bbox=${inside}`).expect(200);

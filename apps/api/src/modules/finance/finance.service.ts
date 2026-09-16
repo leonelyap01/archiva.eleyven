@@ -73,7 +73,8 @@ export class FinanceService {
       this.prisma.invoice.findMany({ where: { dossierId }, include: invoiceInclude, orderBy: [{ createdAt: 'desc' }] }),
     ]);
     const alertPercent = await this.settings.getNumber('finance.budget_alert_percent');
-    return { summary: { ...summary, alertPercent, alertBand: budgetAlertBand(summary.consumptionPercent, alertPercent) }, budgetLines, costEntries, timeEntries, invoices: invoices.map((i) => this.withEffectiveStatus(i)) };
+    const billing = { taxRate: await this.settings.getNumber('billing.default_tax_rate'), currency: String(await this.settings.get('billing.currency')) };
+    return { billing, summary: { ...summary, alertPercent, alertBand: budgetAlertBand(summary.consumptionPercent, alertPercent) }, budgetLines, costEntries, timeEntries, invoices: invoices.map((i) => this.withEffectiveStatus(i)) };
   }
 
   private async summary(db: Tx | PrismaService, dossierId: string): Promise<FinancialSummary> {

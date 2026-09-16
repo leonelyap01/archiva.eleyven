@@ -21,8 +21,8 @@ const DEMO_DOMAIN = (process.env.SEED_ADMIN_EMAIL ?? 'admin@sigtaf.local').split
 const PASSWORD = 'Cabinet-Test-2026';
 const run = Date.now().toString(36);
 const SLUG = `e2e-${run}`;
-const ORDER = `ONGE-E2E-${run}`;
-const ADMIN = `gerant@${SLUG}.cm`;
+const ORDER = `OGECI-E2E-${run}`;
+const ADMIN = `gerant@${SLUG}.ci`;
 
 (skip ? describe.skip : describe)('Plateforme multi-cabinets (SaaS)', () => {
   jest.setTimeout(240_000);
@@ -73,7 +73,7 @@ const ADMIN = `gerant@${SLUG}.cm`;
     const body = {
       slug: SLUG,
       plan: 'ESSENTIEL',
-      cabinet: { name: `Cabinet E2E ${run}`, orderNumber: ORDER, city: 'Yaoundé', phone: '+237 699 00 00 00', email: `contact@${SLUG}.cm` },
+      cabinet: { name: `Cabinet E2E ${run}`, orderNumber: ORDER, city: 'Bouaké', phone: '+225 07 07 00 00 00', taxNumber: '7654321 B', tradeRegister: 'CI-BKE-2026-B-00001', email: `contact@${SLUG}.ci` },
       admin: { firstName: 'Awa', lastName: 'Testeur', email: ADMIN, password: PASSWORD },
       acceptTerms: true,
     };
@@ -113,7 +113,7 @@ const ADMIN = `gerant@${SLUG}.cm`;
 
   it('valide l’inscription : base dédiée créée, migrée, initialisée avec le compte gérant', async () => {
     const res = await http.post(`/platform/tenants/${tenantId}/approve`).set(bearer(platformToken)).send({}).expect(200);
-    expect(res.body).toMatchObject({ status: 'ACTIVE', plan: 'ESSENTIEL', maxUsers: 5, access: 'OK', dbName: `sigtaf_t_${SLUG.replace(/-/g, '_')}` });
+    expect(res.body).toMatchObject({ status: 'ACTIVE', plan: 'ESSENTIEL', maxUsers: 5, access: 'OK', country: 'CI', tradeRegister: 'CI-BKE-2026-B-00001', dbName: `sigtaf_t_${SLUG.replace(/-/g, '_')}` });
     expect(res.body.provisionedAt).toBeTruthy();
     expect(res.body.provisioningError).toBeNull();
     expect(res.body.usage).toMatchObject({ users: 1, activeUsers: 1, dossiers: 0 });
@@ -168,7 +168,7 @@ const ADMIN = `gerant@${SLUG}.cm`;
       http
         .post('/users')
         .set(bearer(tenantToken))
-        .send({ email: `collab${i}@${SLUG}.cm`, firstName: 'Collab', lastName: `N${i}`, hierarchyLevel: 'EMPLOYE', orgUnitId: unitId, roleCodes: ['AGENT'] });
+        .send({ email: `collab${i}@${SLUG}.ci`, firstName: 'Collab', lastName: `N${i}`, hierarchyLevel: 'EMPLOYE', orgUnitId: unitId, roleCodes: ['AGENT'] });
     for (let i = 1; i <= 4; i++) await create(i).expect(201);
     const over = await create(5).expect(402);
     expect(over.body.error).toBe('QUOTA_USERS');

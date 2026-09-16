@@ -1,4 +1,5 @@
 import { CostKind, PrismaClient, Severity } from '@prisma/client';
+import { cityCenter, COUNTRY, DEFAULT_MAP_CENTER } from './country-profile';
 
 /**
  * Données de référence d'un cabinet (base « tenant ») : permissions, rôles, workflows, prestations,
@@ -89,31 +90,14 @@ export const DEFAULT_SETTING_VALUES: [string, unknown, string][] = [
   ['workflow.default_step_sla_hours', 72, 'SLA par défaut d’une étape (heures)'],
   ['finance.budget_alert_percent', 90, '% du budget consommé déclenchant l’alerte'],
   ['finance.default_hourly_cost', 5000, 'Coût horaire par défaut (FCFA)'],
-  ['billing.default_tax_rate', 19.25, 'Taux de TVA par défaut (%)'],
+  ['billing.default_tax_rate', COUNTRY.vatRate, 'Taux de TVA par défaut (%)'],
   ['billing.default_due_days', 30, 'Délai de paiement par défaut (jours)'],
-  ['billing.currency', 'XAF', 'Devise des factures'],
-  ['sig.default_lat', 4.05, 'Latitude du centre de carte par défaut'],
-  ['sig.default_lng', 9.7, 'Longitude du centre de carte par défaut'],
+  ['billing.currency', COUNTRY.currency, 'Devise des factures (code ISO : XOF = franc CFA BCEAO)'],
+  ['sig.default_lat', DEFAULT_MAP_CENTER[0], 'Latitude du centre de carte par défaut'],
+  ['sig.default_lng', DEFAULT_MAP_CENTER[1], 'Longitude du centre de carte par défaut'],
   ['sig.default_zoom', 12, 'Niveau de zoom initial de la carte'],
   ['sig.import_max_features', 500, 'Entités max par import GeoJSON'],
 ];
-
-/** Coordonnées par défaut de la carte selon la ville du cabinet (repli : Douala). */
-const CITY_CENTERS: Record<string, [number, number]> = {
-  douala: [4.05, 9.7],
-  yaounde: [3.848, 11.502],
-  yaoundé: [3.848, 11.502],
-  bafoussam: [5.478, 10.418],
-  garoua: [9.301, 13.398],
-  bamenda: [5.963, 10.159],
-  kribi: [2.94, 9.91],
-  limbe: [4.024, 9.206],
-  ngaoundere: [7.327, 13.584],
-  maroua: [10.591, 14.316],
-  bertoua: [4.577, 13.685],
-  ebolowa: [2.915, 11.154],
-  buea: [4.155, 9.241],
-};
 
 export interface ReferenceData {
   roleIds: Record<string, string>;
@@ -180,18 +164,22 @@ export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?
     if (!existing) await prisma.serviceChecklistItem.createMany({ data: checklist.map(([label, mandatory], i) => ({ serviceTypeId: st.id, label, mandatory, position: i + 1 })) });
     services[code] = { id: st.id, defaultSlaDays: st.defaultSlaDays };
   };
-  const common: [string, boolean][] = [['Pièce d’identité du demandeur', true], ['Titre de propriété ou acte de vente', true], ['Plan de situation', false]];
-  await service('BORNAGE', 'Bornage', 30, standard.id, [...common, ['Accord des riverains (procès-verbal)', true]], ['PV_BORNAGE', 'PLAN_TOPO']);
-  await service('MORCELLEMENT', 'Morcellement', 45, standard.id, [...common, ['Autorisation de morcellement', true], ['Certificat de propriété', true]], ['PLAN_TOPO', 'CALCULS']);
-  await service('LOTISSEMENT', 'Lotissement', 90, standard.id, [...common, ['Arrêté de lotir', true], ['Étude d’impact (si requise)', false]], ['PLAN_TOPO']);
-  await service('LEVE_TOPO', 'Levé topographique', 15, simple.id, [['Pièce d’identité du demandeur', true], ['Localisation du site', true]], ['PLAN_TOPO']);
-  await service('IMMATRICULATION', 'Immatriculation foncière', 120, standard.id, [...common, ['Certificat de non-litige', true], ['Quittances de droits', true]], ['PLAN_TOPO', 'PV_BORNAGE']);
+  // Pièces usuelles en Côte d'Ivoire ; chaque cabinet adapte ces listes dans l'administration.
+  const identity: [string, boolean] = ['Pièce d’identité du demandeur (CNI, passeport) ou statuts et RCCM', true];
+  const common: [string, boolean][] = [identity, ['Titre de propriété (TF, ACD, lettre d’attribution, certificat foncier) ou acte de vente', true], ['Extrait topographique / plan de situation', false]];
+  await service('BORNAGE', 'Bornage', 30, standard.id, [...common, ['Convocation et accord des riverains', true]], ['PV_BORNAGE', 'PLAN_TOPO']);
+  await service('MORCELLEMENT', 'Morcellement', 45, standard.id, [...common, ['Autorisation de morcellement', true], ['État foncier récent', true]], ['PLAN_TOPO', 'CALCULS']);
+  await service('LOTISSEMENT', 'Lotissement', 90, standard.id, [...common, ['Dossier d’approbation du lotissement (ministère en charge de la construction)', true], ['Étude d’impact environnemental (si requise)', false]], ['PLAN_TOPO']);
+  await service('LEVE_TOPO', 'Levé topographique', 15, simple.id, [identity, ['Localisation du site', true]], ['PLAN_TOPO']);
+  await service('IMMATRICULATION', 'Immatriculation foncière (titre foncier)', 120, standard.id, [...common, ['État foncier / certificat de non-litige', true], ['Quittances des droits et frais', true]], ['PLAN_TOPO', 'PV_BORNAGE']);
+  await service('ACD', 'Dossier technique ACD (arrêté de concession définitive)', 90, standard.id, [identity, ['Lettre d’attribution ou ACP', true], ['Attestation villageoise ou pièce d’origine du droit (si terrain coutumier)', false], ['Extrait topographique', true]], ['PLAN_TOPO', 'PV_BORNAGE']);
+  await service('CERTIFICAT_FONCIER', 'Délimitation — certificat foncier (domaine rural)', 120, standard.id, [identity, ['Attestation de l’autorité villageoise', true], ['Accord et présence des voisins lors de la délimitation', true], ['Pièces de l’enquête officielle', false]], ['PLAN_TOPO', 'PV_BORNAGE']);
 
   log('Classes documentaires & checklists de contrôle');
   const DOC_CLASSES: [string, string, number | null, boolean][] = [
     ['PIECE_IDENTITE', 'Pièce d’identité', 10, true],
-    ['TITRE_PROPRIETE', 'Titre de propriété / acte', null, true],
-    ['PLAN_SITUATION', 'Plan de situation', null, false],
+    ['TITRE_PROPRIETE', 'Titre de propriété (TF, ACD, certificat foncier, lettre d’attribution) / acte', null, true],
+    ['PLAN_SITUATION', 'Extrait topographique / plan de situation', null, false],
     ['PV_BORNAGE', 'Procès-verbal de bornage', null, false],
     ['PLAN_TOPO', 'Plan topographique / de bornage', null, false],
     ['CALCULS', 'Notes de calcul et coordonnées', null, false],
@@ -234,9 +222,9 @@ export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?
   }
 
   log('Paramètres');
-  const center = CITY_CENTERS[(opts.city ?? '').trim().toLowerCase()];
+  const center = cityCenter(opts.city);
   for (const [key, value, description] of DEFAULT_SETTING_VALUES) {
-    const v = center && key === 'sig.default_lat' ? center[0] : center && key === 'sig.default_lng' ? center[1] : value;
+    const v = key === 'sig.default_lat' ? center[0] : key === 'sig.default_lng' ? center[1] : value;
     await prisma.setting.upsert({ where: { key }, create: { key, value: v as never, description }, update: {} });
   }
 

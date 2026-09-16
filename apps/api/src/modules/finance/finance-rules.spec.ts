@@ -66,10 +66,10 @@ describe('computeFinancials (CDC §14, CA-07, CA-08)', () => {
 
 describe('facturation', () => {
   it('calcule les totaux avec TVA', () => {
-    const t = invoiceTotals([{ quantity: 2, unitPrice: 50_000 }, { quantity: 1, unitPrice: 25_000.5 }], 19.25);
+    const t = invoiceTotals([{ quantity: 2, unitPrice: 50_000 }, { quantity: 1, unitPrice: 25_000.5 }], 18);
     expect(t.subtotal).toBe(125_000.5);
-    expect(t.taxAmount).toBe(24_062.6);
-    expect(t.total).toBe(149_063.1);
+    expect(t.taxAmount).toBe(22_500.09);
+    expect(t.total).toBe(147_500.59);
     expect(t.lines[0].amount).toBe(100_000);
   });
 

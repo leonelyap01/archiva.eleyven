@@ -12,6 +12,7 @@ import { api, qs } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { fmtArea, fmtDateTime, fullName, landRoleLabel, landTypeLabel } from '@/lib/labels';
 import type { Dossier360, DossierLandLink, GeoFeatureCollection, GeoGeometry, LandObject, LandObjectRole, LandObjectType, LandSearchRow, MapConfig, Paged } from '@/lib/types';
+import { COUNTRY } from '@/lib/country';
 
 type Pending = { kind: 'create' } | { kind: 'version'; object: LandObject };
 
@@ -137,7 +138,7 @@ function CreateModal({ open, dossier, geometry, onClose, onDone }: { open: boole
       footer={<><button type="button" className="btn-secondary" onClick={onClose}>Fermer</button><button type="button" className="btn-primary" disabled={m.isPending} onClick={() => m.mutate()}>Créer et rattacher</button></>}>
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-4">
-          <Field label="Identifiant foncier" required hint="TF, n° de lot, matricule…"><input className="input" value={f.reference ?? ''} onChange={set('reference')} placeholder={dossier.landReference ?? 'TF 12345/W'} /></Field>
+          <Field label="Identifiant foncier" required hint="TF, ACD, certificat foncier, n° de lot…"><input className="input" value={f.reference ?? ''} onChange={set('reference')} placeholder={dossier.landReference ?? COUNTRY.landReferenceExample} /></Field>
           <Field label="Type"><select className="input" value={f.type} onChange={set('type')}><option value="">Déduit de la géométrie</option>{(Object.keys(landTypeLabel) as LandObjectType[]).map((t) => <option key={t} value={t}>{landTypeLabel[t]}</option>)}</select></Field>
           <Field label="Nom / désignation"><input className="input" value={f.name ?? ''} onChange={set('name')} /></Field>
           <Field label="Rôle dans le dossier"><select className="input" value={f.role} onChange={set('role')}>{(Object.keys(landRoleLabel) as LandObjectRole[]).map((r) => <option key={r} value={r}>{landRoleLabel[r]}</option>)}</select></Field>

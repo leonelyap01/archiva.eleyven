@@ -1,6 +1,6 @@
 # SIGTAF — Système Intégré de Gestion, Traçabilité, Administration et Foncier
 
-Plateforme SaaS **multi-cabinets** pour les Géomètres-Experts (chaque cabinet, avec ses succursales,
+Plateforme SaaS **multi-cabinets** pour les Géomètres-Experts de **Côte d’Ivoire** (chaque cabinet, avec ses succursales,
 dispose de son espace et de **sa propre base de données**), réalisée d'après le
 [cahier des charges maître V1.0](CDC_SIGTAF_MAITRE_V1_0-1.docx). Ce dépôt couvre les **lots L0 → L6**
 du backlog (§32) : IAM et référentiels, création/qualification/registre des dossiers, workflow,
@@ -25,6 +25,22 @@ import/export GeoJSON.
   Le jeton de session porte le cabinet ; un jeton présenté sur un autre cabinet est refusé.
 - **Formules et quotas** : Essai (30 j), Essentiel, Professionnel, Entreprise. Utilisateurs actifs et stockage GED
   plafonnés. Essai ou abonnement échu : espace en **consultation seule**. Cabinet suspendu : accès fermé.
+
+## Profil Côte d’Ivoire
+
+| Élément | Valeur par défaut (modifiable par chaque cabinet) |
+|---|---|
+| Devise | XOF, franc CFA BCEAO (affiché « FCFA ») |
+| TVA | 18 % |
+| Fuseau horaire | Africa/Abidjan |
+| Découpage administratif | région ou district autonome, département, sous-préfecture ou commune, localité |
+| Pièces foncières | TF, ACD, ACP, lettre d’attribution, certificat foncier, attestation villageoise |
+| Prestations prêtes à l’emploi | bornage, morcellement, lotissement, levé topographique, immatriculation, dossier technique ACD, délimitation pour certificat foncier |
+| Inscription d’un cabinet | n° au tableau de l’Ordre des Géomètres-Experts de Côte d’Ivoire, NCC, RCCM |
+| Carte | centrée sur la ville du cabinet (Abidjan par défaut) |
+
+Le profil est défini dans `apps/api/src/modules/platform/country-profile.ts` et `apps/web/lib/country.ts`.
+Les listes de pièces et les checklists sont des propositions : chaque cabinet les ajuste dans l’administration.
 
 ## Pile technique
 
@@ -69,8 +85,8 @@ Comptes du cabinet `demo` (mot de passe commun : `SEED_DEFAULT_PASSWORD`, `Chang
 | `chef.topo@sigtaf.local`, `chef.foncier@sigtaf.local` | N+1 (MANAGER) | affectation, supervision, contrôle |
 | `expert@sigtaf.local` | Géomètre-Expert | validation des livrables |
 | `controle@sigtaf.local` | Contrôleur | contrôle qualité |
-| `agent1@…`, `agent2@…`, `agent3@…`, `agent.yde@…` | Employés | traitement des tâches |
-| `resp.yde@…`, `resp.baf@…` | Direction de succursale | périmètre succursale |
+| `agent1@…`, `agent2@…`, `agent3@…`, `agent.yam@…` | Employés | traitement des tâches |
+| `resp.yam@…` (Yamoussoukro), `resp.bke@…` (Bouaké) | Direction de succursale | périmètre succursale |
 | `commercial@sigtaf.local` | Commercial | création de dossiers, clients |
 | `auditeur@sigtaf.local` | Auditeur | lecture globale, vérification d'intégrité |
 | `compta@sigtaf.local` | Comptable | factures, règlements, reporting, export comptable |

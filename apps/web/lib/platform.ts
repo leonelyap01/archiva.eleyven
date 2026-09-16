@@ -17,6 +17,7 @@ export interface TenantRow {
   legalName: string | null;
   orderNumber: string | null;
   taxNumber: string | null;
+  tradeRegister: string | null;
   country: string;
   city: string | null;
   address: string | null;

@@ -3,13 +3,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { AlertTriangle, Banknote, Clock, Coins, FileText, Plus, Receipt, TrendingUp, Wallet, XCircle } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useToast } from '@/components/toast';
 import { Card, Empty, Field, Kpi, Modal, Skeleton, UserChip } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useCan, useMe } from '@/lib/auth';
 import { fmtDate, fmtDateTime, fmtMoney, fmtPct, fullName, invoiceStatusClass, invoiceStatusLabel, paymentMethodLabel } from '@/lib/labels';
 import type { CostCategory, Dossier360, DossierFinance, Invoice, Paged, PaymentMethod, TimeEntry, UserPublic } from '@/lib/types';
+import { COUNTRY } from '@/lib/country';
 
 const n = (v: string | number | null | undefined) => Number(v ?? 0);
 
@@ -154,7 +155,7 @@ function FullFinance({ dossier }: { dossier: Dossier360 }) {
       <BudgetModal open={modal === 'budget'} onClose={() => setModal(null)} dossierId={dossier.id} lines={budgetLines} onDone={() => { setModal(null); refresh(); }} />
       <CostModal open={modal === 'cost'} onClose={() => setModal(null)} dossierId={dossier.id} engagements={costEntries.filter((c) => c.type === 'ENGAGEMENT' && !c.cancelledAt)} onDone={() => { setModal(null); refresh(); }} />
       <TimeModal open={modal === 'time'} onClose={() => setModal(null)} dossier={dossier} allowOthers={can('finance.time')} onDone={() => { setModal(null); refresh(); }} />
-      <InvoiceModal open={modal === 'invoice'} onClose={() => setModal(null)} dossierId={dossier.id} onDone={() => { setModal(null); refresh(); }} />
+      <InvoiceModal open={modal === 'invoice'} onClose={() => setModal(null)} dossierId={dossier.id} defaultTaxRate={fin.data?.billing.taxRate} onDone={() => { setModal(null); refresh(); }} />
       <PaymentModal open={modal === 'payment'} invoice={payFor} onClose={() => setModal(null)} onDone={() => { setModal(null); refresh(); }} />
       <Modal title={`Annuler — ${target?.label ?? ''}`} description="L’écriture est conservée et marquée annulée (traçabilité)." open={modal === 'cancel'} onClose={() => setModal(null)}
         footer={<><button type="button" className="btn-secondary" onClick={() => setModal(null)}>Fermer</button><button type="button" className="btn-danger" disabled={!reason.trim() || cancel.isPending} onClick={() => cancel.mutate()}>Confirmer</button></>}>
@@ -270,10 +271,13 @@ function TimeModal({ open, onClose, dossier, allowOthers, onDone }: { open: bool
   );
 }
 
-function InvoiceModal({ open, onClose, dossierId, onDone }: { open: boolean; onClose: () => void; dossierId: string; onDone: () => void }) {
+function InvoiceModal({ open, onClose, dossierId, defaultTaxRate, onDone }: { open: boolean; onClose: () => void; dossierId: string; defaultTaxRate?: number; onDone: () => void }) {
   const toast = useToast();
   const [lines, setLines] = useState([{ label: '', quantity: '1', unitPrice: '' }]);
-  const [taxRate, setTaxRate] = useState('19.25');
+  const [taxRate, setTaxRate] = useState(String(defaultTaxRate ?? COUNTRY.vatRate));
+  useEffect(() => {
+    if (open && defaultTaxRate !== undefined) setTaxRate(String(defaultTaxRate));
+  }, [open, defaultTaxRate]);
   const [dueAt, setDueAt] = useState('');
   const [notes, setNotes] = useState('');
   const subtotal = lines.reduce((s, l) => s + Number(l.quantity || 0) * Number(l.unitPrice || 0), 0);

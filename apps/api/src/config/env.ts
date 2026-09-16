@@ -20,7 +20,7 @@ const schema = z.object({
   /** Schéma Prisma des bases cabinet (migrations appliquées au provisionnement). */
   TENANT_SCHEMA_PATH: z.string().default('prisma/schema.prisma'),
   PLATFORM_SCHEMA_PATH: z.string().default('prisma/platform/schema.prisma'),
-  /** Domaine racine des sous-domaines cabinet (ex. sigtaf.cm → cabinet-x.sigtaf.cm). */
+  /** Domaine racine des sous-domaines cabinet (ex. sigtaf.ci → cabinet-x.sigtaf.ci). */
   ROOT_DOMAIN: z.string().default('localhost'),
   PLATFORM_ADMIN_EMAIL: optionalString,
   PLATFORM_ADMIN_PASSWORD: optionalString,
@@ -30,7 +30,7 @@ const schema = z.object({
   JWT_ACCESS_TTL: z.coerce.number().int().positive().default(900),
   REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(7),
   CORS_ORIGIN: z.string().default('http://localhost:3100'),
-  APP_TIMEZONE: z.string().default('UTC'),
+  APP_TIMEZONE: z.string().default('Africa/Abidjan'),
   /** URL publique du web (liens dans les e-mails) ; `{slug}` est remplacé par le code du cabinet s'il est présent. */
   APP_BASE_URL: z.string().default('http://localhost:3100'),
   SMTP_HOST: optionalString,

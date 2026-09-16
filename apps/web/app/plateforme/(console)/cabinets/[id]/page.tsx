@@ -73,7 +73,7 @@ export default function TenantDetailPage() {
       {t.status === 'PENDING' && (
         <section className="card mb-6 border-amber-200 bg-amber-50/60 p-5">
           <h2 className="font-semibold text-amber-900">Inscription à valider</h2>
-          <p className="mt-1 text-sm text-amber-900/80">Vérifiez le n° d’inscription <strong className="font-mono">{t.orderNumber}</strong> au tableau de l’Ordre avant de valider. La validation crée la base du cabinet, l’initialise et ouvre le compte du gérant ({t.adminEmail}).</p>
+          <p className="mt-1 text-sm text-amber-900/80">Vérifiez le n° d’inscription <strong className="font-mono">{t.orderNumber}</strong> au tableau de l’Ordre des Géomètres-Experts de Côte d’Ivoire avant de valider. La validation crée la base du cabinet, l’initialise et ouvre le compte du gérant ({t.adminEmail}).</p>
           {t.provisioningError && <p className="mt-3 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm text-red-700">Dernière tentative en échec : {t.provisioningError}</p>}
           <div className="mt-4 flex flex-wrap items-end gap-3">
             <Field label={`Formule${requested ? ` (demandée : ${PLAN_OPTIONS.find((p) => p.code === requested)?.label})` : ''}`}>
@@ -216,12 +216,12 @@ function PlanForm({ tenant: t, onSaved }: { tenant: TenantDetail; onSaved: (d: T
 
 function IdentityForm({ tenant: t, onSaved }: { tenant: TenantDetail; onSaved: (d: TenantDetail) => void }) {
   const toast = useToast();
-  const [form, setForm] = useState({ name: '', legalName: '', orderNumber: '', taxNumber: '', city: '', address: '', phone: '', contactEmail: '' });
+  const [form, setForm] = useState({ name: '', legalName: '', orderNumber: '', taxNumber: '', tradeRegister: '', city: '', address: '', phone: '', contactEmail: '' });
   useEffect(() => {
-    setForm({ name: t.name, legalName: t.legalName ?? '', orderNumber: t.orderNumber ?? '', taxNumber: t.taxNumber ?? '', city: t.city ?? '', address: t.address ?? '', phone: t.phone ?? '', contactEmail: t.contactEmail });
+    setForm({ name: t.name, legalName: t.legalName ?? '', orderNumber: t.orderNumber ?? '', taxNumber: t.taxNumber ?? '', tradeRegister: t.tradeRegister ?? '', city: t.city ?? '', address: t.address ?? '', phone: t.phone ?? '', contactEmail: t.contactEmail });
   }, [t]);
   const save = useMutation({
-    mutationFn: () => api<TenantDetail>(`/platform/tenants/${t.id}`, { method: 'PATCH', json: { ...form, legalName: form.legalName || null, orderNumber: form.orderNumber || null, taxNumber: form.taxNumber || null, city: form.city || null, address: form.address || null, phone: form.phone || null } }),
+    mutationFn: () => api<TenantDetail>(`/platform/tenants/${t.id}`, { method: 'PATCH', json: { ...form, legalName: form.legalName || null, orderNumber: form.orderNumber || null, taxNumber: form.taxNumber || null, tradeRegister: form.tradeRegister || null, city: form.city || null, address: form.address || null, phone: form.phone || null } }),
     onSuccess: (d) => { onSaved(d); toast.success('Fiche du cabinet enregistrée'); },
     onError: (e) => toast.error(e),
   });
@@ -233,8 +233,9 @@ function IdentityForm({ tenant: t, onSaved }: { tenant: TenantDetail; onSaved: (
       <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         {field('name', 'Nom', { required: true })}
         {field('legalName', 'Raison sociale')}
-        {field('orderNumber', 'N° Ordre')}
-        {field('taxNumber', 'N° contribuable')}
+        {field('orderNumber', 'N° Ordre (OGECI)')}
+        {field('taxNumber', 'N° compte contribuable (NCC)')}
+        {field('tradeRegister', 'RCCM')}
         {field('city', 'Ville')}
         {field('phone', 'Téléphone')}
         {field('address', 'Adresse')}

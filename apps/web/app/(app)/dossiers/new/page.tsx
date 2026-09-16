@@ -9,6 +9,7 @@ import { api, ApiError, qs } from '@/lib/api';
 import { useMe } from '@/lib/auth';
 import { originLabel, priorityLabel } from '@/lib/labels';
 import type { OriginCode, Paged, Priority, Ref, UserPublic } from '@/lib/types';
+import { ADMIN_LABELS } from '@/lib/country';
 
 interface OrgUnit extends Ref { type: string; branchId?: string | null }
 
@@ -127,11 +128,11 @@ export default function NewDossierPage() {
 
         <Card title="Localisation et objet foncier" subtitle="Préparation de la composante SIG (lot L6)">
           <div className="grid gap-4 md:grid-cols-3">
-            <Field label="Référence foncière (TF, lot…)"><input className="input" value={f.landReference ?? ''} onChange={set('landReference')} /></Field>
-            <Field label="Région"><input className="input" value={f.region ?? ''} onChange={set('region')} /></Field>
-            <Field label="Département"><input className="input" value={f.department ?? ''} onChange={set('department')} /></Field>
-            <Field label="Arrondissement"><input className="input" value={f.district ?? ''} onChange={set('district')} /></Field>
-            <Field label="Localité / quartier"><input className="input" value={f.locality ?? ''} onChange={set('locality')} /></Field>
+            <Field label="Référence foncière (TF, ACD, certificat foncier, lot…)"><input className="input" value={f.landReference ?? ''} onChange={set('landReference')} /></Field>
+            <Field label={ADMIN_LABELS.region}><input className="input" value={f.region ?? ''} onChange={set('region')} /></Field>
+            <Field label={ADMIN_LABELS.department}><input className="input" value={f.department ?? ''} onChange={set('department')} /></Field>
+            <Field label={ADMIN_LABELS.district}><input className="input" value={f.district ?? ''} onChange={set('district')} /></Field>
+            <Field label={ADMIN_LABELS.locality}><input className="input" value={f.locality ?? ''} onChange={set('locality')} /></Field>
             <Field label="Superficie (m²)"><input className="input" type="number" min="0" step="0.01" value={f.areaSqm ?? ''} onChange={set('areaSqm')} /></Field>
             <Field label="Latitude"><input className="input" type="number" step="any" value={f.latitude ?? ''} onChange={set('latitude')} /></Field>
             <Field label="Longitude"><input className="input" type="number" step="any" value={f.longitude ?? ''} onChange={set('longitude')} /></Field>

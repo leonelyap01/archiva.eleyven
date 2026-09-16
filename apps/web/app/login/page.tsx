@@ -72,7 +72,7 @@ function LoginForm() {
             <span className="label">Code cabinet</span>
             <span className="relative block">
               <Building2 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-              <input className="input pl-9 lowercase" required autoComplete="organization" autoCapitalize="none" spellCheck={false} value={tenant} onChange={(e) => setTenant(e.target.value)} placeholder="ex. cabinet-mballa" pattern="[a-zA-Z][a-zA-Z0-9\-]{2,39}" title="Code fourni à l’ouverture de votre espace" />
+              <input className="input pl-9 lowercase" required autoComplete="organization" autoCapitalize="none" spellCheck={false} value={tenant} onChange={(e) => setTenant(e.target.value)} placeholder="ex. cabinet-kouassi" pattern="[a-zA-Z][a-zA-Z0-9\-]{2,39}" title="Code fourni à l’ouverture de votre espace" />
             </span>
             <span className="mt-1 block text-[11px] text-slate-400">Communiqué dans l’e-mail d’ouverture de votre espace.</span>
           </label>
@@ -81,7 +81,7 @@ function LoginForm() {
           <span className="label">Adresse e-mail</span>
           <span className="relative block">
             <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-            <input className="input pl-9" type="email" autoComplete="username" required autoFocus={!!hostTenant || !!tenant} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="prenom.nom@cabinet.cm" />
+            <input className="input pl-9" type="email" autoComplete="username" required autoFocus={!!hostTenant || !!tenant} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="prenom.nom@cabinet.ci" />
           </span>
         </label>
         <label className="block">

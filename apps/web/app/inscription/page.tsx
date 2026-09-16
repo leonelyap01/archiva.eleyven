@@ -5,13 +5,13 @@ import { ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, CircleAlert, Glo
 import Link from 'next/link';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { CITIES, COUNTRY } from '@/lib/country';
 import { ROOT_DOMAIN } from '@/lib/tenant';
 import type { Plan } from '@/lib/types';
 
 interface PlanDef { code: Plan; label: string; description: string; maxUsers: number | null; storageQuotaMb: number | null; trialDays?: number }
 interface SlugCheck { slug: string; available: boolean; reason: string | null; suggestion: string | null }
 
-const CITIES = ['Douala', 'Yaoundé', 'Bafoussam', 'Garoua', 'Bamenda', 'Kribi', 'Limbé', 'Ngaoundéré', 'Maroua', 'Bertoua', 'Ebolowa', 'Buea'];
 const STEPS = [
   { key: 'cabinet', label: 'Cabinet', icon: Building2 },
   { key: 'espace', label: 'Espace & formule', icon: Globe },
@@ -28,7 +28,7 @@ function suggest(name: string): string {
 export default function SignupPage() {
   const [step, setStep] = useState(0);
   const [plans, setPlans] = useState<PlanDef[]>([]);
-  const [cabinet, setCabinet] = useState({ name: '', legalName: '', orderNumber: '', taxNumber: '', city: '', address: '', phone: '', email: '' });
+  const [cabinet, setCabinet] = useState({ name: '', legalName: '', orderNumber: '', taxNumber: '', tradeRegister: '', city: '', address: '', phone: '', email: '' });
   const [slug, setSlug] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
   const [check, setCheck] = useState<SlugCheck | null>(null);
@@ -91,7 +91,7 @@ export default function SignupPage() {
         json: {
           slug,
           plan,
-          cabinet: { ...cabinet, legalName: cabinet.legalName || null, taxNumber: cabinet.taxNumber || null, address: cabinet.address || null },
+          cabinet: { ...cabinet, legalName: cabinet.legalName || null, taxNumber: cabinet.taxNumber || null, tradeRegister: cabinet.tradeRegister || null, address: cabinet.address || null },
           admin: { firstName: admin.firstName, lastName: admin.lastName, email: admin.email, phone: admin.phone || null, password: admin.password },
           acceptTerms: accept,
         },
@@ -154,17 +154,18 @@ export default function SignupPage() {
                 <div className="space-y-5">
                   <div><h2 className="text-lg font-semibold">Votre cabinet</h2><p className="text-sm text-slate-500">Ces informations permettent de vérifier votre inscription à l’Ordre.</p></div>
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <L label="Nom du cabinet" required className="sm:col-span-2"><input className="input" required maxLength={200} value={cabinet.name} onChange={set(setCabinet, 'name')} placeholder="Cabinet Mballa & Associés" autoFocus /></L>
-                    <L label="Raison sociale"><input className="input" maxLength={200} value={cabinet.legalName} onChange={set(setCabinet, 'legalName')} placeholder="Mballa Géomètres SARL" /></L>
-                    <L label="N° d’inscription à l’Ordre" required hint="Tableau de l’Ordre National des Géomètres-Experts"><input className="input" required maxLength={60} value={cabinet.orderNumber} onChange={set(setCabinet, 'orderNumber')} placeholder="ONGE-0000" /></L>
-                    <L label="N° contribuable (NIU)"><input className="input" maxLength={60} value={cabinet.taxNumber} onChange={set(setCabinet, 'taxNumber')} /></L>
+                    <L label="Nom du cabinet" required className="sm:col-span-2"><input className="input" required maxLength={200} value={cabinet.name} onChange={set(setCabinet, 'name')} placeholder="Cabinet Kouassi & Associés" autoFocus /></L>
+                    <L label="Raison sociale"><input className="input" maxLength={200} value={cabinet.legalName} onChange={set(setCabinet, 'legalName')} placeholder="Kouassi Géomètres SARL" /></L>
+                    <L label="N° d’inscription à l’Ordre" required hint={`Tableau de l’${COUNTRY.orderName}`}><input className="input" required maxLength={60} value={cabinet.orderNumber} onChange={set(setCabinet, 'orderNumber')} placeholder="N° au tableau de l’Ordre" /></L>
+                    <L label={COUNTRY.taxIdLabel}><input className="input" maxLength={60} value={cabinet.taxNumber} onChange={set(setCabinet, 'taxNumber')} placeholder="1234567 A" /></L>
+                    <L label={COUNTRY.tradeRegisterLabel}><input className="input" maxLength={60} value={cabinet.tradeRegister} onChange={set(setCabinet, 'tradeRegister')} placeholder="CI-ABJ-2026-B-12345" /></L>
                     <L label="Ville du siège" required>
-                      <input className="input" required list="cities" maxLength={100} value={cabinet.city} onChange={set(setCabinet, 'city')} placeholder="Douala" />
+                      <input className="input" required list="cities" maxLength={100} value={cabinet.city} onChange={set(setCabinet, 'city')} placeholder="Abidjan" />
                       <datalist id="cities">{CITIES.map((c) => <option key={c} value={c} />)}</datalist>
                     </L>
-                    <L label="Adresse" className="sm:col-span-2"><input className="input" maxLength={300} value={cabinet.address} onChange={set(setCabinet, 'address')} placeholder="Rue, quartier, BP" /></L>
-                    <L label="Téléphone" required><input className="input" required type="tel" minLength={6} maxLength={30} value={cabinet.phone} onChange={set(setCabinet, 'phone')} placeholder="+237 6XX XX XX XX" /></L>
-                    <L label="E-mail du cabinet" required><input className="input" required type="email" value={cabinet.email} onChange={set(setCabinet, 'email')} placeholder="contact@cabinet.cm" /></L>
+                    <L label="Adresse" className="sm:col-span-2"><input className="input" maxLength={300} value={cabinet.address} onChange={set(setCabinet, 'address')} placeholder="Commune, quartier, rue, BP" /></L>
+                    <L label="Téléphone" required><input className="input" required type="tel" minLength={6} maxLength={30} value={cabinet.phone} onChange={set(setCabinet, 'phone')} placeholder={COUNTRY.phonePlaceholder} /></L>
+                    <L label="E-mail du cabinet" required><input className="input" required type="email" value={cabinet.email} onChange={set(setCabinet, 'email')} placeholder={`contact@${COUNTRY.emailDomainExample}`} /></L>
                   </div>
                 </div>
               )}
@@ -176,7 +177,7 @@ export default function SignupPage() {
                     <L label="Code cabinet" required>
                       <div className="flex items-stretch overflow-hidden rounded-lg border border-slate-300 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20">
                         <input className="min-w-0 flex-1 px-3 py-2 font-mono text-sm lowercase outline-none" required minLength={4} maxLength={40} value={slug} onChange={(e) => { setSlugTouched(true); setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '')); }} autoFocus spellCheck={false} />
-                        <span className="flex items-center border-l border-slate-200 bg-slate-50 px-3 text-sm text-slate-500">.{ROOT_DOMAIN === 'localhost' ? 'sigtaf.cm' : ROOT_DOMAIN}</span>
+                        <span className="flex items-center border-l border-slate-200 bg-slate-50 px-3 text-sm text-slate-500">.{ROOT_DOMAIN === 'localhost' ? COUNTRY.publicDomain : ROOT_DOMAIN}</span>
                       </div>
                     </L>
                     <div className="mt-2 min-h-5 text-sm" aria-live="polite">
@@ -233,6 +234,7 @@ export default function SignupPage() {
                     <Row k="N° Ordre" v={cabinet.orderNumber} />
                     <Row k="Ville" v={cabinet.city} />
                     <Row k="Contact" v={`${cabinet.phone} · ${cabinet.email}`} />
+                    {(cabinet.taxNumber || cabinet.tradeRegister) && <Row k="NCC · RCCM" v={[cabinet.taxNumber, cabinet.tradeRegister].filter(Boolean).join(' · ')} />}
                     <Row k="Code cabinet" v={<span className="font-mono">{slug}</span>} />
                     <Row k="Formule souhaitée" v={selectedPlan?.label ?? plan} />
                     <Row k="Gérant" v={`${admin.firstName} ${admin.lastName}`} />

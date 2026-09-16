@@ -7,6 +7,7 @@ import { appUrl, loadEnv } from '../../config/env';
 import { assertPasswordPolicy } from '../auth/auth.service';
 import { PlatformEventsService, PlatformEventTypes } from './platform-events.service';
 import { PlatformMailer } from './platform-mailer.service';
+import { COUNTRY } from './country-profile';
 import { ProvisioningService, SignupData } from './provisioning.service';
 import { daysLeft, PLANS, slugError, suggestSlug } from './tenant-rules';
 
@@ -14,7 +15,7 @@ const DAY = 86_400_000;
 
 export interface SignupInput {
   slug: string;
-  cabinet: { name: string; legalName?: string | null; orderNumber: string; taxNumber?: string | null; city: string; address?: string | null; phone: string; email: string };
+  cabinet: { name: string; legalName?: string | null; orderNumber: string; taxNumber?: string | null; tradeRegister?: string | null; city: string; address?: string | null; phone: string; email: string };
   plan: Plan;
   admin: { firstName: string; lastName: string; email: string; phone?: string | null; password: string };
 }
@@ -24,6 +25,7 @@ export interface TenantPatch {
   legalName?: string | null;
   orderNumber?: string | null;
   taxNumber?: string | null;
+  tradeRegister?: string | null;
   city?: string | null;
   address?: string | null;
   phone?: string | null;
@@ -97,6 +99,8 @@ export class TenantsService {
             legalName: input.cabinet.legalName ?? null,
             orderNumber,
             taxNumber: input.cabinet.taxNumber ?? null,
+            tradeRegister: input.cabinet.tradeRegister ?? null,
+            country: COUNTRY.code,
             city: input.cabinet.city.trim(),
             address: input.cabinet.address ?? null,
             phone: input.cabinet.phone.trim(),
@@ -131,7 +135,7 @@ export class TenantsService {
     void this.mailer.send(
       [tenant.contactEmail, signup.admin.email],
       'Demande d’inscription reçue',
-      `Bonjour ${signup.admin.firstName},\n\nNous avons bien reçu la demande d’ouverture de l’espace SIGTAF du cabinet « ${tenant.name} ».\nNotre équipe vérifie votre inscription au tableau de l’Ordre (n° ${orderNumber}) ; vous recevrez un e-mail dès l’activation de votre espace.`,
+      `Bonjour ${signup.admin.firstName},\n\nNous avons bien reçu la demande d’ouverture de l’espace SIGTAF du cabinet « ${tenant.name} ».\nNotre équipe vérifie votre inscription au tableau de l’${COUNTRY.orderName} (n° ${orderNumber}) ; vous recevrez un e-mail dès l’activation de votre espace.`,
     );
     return { id: tenant.id, slug: tenant.slug, status: tenant.status, message: 'Inscription enregistrée : elle sera activée après vérification de votre inscription à l’Ordre.' };
   }
@@ -142,7 +146,7 @@ export class TenantsService {
     const where: PlatformPrisma.TenantWhereInput = {
       ...(q.status ? { status: q.status } : {}),
       ...(q.q
-        ? { OR: ['name', 'slug', 'city', 'orderNumber', 'contactEmail'].map((f) => ({ [f]: { contains: q.q, mode: 'insensitive' } })) }
+        ? { OR: ['name', 'slug', 'city', 'orderNumber', 'taxNumber', 'tradeRegister', 'contactEmail'].map((f) => ({ [f]: { contains: q.q, mode: 'insensitive' } })) }
         : {}),
     };
     const rows = await this.platform.tenant.findMany({ where, orderBy: [{ status: 'asc' }, { createdAt: 'desc' }], take: 500 });
@@ -292,7 +296,7 @@ export class TenantsService {
   async update(id: string, patch: TenantPatch) {
     const before = await this.find(id);
     const data: PlatformPrisma.TenantUpdateInput = {};
-    for (const key of ['name', 'legalName', 'orderNumber', 'taxNumber', 'city', 'address', 'phone', 'contactEmail', 'maxUsers', 'storageQuotaMb', 'trialEndsAt', 'paidUntil', 'notes'] as const) {
+    for (const key of ['name', 'legalName', 'orderNumber', 'taxNumber', 'tradeRegister', 'city', 'address', 'phone', 'contactEmail', 'maxUsers', 'storageQuotaMb', 'trialEndsAt', 'paidUntil', 'notes'] as const) {
       if (patch[key] !== undefined) (data as Record<string, unknown>)[key] = patch[key];
     }
     if (patch.plan && patch.plan !== before.plan) {

@@ -535,6 +535,7 @@ export interface FinancialSummary {
 }
 
 export interface DossierFinance {
+  billing: { taxRate: number; currency: string };
   summary: FinancialSummary;
   budgetLines: BudgetLine[];
   costEntries: CostEntry[];

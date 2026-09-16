@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { COUNTRY, DEFAULT_MAP_CENTER } from '../platform/country-profile';
 import { currentTenant } from '../../common/tenancy/tenant-context';
 
 /** Paramètres par défaut (PN-07 : seuils et délais configurables sans développement). */
@@ -27,11 +28,11 @@ export const DEFAULT_SETTINGS: Record<string, { value: unknown; description: str
   'closure.block_on_open_observations': { value: true, description: 'Clôture du dossier bloquée par une observation bloquante non close (RM-007)' },
   'finance.budget_alert_percent': { value: 90, description: '% du budget consommé (réel + engagé) déclenchant l’alerte de dépassement' },
   'finance.default_hourly_cost': { value: 5000, description: 'Coût horaire par défaut si l’employé n’en a pas (FCFA)' },
-  'billing.default_tax_rate': { value: 19.25, description: 'Taux de TVA par défaut des factures (%)' },
+  'billing.default_tax_rate': { value: COUNTRY.vatRate, description: 'Taux de TVA par défaut des factures (%)' },
   'billing.default_due_days': { value: 30, description: 'Délai de paiement par défaut (jours après émission)' },
-  'billing.currency': { value: 'XAF', description: 'Devise des factures (code ISO)' },
-  'sig.default_lat': { value: 4.05, description: 'Latitude du centre de carte par défaut' },
-  'sig.default_lng': { value: 9.7, description: 'Longitude du centre de carte par défaut' },
+  'billing.currency': { value: COUNTRY.currency, description: 'Devise des factures (code ISO : XOF = franc CFA BCEAO)' },
+  'sig.default_lat': { value: DEFAULT_MAP_CENTER[0], description: 'Latitude du centre de carte par défaut' },
+  'sig.default_lng': { value: DEFAULT_MAP_CENTER[1], description: 'Longitude du centre de carte par défaut' },
   'sig.default_zoom': { value: 12, description: 'Niveau de zoom initial de la carte' },
   'sig.import_max_features': { value: 500, description: 'Nombre maximal d’entités par import GeoJSON' },
 };

@@ -63,7 +63,7 @@
 
 | Exigence | Implémentation |
 |---|---|
-| Localisation administrative | `dossiers` + `land_objects` (région, département, arrondissement, localité) |
+| Localisation administrative | `dossiers` + `land_objects` : région ou district autonome, département, sous-préfecture ou commune (colonne `district`), localité |
 | Coordonnées géographiques | `dossiers.latitude/longitude` (héritées du centroïde de l'objet lié) |
 | Géométrie parcelle / lot / îlot | `land_objects.geom` PostGIS WGS 84, surface et périmètre calculés |
 | Association de plans et couches | `documents.landObjectId` ; `map_layers` paramétrables |

@@ -34,14 +34,17 @@ enum Plan {
 /// Cabinet de Géomètre-Expert abonné.
 model Tenant {
   id                String       @id @default(uuid()) @db.Uuid
-  /// Identifiant public : code de connexion et sous-domaine (ex. cabinet-mballa.sigtaf.cm).
+  /// Identifiant public : code de connexion et sous-domaine (ex. cabinet-kouassi.sigtaf.ci).
   slug              String       @unique @db.VarChar(40)
   name              String
   legalName         String?
-  /// Numéro d'inscription au tableau de l'Ordre des Géomètres-Experts.
+  /// Numéro d'inscription au tableau de l'Ordre des Géomètres-Experts de Côte d'Ivoire.
   orderNumber       String?      @db.VarChar(60)
+  /// N° de compte contribuable (NCC).
   taxNumber         String?      @db.VarChar(60)
-  country           String       @default("CM") @db.Char(2)
+  /// Registre du commerce et du crédit mobilier (RCCM).
+  tradeRegister     String?      @db.VarChar(60)
+  country           String       @default("CI") @db.Char(2)
   city              String?
   address           String?
   phone             String?

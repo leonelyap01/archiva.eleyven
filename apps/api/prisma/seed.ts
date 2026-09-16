@@ -16,15 +16,15 @@ const H = 3_600_000;
 const D = 24 * H;
 
 async function main() {
-  const ref = await bootstrapReferenceData(prisma, { city: 'Douala', log: (m) => console.log(`→ ${m}`) });
+  const ref = await bootstrapReferenceData(prisma, { city: 'Abidjan', log: (m) => console.log(`→ ${m}`) });
   const roleIds = ref.roleIds;
 
   console.log('→ Succursales & organisation');
   const branch = async (code: string, name: string, city: string, isHeadOffice = false) =>
     prisma.branch.upsert({ where: { code }, create: { code, name, city, isHeadOffice }, update: { name, city, isHeadOffice } });
-  const SG = await branch('SG', 'Siège', 'Douala', true);
-  const YDE = await branch('YDE', 'Succursale de Yaoundé', 'Yaoundé');
-  const BAF = await branch('BAF', 'Succursale de Bafoussam', 'Bafoussam');
+  const SG = await branch('SG', 'Siège — Abidjan Cocody', 'Abidjan', true);
+  const YAM = await branch('YAM', 'Succursale de Yamoussoukro', 'Yamoussoukro');
+  const BKE = await branch('BKE', 'Succursale de Bouaké', 'Bouaké');
 
   const unit = async (code: string, name: string, type: Prisma.OrgUnitCreateInput['type'], parentId: string | null, branchId: string) =>
     prisma.orgUnit.upsert({ where: { code }, create: { code, name, type, parentId, branchId }, update: { name, type, parentId, branchId } });
@@ -34,30 +34,30 @@ async function main() {
   const uFONC = await unit('SRV-FONC', 'Service Foncier', 'SERVICE', uDT.id, SG.id);
   const uDC = await unit('DC', 'Direction Commerciale', 'DIRECTION', uDG.id, SG.id);
   const uDAF = await unit('DAF', 'Direction Administrative et Financière', 'DIRECTION', uDG.id, SG.id);
-  const uYDE = await unit('SUC-YDE', 'Succursale Yaoundé', 'SUCCURSALE', uDG.id, YDE.id);
-  const uBAF = await unit('SUC-BAF', 'Succursale Bafoussam', 'SUCCURSALE', uDG.id, BAF.id);
+  const uYAM = await unit('SUC-YAM', 'Succursale Yamoussoukro', 'SUCCURSALE', uDG.id, YAM.id);
+  const uBKE = await unit('SUC-BKE', 'Succursale Bouaké', 'SUCCURSALE', uDG.id, BKE.id);
 
   console.log('→ Utilisateurs');
   const passwordHash = await hash(PASSWORD, { memoryCost: 19_456, timeCost: 2, parallelism: 1 });
   type U = { email: string; firstName: string; lastName: string; jobTitle: string; level: Prisma.UserCreateInput['hierarchyLevel']; unit: string; branch: string; manager?: string; roles: string[]; hourlyCost?: number };
   const USERS: U[] = [
     { email: ADMIN_EMAIL, firstName: 'Admin', lastName: 'SIGTAF', jobTitle: 'Administrateur fonctionnel', level: 'DG', unit: uDG.id, branch: SG.id, roles: ['ADMIN'] },
-    { email: `pdg@${DOMAIN}`, firstName: 'Paul', lastName: 'Nkeng', jobTitle: 'Président-Directeur Général', level: 'PDG', unit: uDG.id, branch: SG.id, roles: ['DIRECTION'] },
-    { email: `dg@${DOMAIN}`, firstName: 'Aïcha', lastName: 'Moussa', jobTitle: 'Directrice Générale', level: 'DG', unit: uDG.id, branch: SG.id, manager: `pdg@${DOMAIN}`, roles: ['DIRECTION'] },
-    { email: `dir.technique@${DOMAIN}`, firstName: 'Jean-Marc', lastName: 'Essomba', jobTitle: 'Directeur Technique, Géomètre-Expert', level: 'DIRECTION', unit: uDT.id, branch: SG.id, manager: `dg@${DOMAIN}`, roles: ['DIRECTION', 'GEOMETRE_EXPERT'], hourlyCost: 25000 },
-    { email: `expert@${DOMAIN}`, firstName: 'Clarisse', lastName: 'Tchoumi', jobTitle: 'Géomètre-Expert', level: 'N2', unit: uDT.id, branch: SG.id, manager: `dir.technique@${DOMAIN}`, roles: ['GEOMETRE_EXPERT'], hourlyCost: 20000 },
-    { email: `controle@${DOMAIN}`, firstName: 'Samuel', lastName: 'Biya', jobTitle: 'Contrôleur qualité', level: 'N1', unit: uDT.id, branch: SG.id, manager: `dir.technique@${DOMAIN}`, roles: ['CONTROLEUR'], hourlyCost: 12000 },
-    { email: `chef.topo@${DOMAIN}`, firstName: 'Marie', lastName: 'Fotso', jobTitle: 'Chef du service Topographie', level: 'N1', unit: uTOPO.id, branch: SG.id, manager: `dir.technique@${DOMAIN}`, roles: ['MANAGER'], hourlyCost: 15000 },
-    { email: `chef.foncier@${DOMAIN}`, firstName: 'Pierre', lastName: 'Kamga', jobTitle: 'Chef du service Foncier', level: 'N1', unit: uFONC.id, branch: SG.id, manager: `dir.technique@${DOMAIN}`, roles: ['MANAGER'], hourlyCost: 15000 },
-    { email: `agent1@${DOMAIN}`, firstName: 'Brice', lastName: 'Ngono', jobTitle: 'Technicien topographe', level: 'EMPLOYE', unit: uTOPO.id, branch: SG.id, manager: `chef.topo@${DOMAIN}`, roles: ['AGENT'], hourlyCost: 8000 },
-    { email: `agent2@${DOMAIN}`, firstName: 'Léa', lastName: 'Abena', jobTitle: 'Technicienne topographe', level: 'EMPLOYE', unit: uTOPO.id, branch: SG.id, manager: `chef.topo@${DOMAIN}`, roles: ['AGENT'], hourlyCost: 8000 },
-    { email: `agent3@${DOMAIN}`, firstName: 'Hervé', lastName: 'Mbarga', jobTitle: 'Chargé des formalités foncières', level: 'EMPLOYE', unit: uFONC.id, branch: SG.id, manager: `chef.foncier@${DOMAIN}`, roles: ['AGENT'], hourlyCost: 8000 },
-    { email: `commercial@${DOMAIN}`, firstName: 'Nadia', lastName: 'Ewane', jobTitle: 'Chargée de clientèle', level: 'EMPLOYE', unit: uDC.id, branch: SG.id, manager: `dg@${DOMAIN}`, roles: ['COMMERCIAL'], hourlyCost: 9000 },
-    { email: `resp.yde@${DOMAIN}`, firstName: 'Olivier', lastName: 'Tamba', jobTitle: 'Responsable de la succursale de Yaoundé', level: 'DIRECTION', unit: uYDE.id, branch: YDE.id, manager: `dg@${DOMAIN}`, roles: ['DIRECTION', 'MANAGER'], hourlyCost: 15000 },
-    { email: `agent.yde@${DOMAIN}`, firstName: 'Sandrine', lastName: 'Nana', jobTitle: 'Technicienne, Yaoundé', level: 'EMPLOYE', unit: uYDE.id, branch: YDE.id, manager: `resp.yde@${DOMAIN}`, roles: ['AGENT'], hourlyCost: 8000 },
-    { email: `resp.baf@${DOMAIN}`, firstName: 'Christian', lastName: 'Djoumessi', jobTitle: 'Responsable de la succursale de Bafoussam', level: 'DIRECTION', unit: uBAF.id, branch: BAF.id, manager: `dg@${DOMAIN}`, roles: ['DIRECTION', 'MANAGER'], hourlyCost: 15000 },
-    { email: `auditeur@${DOMAIN}`, firstName: 'Fanny', lastName: 'Ngo Bell', jobTitle: 'Auditrice interne', level: 'N2', unit: uDG.id, branch: SG.id, manager: `dg@${DOMAIN}`, roles: ['AUDITEUR'] },
-    { email: `compta@${DOMAIN}`, firstName: 'Élise', lastName: 'Mvondo', jobTitle: 'Comptable', level: 'N1', unit: uDAF.id, branch: SG.id, manager: `dg@${DOMAIN}`, roles: ['COMPTABLE'], hourlyCost: 10000 },
+    { email: `pdg@${DOMAIN}`, firstName: 'Jean-Baptiste', lastName: 'Kouassi', jobTitle: 'Président-Directeur Général', level: 'PDG', unit: uDG.id, branch: SG.id, roles: ['DIRECTION'] },
+    { email: `dg@${DOMAIN}`, firstName: 'Aminata', lastName: 'Koné', jobTitle: 'Directrice Générale', level: 'DG', unit: uDG.id, branch: SG.id, manager: `pdg@${DOMAIN}`, roles: ['DIRECTION'] },
+    { email: `dir.technique@${DOMAIN}`, firstName: 'Serge', lastName: 'N’Guessan', jobTitle: 'Directeur Technique, Géomètre-Expert', level: 'DIRECTION', unit: uDT.id, branch: SG.id, manager: `dg@${DOMAIN}`, roles: ['DIRECTION', 'GEOMETRE_EXPERT'], hourlyCost: 25000 },
+    { email: `expert@${DOMAIN}`, firstName: 'Mariam', lastName: 'Ouattara', jobTitle: 'Géomètre-Expert', level: 'N2', unit: uDT.id, branch: SG.id, manager: `dir.technique@${DOMAIN}`, roles: ['GEOMETRE_EXPERT'], hourlyCost: 20000 },
+    { email: `controle@${DOMAIN}`, firstName: 'Ibrahim', lastName: 'Bamba', jobTitle: 'Contrôleur qualité', level: 'N1', unit: uDT.id, branch: SG.id, manager: `dir.technique@${DOMAIN}`, roles: ['CONTROLEUR'], hourlyCost: 12000 },
+    { email: `chef.topo@${DOMAIN}`, firstName: 'Adjoua', lastName: 'Kouamé', jobTitle: 'Chef du service Topographie', level: 'N1', unit: uTOPO.id, branch: SG.id, manager: `dir.technique@${DOMAIN}`, roles: ['MANAGER'], hourlyCost: 15000 },
+    { email: `chef.foncier@${DOMAIN}`, firstName: 'Didier', lastName: 'Aka', jobTitle: 'Chef du service Foncier', level: 'N1', unit: uFONC.id, branch: SG.id, manager: `dir.technique@${DOMAIN}`, roles: ['MANAGER'], hourlyCost: 15000 },
+    { email: `agent1@${DOMAIN}`, firstName: 'Franck', lastName: 'Tanoh', jobTitle: 'Technicien topographe', level: 'EMPLOYE', unit: uTOPO.id, branch: SG.id, manager: `chef.topo@${DOMAIN}`, roles: ['AGENT'], hourlyCost: 8000 },
+    { email: `agent2@${DOMAIN}`, firstName: 'Awa', lastName: 'Traoré', jobTitle: 'Technicienne topographe', level: 'EMPLOYE', unit: uTOPO.id, branch: SG.id, manager: `chef.topo@${DOMAIN}`, roles: ['AGENT'], hourlyCost: 8000 },
+    { email: `agent3@${DOMAIN}`, firstName: 'Jean-Paul', lastName: 'Gnahoré', jobTitle: 'Chargé des formalités foncières', level: 'EMPLOYE', unit: uFONC.id, branch: SG.id, manager: `chef.foncier@${DOMAIN}`, roles: ['AGENT'], hourlyCost: 8000 },
+    { email: `commercial@${DOMAIN}`, firstName: 'Fatou', lastName: 'Diabaté', jobTitle: 'Chargée de clientèle', level: 'EMPLOYE', unit: uDC.id, branch: SG.id, manager: `dg@${DOMAIN}`, roles: ['COMMERCIAL'], hourlyCost: 9000 },
+    { email: `resp.yam@${DOMAIN}`, firstName: 'Emmanuel', lastName: 'Konan', jobTitle: 'Responsable de la succursale de Yamoussoukro', level: 'DIRECTION', unit: uYAM.id, branch: YAM.id, manager: `dg@${DOMAIN}`, roles: ['DIRECTION', 'MANAGER'], hourlyCost: 15000 },
+    { email: `agent.yam@${DOMAIN}`, firstName: 'Christelle', lastName: 'Brou', jobTitle: 'Technicienne, Yamoussoukro', level: 'EMPLOYE', unit: uYAM.id, branch: YAM.id, manager: `resp.yam@${DOMAIN}`, roles: ['AGENT'], hourlyCost: 8000 },
+    { email: `resp.bke@${DOMAIN}`, firstName: 'Moussa', lastName: 'Coulibaly', jobTitle: 'Responsable de la succursale de Bouaké', level: 'DIRECTION', unit: uBKE.id, branch: BKE.id, manager: `dg@${DOMAIN}`, roles: ['DIRECTION', 'MANAGER'], hourlyCost: 15000 },
+    { email: `auditeur@${DOMAIN}`, firstName: 'Nathalie', lastName: 'Assi', jobTitle: 'Auditrice interne', level: 'N2', unit: uDG.id, branch: SG.id, manager: `dg@${DOMAIN}`, roles: ['AUDITEUR'] },
+    { email: `compta@${DOMAIN}`, firstName: 'Rita', lastName: 'Yapo', jobTitle: 'Comptable', level: 'N1', unit: uDAF.id, branch: SG.id, manager: `dg@${DOMAIN}`, roles: ['COMPTABLE'], hourlyCost: 10000 },
   ];
   const ids: Record<string, string> = {};
   for (const u of USERS) {
@@ -71,7 +71,7 @@ async function main() {
     await prisma.userRole.createMany({ data: u.roles.map((code) => ({ userId: row.id, roleId: roleIds[code] })) });
   }
   for (const u of USERS) if (u.manager) await prisma.user.update({ where: { id: ids[u.email] }, data: { managerId: ids[u.manager] } });
-  const managers: [string, string][] = [[uDG.id, `dg@${DOMAIN}`], [uDT.id, `dir.technique@${DOMAIN}`], [uTOPO.id, `chef.topo@${DOMAIN}`], [uFONC.id, `chef.foncier@${DOMAIN}`], [uDC.id, `commercial@${DOMAIN}`], [uDAF.id, `compta@${DOMAIN}`], [uYDE.id, `resp.yde@${DOMAIN}`], [uBAF.id, `resp.baf@${DOMAIN}`]];
+  const managers: [string, string][] = [[uDG.id, `dg@${DOMAIN}`], [uDT.id, `dir.technique@${DOMAIN}`], [uTOPO.id, `chef.topo@${DOMAIN}`], [uFONC.id, `chef.foncier@${DOMAIN}`], [uDC.id, `commercial@${DOMAIN}`], [uDAF.id, `compta@${DOMAIN}`], [uYAM.id, `resp.yam@${DOMAIN}`], [uBKE.id, `resp.bke@${DOMAIN}`]];
   for (const [unitId, email] of managers) await prisma.orgUnit.update({ where: { id: unitId }, data: { managerId: ids[email] } });
 
   const wfStandard = { id: ref.workflows.standard };
@@ -83,14 +83,14 @@ async function main() {
 
   console.log('→ Clients, partenaires, apporteurs');
   const client = (code: string, data: Omit<Prisma.ClientCreateInput, 'code'>) => prisma.client.upsert({ where: { code }, create: { code, ...data }, update: data });
-  const c1 = await client('CL-000001', { type: 'PERSONNE_PHYSIQUE', name: 'Mballa', firstName: 'Joseph', phone: '+237 690 00 00 01', city: 'Douala' });
-  const c2 = await client('CL-000002', { type: 'PERSONNE_MORALE', name: 'SCI Les Palmiers', taxNumber: 'M0123456789X', phone: '+237 690 00 00 02', city: 'Douala' });
-  const c3 = await client('CL-000003', { type: 'PERSONNE_PHYSIQUE', name: 'Onana', firstName: 'Rosalie', phone: '+237 690 00 00 03', city: 'Yaoundé' });
-  const c4 = await client('CL-000004', { type: 'ADMINISTRATION', name: 'Commune de Bafoussam Ier', city: 'Bafoussam' });
-  const c5 = await client('CL-000005', { type: 'PERSONNE_MORALE', name: 'Coopérative Agricole du Moungo', city: 'Nkongsamba' });
-  const c6 = await client('CL-000006', { type: 'PERSONNE_PHYSIQUE', name: 'Etoundi', firstName: 'Martin', phone: '+237 690 00 00 06', city: 'Yaoundé' });
-  const partner = await prisma.partner.upsert({ where: { code: 'PA-000001' }, create: { code: 'PA-000001', name: 'Coopérative Foncière du Littoral', conventionRef: 'CONV-2025-07', contactName: 'M. Fouda' }, update: {} });
-  const referrer = await prisma.referrer.upsert({ where: { code: 'AP-000001' }, create: { code: 'AP-000001', name: 'Étude notariale Nguele & Associés', remunerationRules: '3 % du montant HT facturé, payable à l’encaissement' }, update: {} });
+  const c1 = await client('CL-000001', { type: 'PERSONNE_PHYSIQUE', name: 'Kouakou', firstName: 'Joseph', phone: '+225 07 00 00 00 01', city: 'Abidjan' });
+  const c2 = await client('CL-000002', { type: 'PERSONNE_MORALE', name: 'SCI Les Palmiers', taxNumber: '1234567 A', phone: '+225 27 22 00 00 02', city: 'Abidjan' });
+  const c3 = await client('CL-000003', { type: 'PERSONNE_PHYSIQUE', name: 'Yao', firstName: 'Rosalie', phone: '+225 05 00 00 00 03', city: 'Yamoussoukro' });
+  const c4 = await client('CL-000004', { type: 'ADMINISTRATION', name: 'Mairie de Bouaké', city: 'Bouaké' });
+  const c5 = await client('CL-000005', { type: 'PERSONNE_MORALE', name: 'Coopérative agricole de Tiassalé', city: 'Tiassalé' });
+  const c6 = await client('CL-000006', { type: 'PERSONNE_PHYSIQUE', name: 'Kacou', firstName: 'Martin', phone: '+225 01 00 00 00 06', city: 'Abidjan' });
+  const partner = await prisma.partner.upsert({ where: { code: 'PA-000001' }, create: { code: 'PA-000001', name: 'Coopérative foncière des Lagunes', conventionRef: 'CONV-2025-07', contactName: 'M. Assoumou' }, update: {} });
+  const referrer = await prisma.referrer.upsert({ where: { code: 'AP-000001' }, create: { code: 'AP-000001', name: 'Étude notariale Koffi & Associés', remunerationRules: '3 % du montant HT facturé, payable à l’encaissement' }, update: {} });
 
   const seedLandObjects = async () => {
     if ((await prisma.landObject.count()) > 0) return;
@@ -102,16 +102,16 @@ async function main() {
       return { type: 'Polygon', coordinates: [[[lng, lat], [lng + dLng, lat], [lng + dLng, lat + dLat], [lng, lat + dLat], [lng, lat]]] };
     };
     const DEMO: [string, string, string, string, object][] = [
-      ['SIG-SG-2026-00001', 'TF 12345/W', 'Parcelle Bonamoussadi', 'Bonamoussadi', square(9.7412, 4.0891, 29.2)],
-      ['SIG-SG-2026-00002', 'TF 22871/W — lot A', 'Lot A Logpom', 'Logpom', square(9.7681, 4.0952, 64.8)],
-      ['SIG-YDE-2026-00001', 'TF 5510/M', 'Terrain Nkolbisson', 'Nkolbisson', square(11.4512, 3.8687, 75)],
+      ['SIG-SG-2026-00001', 'TF 12345 de Bingerville', 'Parcelle Angré', 'Angré', square(-3.9876, 5.3955, 29.2)],
+      ['SIG-SG-2026-00002', 'TF 22871 de Bingerville — lot A', 'Lot A Riviera Palmeraie', 'Riviera Palmeraie', square(-3.9602, 5.3702, 64.8)],
+      ['SIG-YAM-2026-00001', 'TF 5510 de Yamoussoukro', 'Terrain Morofé', 'Morofé', square(-5.2771, 6.8201, 75)],
     ];
     for (const [ref, reference, name, locality, geometry] of DEMO) {
       const dossier = await prisma.dossier.findUnique({ where: { reference: ref } });
       if (!dossier) continue;
       const json = JSON.stringify(geometry);
       const [m] = await prisma.$queryRaw<{ area: number; perimeter: number; lat: number; lng: number; geojson: unknown }[]>`SELECT ST_Area(g::geography)::float8 AS area, ST_Perimeter(g::geography)::float8 AS perimeter, ST_Y(ST_Centroid(g))::float8 AS lat, ST_X(ST_Centroid(g))::float8 AS lng, ST_AsGeoJSON(g, 7)::json AS geojson FROM (SELECT ST_SetSRID(ST_GeomFromGeoJSON(${json}), 4326) AS g) t`;
-      const obj = await prisma.landObject.create({ data: { reference, type: 'PARCELLE', name, locality, region: dossier.region, department: dossier.department, declaredAreaSqm: dossier.areaSqm, computedAreaSqm: Math.round(m.area * 100) / 100, perimeterM: Math.round(m.perimeter * 100) / 100, centroidLat: m.lat, centroidLng: m.lng, currentVersion: 1, createdById: adminId } });
+      const obj = await prisma.landObject.create({ data: { reference, type: 'PARCELLE', name, locality, region: dossier.region, department: dossier.department, district: dossier.district, declaredAreaSqm: dossier.areaSqm, computedAreaSqm: Math.round(m.area * 100) / 100, perimeterM: Math.round(m.perimeter * 100) / 100, centroidLat: m.lat, centroidLng: m.lng, currentVersion: 1, createdById: adminId } });
       const v = await prisma.landGeometryVersion.create({ data: { landObjectId: obj.id, version: 1, geojson: m.geojson as never, geometryType: 'Polygon', areaSqm: Math.round(m.area * 100) / 100, perimeterM: Math.round(m.perimeter * 100) / 100, source: 'Levé GNSS (démonstration)', createdById: adminId } });
       await prisma.$executeRaw`UPDATE land_geometry_versions SET geom = ST_SetSRID(ST_GeomFromGeoJSON(${json}), 4326) WHERE id = ${v.id}::uuid`;
       await prisma.$executeRaw`UPDATE land_objects SET geom = ST_SetSRID(ST_GeomFromGeoJSON(${json}), 4326) WHERE id = ${obj.id}::uuid`;
@@ -144,7 +144,7 @@ async function main() {
     createdDaysAgo: number;
     priority?: Prisma.DossierCreateInput['priority'];
     urgent?: boolean;
-    land?: Partial<Pick<Prisma.DossierCreateInput, 'landReference' | 'region' | 'department' | 'locality' | 'latitude' | 'longitude' | 'areaSqm'>>;
+    land?: Partial<Pick<Prisma.DossierCreateInput, 'landReference' | 'region' | 'department' | 'district' | 'locality' | 'latitude' | 'longitude' | 'areaSqm'>>;
     /** Étape active (1-based) ; 0 = en qualification ; -1 = terminé ; -2 = annulé. */
     activeStep: number;
     executant?: string;
@@ -156,14 +156,14 @@ async function main() {
   }
 
   const demos: Demo[] = [
-    { branch: SG, unit: uTOPO.id, client: c1.id, service: sBORNAGE, steps: stdSteps, title: 'Bornage parcelle Bonamoussadi', owner: `chef.topo@${DOMAIN}`, origin: { code: OriginCode.CLIENT, channel: 'Visite au cabinet' }, createdDaysAgo: 1, activeStep: 0, land: { landReference: 'TF 12345/W', region: 'Littoral', department: 'Wouri', locality: 'Bonamoussadi', latitude: 4.0891, longitude: 9.7412, areaSqm: 850 } },
-    { branch: SG, unit: uTOPO.id, client: c2.id, service: sMORCEL, steps: stdSteps, title: 'Morcellement SCI Les Palmiers — lot A', owner: `chef.topo@${DOMAIN}`, origin: { code: OriginCode.SIEGE, originOrgUnitId: uDC.id, initiatorUserId: ids[`commercial@${DOMAIN}`], channel: 'Prospection commerciale' }, createdDaysAgo: 12, activeStep: 2, executant: `agent1@${DOMAIN}`, executantStatus: 'EN_COURS', lastActivityDaysAgo: 4, priority: 'HAUTE', land: { landReference: 'TF 22871/W', region: 'Littoral', department: 'Wouri', locality: 'Logpom', areaSqm: 4200 } },
-    { branch: YDE, unit: uYDE.id, client: c3.id, service: sBORNAGE, steps: stdSteps, title: 'Bornage terrain Mme Onana — Nkolbisson', owner: `resp.yde@${DOMAIN}`, origin: { code: OriginCode.SUCCURSALE, originBranchId: YDE.id, initiatorUserId: ids[`resp.yde@${DOMAIN}`] }, createdDaysAgo: 9, activeStep: 2, executant: `agent.yde@${DOMAIN}`, executantStatus: 'BLOQUE', lastActivityDaysAgo: 3, land: { landReference: 'TF 5510/M', region: 'Centre', department: 'Mfoundi', locality: 'Nkolbisson' } },
-    { branch: SG, unit: uTOPO.id, client: c5.id, service: sLOTIS, steps: stdSteps, title: 'Lotissement coopérative du Moungo — phase 1', owner: `chef.topo@${DOMAIN}`, origin: { code: OriginCode.PARTENAIRE, partnerId: partner.id, partnerReference: 'CONV-2025-07/D3' }, createdDaysAgo: 40, activeStep: 3, executant: `agent2@${DOMAIN}`, executantStatus: 'A_CONTROLER', checker: { email: `controle@${DOMAIN}`, role: 'CONTROLEUR' }, lastActivityDaysAgo: 2, dueDaysFromNow: -1, priority: 'CRITIQUE', urgent: true, land: { region: 'Littoral', department: 'Moungo', locality: 'Nkongsamba', areaSqm: 62000 } },
-    { branch: SG, unit: uFONC.id, client: c6.id, service: sLEVE, steps: simpleSteps, title: 'Levé topographique — terrain Etoundi, Odza', owner: `chef.foncier@${DOMAIN}`, origin: { code: OriginCode.APPORTEUR, referrerId: referrer.id, referrerReference: 'NG-2026-114' }, createdDaysAgo: 6, activeStep: 1, executant: `agent3@${DOMAIN}`, executantStatus: 'EN_VALIDATION', checker: { email: `expert@${DOMAIN}`, role: 'VALIDEUR' }, lastActivityDaysAgo: 1, land: { region: 'Centre', department: 'Mfoundi', locality: 'Odza', areaSqm: 1200 } },
-    { branch: SG, unit: uTOPO.id, client: c1.id, service: sLEVE, steps: simpleSteps, title: 'Levé topographique — verger Mballa, Yassa', owner: `chef.topo@${DOMAIN}`, origin: { code: OriginCode.RECOMMANDATION, recommendedByName: 'M. Tagne (ancien client)', relationship: 'Voisin' }, createdDaysAgo: 30, activeStep: -1, executant: `agent1@${DOMAIN}`, land: { region: 'Littoral', department: 'Wouri', locality: 'Yassa', areaSqm: 3000 } },
-    { branch: SG, unit: uFONC.id, client: c2.id, service: sMORCEL, steps: stdSteps, title: 'Morcellement SCI Les Palmiers — lot B', owner: `chef.foncier@${DOMAIN}`, origin: { code: OriginCode.INTERNE, originOrgUnitId: uDT.id, initiatorUserId: ids[`dir.technique@${DOMAIN}`], notes: 'Suite du lot A' }, createdDaysAgo: 3, activeStep: 1, executant: `agent3@${DOMAIN}`, executantStatus: 'RECU', lastActivityDaysAgo: 0, land: { landReference: 'TF 22871/W', locality: 'Logpom' } },
-    { branch: BAF, unit: uBAF.id, client: c4.id, service: sBORNAGE, steps: stdSteps, title: 'Bornage domaine communal — Bafoussam Ier', owner: `resp.baf@${DOMAIN}`, origin: { code: OriginCode.CLIENT, channel: 'Courrier officiel' }, createdDaysAgo: 20, activeStep: -2, land: { region: 'Ouest', department: 'Mifi', locality: 'Bafoussam' } },
+    { branch: SG, unit: uTOPO.id, client: c1.id, service: sBORNAGE, steps: stdSteps, title: 'Bornage parcelle Cocody Angré', owner: `chef.topo@${DOMAIN}`, origin: { code: OriginCode.CLIENT, channel: 'Visite au cabinet' }, createdDaysAgo: 1, activeStep: 0, land: { landReference: 'TF 12345 de Bingerville', region: 'District autonome d’Abidjan', department: 'Abidjan', district: 'Cocody', locality: 'Angré', latitude: 5.3955, longitude: -3.9876, areaSqm: 850 } },
+    { branch: SG, unit: uTOPO.id, client: c2.id, service: sMORCEL, steps: stdSteps, title: 'Morcellement SCI Les Palmiers — lot A', owner: `chef.topo@${DOMAIN}`, origin: { code: OriginCode.SIEGE, originOrgUnitId: uDC.id, initiatorUserId: ids[`commercial@${DOMAIN}`], channel: 'Prospection commerciale' }, createdDaysAgo: 12, activeStep: 2, executant: `agent1@${DOMAIN}`, executantStatus: 'EN_COURS', lastActivityDaysAgo: 4, priority: 'HAUTE', land: { landReference: 'TF 22871 de Bingerville', region: 'District autonome d’Abidjan', department: 'Abidjan', district: 'Cocody', locality: 'Riviera Palmeraie', areaSqm: 4200 } },
+    { branch: YAM, unit: uYAM.id, client: c3.id, service: sBORNAGE, steps: stdSteps, title: 'Bornage terrain Mme Yao — Morofé', owner: `resp.yam@${DOMAIN}`, origin: { code: OriginCode.SUCCURSALE, originBranchId: YAM.id, initiatorUserId: ids[`resp.yam@${DOMAIN}`] }, createdDaysAgo: 9, activeStep: 2, executant: `agent.yam@${DOMAIN}`, executantStatus: 'BLOQUE', lastActivityDaysAgo: 3, land: { landReference: 'TF 5510 de Yamoussoukro', region: 'District autonome de Yamoussoukro', department: 'Yamoussoukro', district: 'Yamoussoukro', locality: 'Morofé' } },
+    { branch: SG, unit: uTOPO.id, client: c5.id, service: sLOTIS, steps: stdSteps, title: 'Lotissement coopérative de Tiassalé — phase 1', owner: `chef.topo@${DOMAIN}`, origin: { code: OriginCode.PARTENAIRE, partnerId: partner.id, partnerReference: 'CONV-2025-07/D3' }, createdDaysAgo: 40, activeStep: 3, executant: `agent2@${DOMAIN}`, executantStatus: 'A_CONTROLER', checker: { email: `controle@${DOMAIN}`, role: 'CONTROLEUR' }, lastActivityDaysAgo: 2, dueDaysFromNow: -1, priority: 'CRITIQUE', urgent: true, land: { region: 'Agnéby-Tiassa', department: 'Tiassalé', district: 'Tiassalé', locality: 'Tiassalé', areaSqm: 62000 } },
+    { branch: SG, unit: uFONC.id, client: c6.id, service: sLEVE, steps: simpleSteps, title: 'Levé topographique — terrain Kacou, Yopougon', owner: `chef.foncier@${DOMAIN}`, origin: { code: OriginCode.APPORTEUR, referrerId: referrer.id, referrerReference: 'NG-2026-114' }, createdDaysAgo: 6, activeStep: 1, executant: `agent3@${DOMAIN}`, executantStatus: 'EN_VALIDATION', checker: { email: `expert@${DOMAIN}`, role: 'VALIDEUR' }, lastActivityDaysAgo: 1, land: { region: 'District autonome d’Abidjan', department: 'Abidjan', district: 'Yopougon', locality: 'Niangon', areaSqm: 1200 } },
+    { branch: SG, unit: uTOPO.id, client: c1.id, service: sLEVE, steps: simpleSteps, title: 'Levé topographique — verger Kouakou, Songon', owner: `chef.topo@${DOMAIN}`, origin: { code: OriginCode.RECOMMANDATION, recommendedByName: 'M. Aké Kouadio (ancien client)', relationship: 'Voisin' }, createdDaysAgo: 30, activeStep: -1, executant: `agent1@${DOMAIN}`, land: { region: 'District autonome d’Abidjan', department: 'Abidjan', district: 'Songon', locality: 'Songon-Agban', areaSqm: 3000 } },
+    { branch: SG, unit: uFONC.id, client: c2.id, service: sMORCEL, steps: stdSteps, title: 'Morcellement SCI Les Palmiers — lot B', owner: `chef.foncier@${DOMAIN}`, origin: { code: OriginCode.INTERNE, originOrgUnitId: uDT.id, initiatorUserId: ids[`dir.technique@${DOMAIN}`], notes: 'Suite du lot A' }, createdDaysAgo: 3, activeStep: 1, executant: `agent3@${DOMAIN}`, executantStatus: 'RECU', lastActivityDaysAgo: 0, land: { landReference: 'TF 22871 de Bingerville', district: 'Cocody', locality: 'Riviera Palmeraie' } },
+    { branch: BKE, unit: uBKE.id, client: c4.id, service: sBORNAGE, steps: stdSteps, title: 'Bornage domaine communal — Bouaké', owner: `resp.bke@${DOMAIN}`, origin: { code: OriginCode.CLIENT, channel: 'Courrier officiel' }, createdDaysAgo: 20, activeStep: -2, land: { region: 'Gbêkê', department: 'Bouaké', district: 'Bouaké', locality: 'Air France 1' } },
   ];
 
   for (const d of demos) {

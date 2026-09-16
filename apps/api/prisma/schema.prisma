@@ -1261,7 +1261,7 @@ model Invoice {
   dossierId     String        @db.Uuid
   clientId      String        @db.Uuid
   status        InvoiceStatus @default(BROUILLON)
-  currency      String        @default("XAF") @db.VarChar(3)
+  currency      String        @default("XOF") @db.VarChar(3)
   subtotal      Decimal       @db.Decimal(14, 2)
   taxRate       Decimal       @db.Decimal(5, 2)
   taxAmount     Decimal       @db.Decimal(14, 2)
