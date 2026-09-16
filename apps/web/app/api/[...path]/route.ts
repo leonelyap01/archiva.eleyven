@@ -30,7 +30,7 @@ async function proxy(req: NextRequest, { params }: { params: Promise<{ path: str
 
   const res = new NextResponse(upstream.status === 204 ? null : upstream.body, { status: upstream.status });
   for (const [k, v] of upstream.headers) {
-    if (['content-type', 'x-request-id', 'x-correlation-id', 'retry-after'].includes(k)) res.headers.set(k, v);
+    if (['content-type', 'content-length', 'content-disposition', 'cache-control', 'x-request-id', 'x-correlation-id', 'retry-after'].includes(k)) res.headers.set(k, v);
   }
   for (const cookie of upstream.headers.getSetCookie()) res.headers.append('set-cookie', cookie);
   return res;

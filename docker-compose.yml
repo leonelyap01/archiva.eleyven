@@ -59,7 +59,10 @@ services:
       SMTP_FROM: ${SMTP_FROM}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       MONITORING_CRON: ${MONITORING_CRON:-*/10 * * * *}
+      STORAGE_DIR: /repo/storage
       NODE_ENV: production
+    volumes:
+      - sigtaf-storage:/repo/storage
     ports:
       - "127.0.0.1:${API_PORT:-4100}:4100"
 
@@ -80,3 +83,4 @@ services:
 
 volumes:
   sigtaf-db:
+  sigtaf-storage:

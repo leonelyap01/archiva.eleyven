@@ -7,8 +7,8 @@ import { FormEvent, useState } from 'react';
 import { useToast } from '@/components/toast';
 import { Card, Empty, ErrorBox, Field, Modal, PageHeader, Skeleton, Tabs, UserChip } from '@/components/ui';
 import { api, qs } from '@/lib/api';
-import { fmtDateTime, relativeTime } from '@/lib/labels';
-import type { HierarchyLevel, Paged, Ref, UserPublic } from '@/lib/types';
+import { fmtDateTime, relativeTime, severityClass, severityLabel } from '@/lib/labels';
+import type { ControlChecklist, DocumentClass, HierarchyLevel, Paged, Ref, Severity, UserPublic } from '@/lib/types';
 
 type Tab = 'users' | 'clients' | 'referentials' | 'settings' | 'monitoring';
 interface UserRow extends UserPublic { hierarchyLevel: HierarchyLevel; matricule?: string | null; deactivatedAt?: string | null; lastLoginAt?: string | null; orgUnit?: Ref | null; branch?: Ref | null; manager?: { firstName: string; lastName: string } | null; roles: { role: { code: string; name: string } }[] }
@@ -150,17 +150,62 @@ function Clients() {
 }
 
 function Referentials() {
-  const services = useQuery({ queryKey: ['service-types'], queryFn: () => api<(Ref & { defaultSlaDays?: number | null; workflowTemplate?: Ref | null; checklistItems: { id: string; label: string; mandatory: boolean }[] })[]>('/service-types') });
+  const qc = useQueryClient();
+  const toast = useToast();
+  const services = useQuery({ queryKey: ['service-types'], queryFn: () => api<(Ref & { defaultSlaDays?: number | null; workflowTemplate?: Ref | null; requiredDocumentClassCodes?: string[]; checklistItems: { id: string; label: string; mandatory: boolean }[] })[]>('/service-types') });
   const workflows = useQuery({ queryKey: ['workflow-templates'], queryFn: () => api<(Ref & { steps: { id: string; position: number; name: string; slaHours?: number | null; requiresControl: boolean; requiresValidation: boolean }[] })[]>('/workflow-templates') });
+  const classes = useQuery({ queryKey: ['document-classes', 'all'], queryFn: () => api<DocumentClass[]>('/document-classes?includeInactive=true') });
+  const checklists = useQuery({ queryKey: ['control-checklists'], queryFn: () => api<ControlChecklist[]>('/control-checklists?includeInactive=true') });
+  const [cls, setCls] = useState<Record<string, string>>({});
+  const [ck, setCk] = useState<Record<string, string>>({});
+  const createClass = useMutation({ mutationFn: () => api('/document-classes', { method: 'POST', json: { code: cls.code, name: cls.name, description: cls.description || undefined, retentionYears: cls.retentionYears ? Number(cls.retentionYears) : undefined, confidentialByDefault: cls.confidential === 'true' } }), onSuccess: () => { setCls({}); qc.invalidateQueries({ queryKey: ['document-classes'] }); toast.success('Classe créée'); }, onError: (e) => toast.error(e) });
+  const createChecklist = useMutation({
+    mutationFn: () => api('/control-checklists', { method: 'POST', json: { code: ck.code, name: ck.name, stepCode: ck.stepCode || null, requiresReport: ck.requiresReport === 'true', items: (ck.items ?? '').split('\n').map((l) => l.trim()).filter(Boolean).map((l, i) => { const [label, mandatory, severity] = l.split('|').map((x) => x.trim()); return { position: i + 1, label, mandatory: mandatory !== 'non', severity: (['MINEURE', 'MAJEURE', 'CRITIQUE'].includes(severity) ? severity : 'MAJEURE') as Severity }; }) } }),
+    onSuccess: () => { setCk({}); qc.invalidateQueries({ queryKey: ['control-checklists'] }); toast.success('Checklist créée'); },
+    onError: (e) => toast.error(e),
+  });
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <Card title="Types de prestation" subtitle="Checklist de qualification et workflow associés" padded={false}>
+      <Card title="Types de prestation" subtitle="Checklist de qualification, workflow et documents exigés pour la clôture" padded={false}>
         {services.data?.map((s) => (
           <div key={s.id} className="border-b border-slate-100 px-5 py-3 text-sm last:border-0">
             <div className="flex flex-wrap items-center gap-2"><span className="font-medium text-slate-900">{s.name}</span><span className="badge border-slate-200 bg-slate-50 text-slate-500">{s.code}</span><span className="text-xs text-slate-500">SLA {s.defaultSlaDays ?? '—'} j · workflow {s.workflowTemplate?.code ?? '—'}</span></div>
             <ul className="mt-1.5 grid gap-0.5 text-xs text-slate-600 sm:grid-cols-2">{s.checklistItems.map((c) => <li key={c.id}>• {c.label}{c.mandatory && <span className="text-red-600"> *</span>}</li>)}</ul>
+            {s.requiredDocumentClassCodes?.length ? <div className="mt-1.5 flex flex-wrap items-center gap-1 text-xs text-slate-500">Clôture : {s.requiredDocumentClassCodes.map((c) => <span key={c} className="badge border-slate-200 bg-slate-50 font-mono text-slate-600">{c}</span>)}</div> : null}
           </div>
         ))}
+      </Card>
+      <Card title="Classes documentaires" subtitle="Classification GED, conservation et confidentialité par défaut" padded={false}>
+        <table className="w-full">
+          <thead><tr><th className="th">Code</th><th className="th">Nom</th><th className="th">Conservation</th><th className="th">Confidentiel</th><th className="th text-right">Docs</th></tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {classes.data?.map((c) => <tr key={c.id} className={clsx('tr-hover', !c.active && 'opacity-50')}><td className="td font-mono text-xs">{c.code}</td><td className="td">{c.name}</td><td className="td text-xs">{c.retentionYears ? `${c.retentionYears} ans` : 'Illimitée'}</td><td className="td text-xs">{c.confidentialByDefault ? 'Oui' : '—'}</td><td className="td text-right text-xs">{c._count?.documents ?? 0}</td></tr>)}
+          </tbody>
+        </table>
+        <form className="grid gap-2 border-t border-slate-100 p-4 sm:grid-cols-5" onSubmit={(e) => { e.preventDefault(); createClass.mutate(); }}>
+          <input className="input" placeholder="CODE" required value={cls.code ?? ''} onChange={(e) => setCls({ ...cls, code: e.target.value.toUpperCase() })} />
+          <input className="input sm:col-span-2" placeholder="Nom" required value={cls.name ?? ''} onChange={(e) => setCls({ ...cls, name: e.target.value })} />
+          <input className="input" type="number" min="1" placeholder="Ans" value={cls.retentionYears ?? ''} onChange={(e) => setCls({ ...cls, retentionYears: e.target.value })} />
+          <button className="btn-primary" disabled={createClass.isPending}><Plus className="h-4 w-4" /> Classe</button>
+        </form>
+      </Card>
+      <Card title="Checklists de contrôle" subtitle="Critères par étape (code d’étape) et/ou prestation — gravité et caractère obligatoire" padded={false} className="lg:col-span-2">
+        <div className="grid gap-0 divide-y divide-slate-100 lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+          {checklists.data?.map((c) => (
+            <div key={c.id} className="px-5 py-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2"><span className="font-medium text-slate-900">{c.name}</span><span className="badge border-slate-200 bg-slate-50 text-slate-500">{c.code}</span>{c.stepCode && <span className="badge border-brand-200 bg-brand-50 text-brand-800">étape {c.stepCode}</span>}{c.serviceType && <span className="badge border-slate-200 text-slate-600">{c.serviceType.name}</span>}{c.requiresReport && <span className="badge border-violet-200 bg-violet-50 text-violet-800">rapport requis</span>}<span className="text-xs text-slate-400">{c._count?.controls ?? 0} contrôle(s)</span></div>
+              <ol className="mt-1.5 space-y-0.5 text-xs text-slate-600">{c.items.map((i) => <li key={i.id}>{i.position}. {i.label}{i.mandatory && <span className="text-red-600"> *</span>} <span className={clsx('badge ml-1', severityClass[i.severity])}>{severityLabel[i.severity]}</span></li>)}</ol>
+            </div>
+          ))}
+        </div>
+        <form className="grid gap-2 border-t border-slate-100 p-4 md:grid-cols-6" onSubmit={(e) => { e.preventDefault(); createChecklist.mutate(); }}>
+          <input className="input" placeholder="CODE" required value={ck.code ?? ''} onChange={(e) => setCk({ ...ck, code: e.target.value.toUpperCase() })} />
+          <input className="input md:col-span-2" placeholder="Nom" required value={ck.name ?? ''} onChange={(e) => setCk({ ...ck, name: e.target.value })} />
+          <input className="input" placeholder="Code d’étape (ex. BUREAU)" value={ck.stepCode ?? ''} onChange={(e) => setCk({ ...ck, stepCode: e.target.value.toUpperCase() })} />
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" className="accent-brand-600" checked={ck.requiresReport === 'true'} onChange={(e) => setCk({ ...ck, requiresReport: String(e.target.checked) })} /> Rapport requis</label>
+          <button className="btn-primary" disabled={createChecklist.isPending || !ck.items?.trim()}><Plus className="h-4 w-4" /> Checklist</button>
+          <textarea className="input md:col-span-6" rows={3} placeholder={'Un critère par ligne : libellé | oui/non (obligatoire) | MINEURE/MAJEURE/CRITIQUE\nEx. : Superficie conforme au titre | oui | MAJEURE'} value={ck.items ?? ''} onChange={(e) => setCk({ ...ck, items: e.target.value })} />
+        </form>
       </Card>
       <Card title="Modèles de workflow" subtitle="Étapes, SLA, contrôle et validation requis" padded={false}>
         {workflows.data?.map((w) => (

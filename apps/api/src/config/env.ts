@@ -23,6 +23,8 @@ const schema = z.object({
   SMTP_FROM: z.string().default('SIGTAF <no-reply@sigtaf.local>'),
   /** Expression cron (5 champs) du job de surveillance SLA / escalades. */
   MONITORING_CRON: z.string().default('*/10 * * * *'),
+  /** Répertoire de stockage des fichiers GED (relatif au cwd de l'API ou absolu). */
+  STORAGE_DIR: z.string().default('../../storage'),
   /** Cookies « Secure » (HTTPS obligatoire) — activé automatiquement en production. */
   COOKIE_SECURE: z
     .string()

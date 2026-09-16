@@ -229,6 +229,164 @@ export interface NotificationPreference {
   email: boolean;
 }
 
+export type Severity = 'MINEURE' | 'MAJEURE' | 'CRITIQUE';
+export type ObservationStatus = 'OUVERTE' | 'EN_CORRECTION' | 'CORRIGEE' | 'VERIFIEE' | 'CLOTUREE';
+export type ControlItemResult = 'NON_VERIFIE' | 'CONFORME' | 'NON_CONFORME' | 'NON_APPLICABLE';
+
+export interface DocumentClass {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  retentionYears?: number | null;
+  confidentialByDefault: boolean;
+  active: boolean;
+  _count?: { documents: number };
+}
+
+export interface VersionRef {
+  id: string;
+  version: number;
+  fileName: string;
+  sha256: string;
+  documentId: string;
+  document: { id: string; title: string };
+}
+
+export interface DocumentVersion {
+  id: string;
+  version: number;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  sha256: string;
+  uploadedAt: string;
+  comment?: string | null;
+  uploadedBy: UserPublic;
+  validatedAt?: string | null;
+  validatedBy?: UserPublic | null;
+  validationComment?: string | null;
+  correctionOf?: { id: string; code: string; severity: Severity; status: ObservationStatus } | null;
+}
+
+export interface DocumentItem {
+  id: string;
+  dossierId: string;
+  stepId?: string | null;
+  title: string;
+  description?: string | null;
+  confidential: boolean;
+  versionCount: number;
+  createdAt: string;
+  deletedAt?: string | null;
+  deleteReason?: string | null;
+  class: Ref;
+  step?: { id: string; position: number; name: string } | null;
+  createdBy: UserPublic;
+  deletedBy?: UserPublic | null;
+  currentVersion?: DocumentVersion | null;
+  versions?: DocumentVersion[];
+}
+
+export interface Observation {
+  id: string;
+  code: string;
+  description: string;
+  severity: Severity;
+  location?: string | null;
+  status: ObservationStatus;
+  raisedAt: string;
+  raisedBy: UserPublic;
+  correctionResponsible?: UserPublic | null;
+  correctionDueAt?: string | null;
+  correctionAction?: string | null;
+  correctedAt?: string | null;
+  correctedBy?: UserPublic | null;
+  correctionVersion?: VersionRef | null;
+  proof?: VersionRef | null;
+  verifiedAt?: string | null;
+  verifiedBy?: UserPublic | null;
+  verificationResult?: string | null;
+  verificationComment?: string | null;
+  closedAt?: string | null;
+  closedBy?: UserPublic | null;
+  closeReason?: string | null;
+  reopenCount: number;
+  step: { id: string; position: number; name: string };
+  control: { id: string; cycle: number };
+}
+
+export interface ControlItem {
+  id: string;
+  position: number;
+  label: string;
+  mandatory: boolean;
+  severity: Severity;
+  result: ControlItemResult;
+  comment?: string | null;
+  checkedAt?: string | null;
+}
+
+export interface Control {
+  id: string;
+  dossierId: string;
+  stepId: string;
+  assignmentId: string;
+  cycle: number;
+  status: 'EN_COURS' | 'TERMINE' | 'ANNULE';
+  result?: string | null;
+  comment?: string | null;
+  startedAt: string;
+  completedAt?: string | null;
+  controller: UserPublic;
+  checklist?: { id: string; code: string; name: string; requiresReport: boolean } | null;
+  report?: VersionRef | null;
+  items: ControlItem[];
+  observations: Observation[];
+  assignment: { id: string; status: AssignmentStatus; correctionCycles: number; user: UserPublic };
+  step: { id: string; position: number; name: string; code: string };
+  dossier: { id: string; reference: string; title: string };
+  pendingVerifications?: Observation[];
+  openPrevious?: Observation[];
+  previewResult?: string | null;
+  blockingSeverity?: Severity;
+}
+
+export interface ControlSummary {
+  id: string;
+  cycle: number;
+  status: 'EN_COURS' | 'TERMINE' | 'ANNULE';
+  result?: string | null;
+  startedAt: string;
+  completedAt?: string | null;
+  controller: UserPublic;
+  checklist?: { code: string; name: string } | null;
+  step: { id: string; position: number; name: string };
+  assignment: { id: string; user: UserPublic };
+  items: { result: ControlItemResult }[];
+  _count: { observations: number };
+}
+
+export interface ClosureCheck {
+  ready: boolean;
+  missingDocuments: { code: string; name: string }[];
+  blockingObservations: { code: string; severity: Severity; status: ObservationStatus }[];
+  rules: { requireDocuments: boolean; blockOnOpenObservations: boolean; blockingSeverity: Severity };
+}
+
+export interface ControlChecklist {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  stepCode?: string | null;
+  requiresReport: boolean;
+  active: boolean;
+  serviceType?: Ref | null;
+  items: { id: string; position: number; label: string; mandatory: boolean; severity: Severity; guidance?: string | null }[];
+  _count?: { controls: number };
+}
+
 export interface Escalation {
   id: string;
   dossierId: string;

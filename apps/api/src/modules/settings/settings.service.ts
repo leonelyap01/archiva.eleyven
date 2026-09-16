@@ -17,6 +17,13 @@ export const DEFAULT_SETTINGS: Record<string, { value: unknown; description: str
   'monitoring.validation_delay_hours': { value: 48, description: 'Délai de validation après soumission (heures)' },
   'escalation.level_delay_hours': { value: 24, description: 'Délai avant passage au niveau hiérarchique supérieur (heures)' },
   'escalation.reminder_hours': { value: 24, description: 'Intervalle des relances au dernier niveau (heures)' },
+  'documents.max_size_mb': { value: 50, description: 'Taille maximale d’un fichier déposé (Mo)' },
+  'quality.blocking_severity': { value: 'MAJEURE', description: 'Gravité minimale d’une observation ouverte bloquant soumission et clôture (MINEURE, MAJEURE, CRITIQUE)' },
+  'quality.block_submit_on_open_observations': { value: true, description: 'Interdire la re-soumission tant que des observations bloquantes ne sont pas corrigées' },
+  'quality.proof_required_for_critical': { value: true, description: 'Preuve documentaire obligatoire pour une observation CRITIQUE' },
+  'quality.correction_due_hours': { value: 48, description: 'Échéance par défaut d’une action corrective (heures)' },
+  'closure.require_documents': { value: true, description: 'Clôture du dossier conditionnée aux documents exigés par la prestation (RM-012)' },
+  'closure.block_on_open_observations': { value: true, description: 'Clôture du dossier bloquée par une observation bloquante non close (RM-007)' },
 };
 
 @Injectable()

@@ -10,12 +10,12 @@
 | RM-004 réception horodatée | transition `RECEIVE` → `receivedAt`, `acknowledgedAt`, `status_history`, événement | e2e US-001 |
 | RM-005 historique de réaffectation | ancienne affectation `active=false`, `endedAt`, `endReason`, nouvelle avec `replacesId` | e2e RM-005 |
 | RM-006 contrôle avant validation | `requiresControl` → statut `A_CONTROLER` obligatoire avant `EN_VALIDATION` | unit + e2e CA-05 |
-| RM-007 observation critique bloquante | commentaire obligatoire en non-conformité ; retour `A_CORRIGER` (modèle d'observation détaillé : L4) | unit |
-| RM-008 pas de suppression de version | pas de suppression physique ; versions GED : L4 | — |
+| RM-007 observation critique bloquante | observations typées par gravité ; re-soumission (`OBSERVATIONS_OPEN`) et clôture bloquées si gravité ≥ `quality.blocking_severity` | unit + e2e L4 |
+| RM-008 pas de suppression de version | `document_versions` immuables (fichier `wx`, SHA-256) ; correction = nouvelle version rattachée à l'observation | e2e CA-06 |
 | RM-009 alerte SLA | `detectTriggers` (SLA_NEAR / SLA_OVERDUE) → escalade + notifications interne/e-mail, relances, remontée N+1 → N+2 → N+3 | unit + e2e CA-09 |
 | RM-010 périmètre du supérieur | `ScopeService` + `/supervision/*` | e2e CA-04 |
 | RM-011 audit budgétaire | L5 | — |
-| RM-012 prérequis de clôture | toutes étapes terminées → `DOSSIER.CLOSED` ; qualité/GED/facturation : L4–L5 | e2e (clôture d'étape) |
+| RM-012 prérequis de clôture | toutes étapes terminées **et** documents exigés présents **et** aucune observation bloquante (`evaluateClosure`, `CLOSURE_PREREQUISITES`) ; facturation : L5 | unit + e2e L4 |
 | RM-013 suppressions logiques | `deactivatedAt`, `cancelledAt`, aucune route DELETE | — |
 | RM-014 validation = utilisateur habilité + timestamp | `step_decisions` (acteur, `decidedAt`), permission `workflow.validate`, PN-04 | e2e US-007 |
 
@@ -27,8 +27,8 @@
 | CA-02 employé, rôle, étape, réception, échéance visibles | ✔ | fiche Dossier 360° onglet Workflow ; e2e |
 | CA-03 trace avant/après des statuts | ✔ | `status_history` + `oldState/newState` ; e2e |
 | CA-04 N+1 voit retards et inactivité | ✔ | `/supervision/overview` ; e2e |
-| CA-05 contrôle → observations → retour d'étape | ✔ (commentaire) / L4 (observations structurées) | e2e |
-| CA-06 nouvelle version sans suppression | L4 | — |
+| CA-05 contrôle → observations → retour d'étape | ✔ | session de contrôle avec checklist, observations codées, décision dérivée → `A_CORRIGER` ; e2e L4 |
+| CA-06 nouvelle version sans suppression | ✔ | v1 toujours téléchargeable après dépôt de v2, empreintes distinctes ; e2e L4 |
 | CA-07 budget/engagé/réel/écart | L5 | — |
 | CA-08 marge | L5 | — |
 | CA-09 escalade tracée | ✔ | table `escalations` + événements `ESCALATION.CREATED/RAISED/REMINDED/ACKNOWLEDGED/RESOLVED`, notifications par niveau ; e2e |
@@ -52,7 +52,10 @@
 | E15 Administration | `/admin` (utilisateurs, référentiels, paramètres, surveillance & e-mails) |
 | E16 Audit | `/audit` |
 | Notifications (M11) | `/notifications`, `/account/notifications`, cloche dans l'en-tête ; escalades : `/supervision` onglet « Escalades » |
-| E08–E14 | lots L4–L7 |
+| E08 Contrôle qualité | `/controls/[id]` (session de contrôle) |
+| E09 Corrections | `/dossiers/[id]?tab=qualite` (observations, corrections, contre-contrôles, prérequis de clôture) |
+| E10 GED | `/dossiers/[id]?tab=documents` |
+| E11–E14 | lots L5–L7 |
 
 ## Matrice de notification (§17) → implémentation
 

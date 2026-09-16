@@ -72,9 +72,34 @@ DG/DGG/PDG et la permission `dossier.read_all` donnent la vision consolidée.
   d'étape + N+1, puis N+2 ; contrôle en retard → contrôleurs + responsable, puis leurs N+1 ; etc. En haut de hiérarchie,
   on remonte au dernier supérieur disponible.
 
+## GED (L4, M08, CDC §13)
+
+- Un `Document` par pièce (classe documentaire paramétrable, titre, étape, confidentialité) et des `DocumentVersion`
+  **immuables** : chaque dépôt crée une version numérotée avec `sha256`, taille, type MIME, déposant et commentaire ;
+  le fichier est écrit avec le flag `wx` (jamais réécrit) dans `STORAGE_DIR` (volume Docker `sigtaf-storage`).
+- La version d'une correction porte `correctionOfObservationId` : toute correction est rattachée à son observation (CDC §12).
+- Validation / signature interne d'une version (`validatedAt/By`, liée à l'empreinte) ; un document contenant une
+  version validée ne peut plus être supprimé. Suppression **logique** uniquement (RM-013).
+- Téléchargements journalisés (`DOCUMENT.DOWNLOADED`) ; documents confidentiels réservés à la permission
+  `document.confidential` (ou au déposant). Accès sous périmètre de visibilité comme le dossier.
+
+## Contrôle qualité structuré (L4, M07, CDC §12)
+
+- `ControlChecklist` par étape et/ou prestation (critères obligatoires, gravité MINEURE/MAJEURE/CRITIQUE, rapport requis).
+- `Control` = session de contrôle sur l'affectation soumise (`A_CONTROLER`) ; les cycles suivants sont des contre-contrôles.
+  Le contrôleur renseigne les critères, émet des `Observation`s (code `NC-…`, gravité, localisation, **preuve obligatoire
+  si CRITIQUE**, responsable et échéance de correction) puis clôt : le résultat est **dérivé** (`deriveControlResult`,
+  pur et testé) et la décision passe par `WorkflowService.decideInTx` (mêmes transitions, notifications, événements).
+- Cycle de vie d'une observation : OUVERTE → EN_CORRECTION (dépôt d'une version rattachée) → CORRIGEE (action déclarée)
+  → VERIFIEE (contre-contrôle conforme, PN-04 : pas par le correcteur) ou retour OUVERTE (refus motivé, `reopenCount`) ;
+  CLOTUREE par un valideur / la hiérarchie avec motif (acceptation en l'état tracée).
+- RM-007 : re-soumission interdite tant qu'une observation de gravité ≥ `quality.blocking_severity` est ouverte.
+- RM-012 : la dernière étape ne peut clore le dossier que si les classes documentaires exigées par la prestation sont
+  présentes et qu'aucune observation bloquante n'est non résolue (`evaluateClosure`) ; sinon la transaction est refusée
+  (`CLOSURE_PREREQUISITES`) et `GET /dossiers/:id/closure-check` explique quoi corriger.
+
 ## Prochains lots
 
-- **L4** : GED (stockage objet, versions, hash de fichier), contrôles structurés par checklist, non-conformités, contre-contrôle, prérequis de clôture RM-012.
 - **L5** : coûts, budget, temps imputé, facturation, encaissement, marge.
 - **L6** : géométries PostGIS (`geometry(MultiPolygon, 4326)`), carte, import/export.
 - **L7/L8** : reporting consolidé, couche IA assistive.

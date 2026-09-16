@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useToast } from '@/components/toast';
 import { Field, Modal } from '@/components/ui';
@@ -37,6 +38,7 @@ export function AssignmentActions({ a, dossierId, onDone }: { a: Assignment; dos
   const { user } = useMe();
   const can = useCan();
   const toast = useToast();
+  const router = useRouter();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [text, setText] = useState('');
   const [result, setResult] = useState('');
@@ -48,6 +50,12 @@ export function AssignmentActions({ a, dossierId, onDone }: { a: Assignment; dos
   const mut = useMutation({
     mutationFn: ({ path, body }: { path: string; body: unknown }) => api(path, { method: 'POST', json: body }),
     onSuccess: () => { close(); onDone(); toast.success('Action enregistrée'); },
+    onError: (e) => toast.error(e),
+  });
+  // Contrôle structuré (M07) : ouvre ou reprend la session de contrôle de cette affectation.
+  const startControl = useMutation({
+    mutationFn: () => api<{ id: string }>(`/assignments/${a.id}/controls`, { method: 'POST', json: {} }),
+    onSuccess: (c) => router.push(`/controls/${c.id}`),
     onError: (e) => toast.error(e),
   });
 
@@ -80,7 +88,7 @@ export function AssignmentActions({ a, dossierId, onDone }: { a: Assignment; dos
           {s.label}
         </button>
       ))}
-      {canControl && <button type="button" className="btn-primary btn-sm" onClick={() => setDialog({ kind: 'control' })}>Contrôler</button>}
+      {canControl && <button type="button" className="btn-primary btn-sm" disabled={startControl.isPending} onClick={() => startControl.mutate()}>Contrôler</button>}
       {canValidate && <button type="button" className="btn-primary btn-sm" onClick={() => setDialog({ kind: 'validate' })}>Valider / rejeter</button>}
       {canReassign && <button type="button" className="btn-secondary btn-sm" onClick={() => setDialog({ kind: 'reassign' })}>Réaffecter</button>}
       {canAttention && <button type="button" className="btn-secondary btn-sm" onClick={() => setDialog({ kind: 'attention' })}>Attirer l’attention</button>}

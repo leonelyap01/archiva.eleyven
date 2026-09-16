@@ -6,6 +6,9 @@ import { MonitoringModule } from './modules/monitoring/monitoring.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { EventLogModule } from './common/events/event-log.module';
 import { PrismaModule } from './common/prisma/prisma.module';
+import { StorageModule } from './common/storage/storage.module';
+import { DocumentsModule } from './modules/documents/documents.module';
+import { QualityModule } from './modules/quality/quality.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
@@ -38,6 +41,9 @@ import { WorkflowModule } from './modules/workflow/workflow.module';
     WorkflowModule,
     SupervisionModule,
     AuditModule,
+    StorageModule,
+    DocumentsModule,
+    QualityModule,
   ],
   controllers: [HealthController],
   providers: [

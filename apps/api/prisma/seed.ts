@@ -39,29 +39,37 @@ const PERMISSIONS: [string, string, string][] = [
   ['supervision.attention', 'M05', 'Attirer l’attention d’un collaborateur'],
   ['audit.read', 'M06', 'Consulter le journal d’événements'],
   ['audit.verify', 'M06', 'Vérifier l’intégrité du journal'],
+  ['document.read', 'M08', 'Consulter les documents du dossier'],
+  ['document.upload', 'M08', 'Déposer des documents et versions'],
+  ['document.download', 'M08', 'Télécharger les fichiers'],
+  ['document.delete', 'M08', 'Supprimer logiquement un document'],
+  ['document.validate', 'M08', 'Valider / signer une version de document'],
+  ['document.confidential', 'M08', 'Accéder aux documents confidentiels'],
 ];
+const DOC_ALL = ['document.read', 'document.upload', 'document.download', 'document.delete', 'document.validate', 'document.confidential'];
+const DOC_BASIC = ['document.read', 'document.upload', 'document.download'];
 
 const ROLES: Record<string, { name: string; description: string; permissions: string[] }> = {
   ADMIN: { name: 'Administrateur fonctionnel', description: 'Toutes les permissions', permissions: PERMISSIONS.map((p) => p[0]) },
   DIRECTION: {
     name: 'Direction',
     description: 'Pilotage, arbitrage, validation',
-    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'dossier.reopen', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read'],
+    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'dossier.reopen', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL],
   },
   MANAGER: {
     name: 'Responsable d’équipe (N+1 / N+2)',
     description: 'Supervise, affecte, contrôle',
-    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'supervision.view', 'supervision.attention', 'audit.read'],
+    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL],
   },
   GEOMETRE_EXPERT: {
     name: 'Géomètre-Expert',
     description: 'Valide les livrables réglementés',
-    permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.update', 'dossier.qualify', 'workflow.assign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read'],
+    permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.update', 'dossier.qualify', 'workflow.assign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL],
   },
-  CONTROLEUR: { name: 'Contrôleur qualité', description: 'Contrôle les travaux soumis', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', 'workflow.control', 'audit.read'] },
-  AGENT: { name: 'Agent / technicien', description: 'Traite ses affectations', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute'] },
-  COMMERCIAL: { name: 'Commercial', description: 'Crée dossiers, clients, origines', permissions: ['user.read', 'referential.read', 'referential.manage', 'dossier.create', 'dossier.read', 'dossier.update'] },
-  AUDITEUR: { name: 'Auditeur', description: 'Lecture globale et audit', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'audit.read', 'audit.verify'] },
+  CONTROLEUR: { name: 'Contrôleur qualité', description: 'Contrôle les travaux soumis', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', 'workflow.control', 'audit.read', ...DOC_BASIC] },
+  AGENT: { name: 'Agent / technicien', description: 'Traite ses affectations', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', ...DOC_BASIC] },
+  COMMERCIAL: { name: 'Commercial', description: 'Crée dossiers, clients, origines', permissions: ['user.read', 'referential.read', 'referential.manage', 'dossier.create', 'dossier.read', 'dossier.update', ...DOC_BASIC] },
+  AUDITEUR: { name: 'Auditeur', description: 'Lecture globale et audit', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'audit.read', 'audit.verify', 'document.read', 'document.download', 'document.confidential'] },
 };
 
 async function main() {
@@ -165,18 +173,51 @@ async function main() {
     update: {},
   });
 
-  const service = async (code: string, name: string, defaultSlaDays: number, wf: string, checklist: [string, boolean][]) => {
-    const st = await prisma.serviceType.upsert({ where: { code }, create: { code, name, defaultSlaDays, workflowTemplateId: wf }, update: { name, defaultSlaDays, workflowTemplateId: wf } });
+  const service = async (code: string, name: string, defaultSlaDays: number, wf: string, checklist: [string, boolean][], requiredDocumentClassCodes: string[]) => {
+    const st = await prisma.serviceType.upsert({ where: { code }, create: { code, name, defaultSlaDays, workflowTemplateId: wf, requiredDocumentClassCodes }, update: { name, defaultSlaDays, workflowTemplateId: wf, requiredDocumentClassCodes } });
     await prisma.serviceChecklistItem.deleteMany({ where: { serviceTypeId: st.id } });
     await prisma.serviceChecklistItem.createMany({ data: checklist.map(([label, mandatory], i) => ({ serviceTypeId: st.id, label, mandatory, position: i + 1 })) });
     return st;
   };
   const common: [string, boolean][] = [['Pièce d’identité du demandeur', true], ['Titre de propriété ou acte de vente', true], ['Plan de situation', false]];
-  const sBORNAGE = await service('BORNAGE', 'Bornage', 30, wfStandard.id, [...common, ['Accord des riverains (procès-verbal)', true]]);
-  const sMORCEL = await service('MORCELLEMENT', 'Morcellement', 45, wfStandard.id, [...common, ['Autorisation de morcellement', true], ['Certificat de propriété', true]]);
-  const sLOTIS = await service('LOTISSEMENT', 'Lotissement', 90, wfStandard.id, [...common, ['Arrêté de lotir', true], ['Étude d’impact (si requise)', false]]);
-  const sLEVE = await service('LEVE_TOPO', 'Levé topographique', 15, wfSimple.id, [['Pièce d’identité du demandeur', true], ['Localisation du site', true]]);
-  await service('IMMATRICULATION', 'Immatriculation foncière', 120, wfStandard.id, [...common, ['Certificat de non-litige', true], ['Quittances de droits', true]]);
+  const sBORNAGE = await service('BORNAGE', 'Bornage', 30, wfStandard.id, [...common, ['Accord des riverains (procès-verbal)', true]], ['PV_BORNAGE', 'PLAN_TOPO']);
+  const sMORCEL = await service('MORCELLEMENT', 'Morcellement', 45, wfStandard.id, [...common, ['Autorisation de morcellement', true], ['Certificat de propriété', true]], ['PLAN_TOPO', 'CALCULS']);
+  const sLOTIS = await service('LOTISSEMENT', 'Lotissement', 90, wfStandard.id, [...common, ['Arrêté de lotir', true], ['Étude d’impact (si requise)', false]], ['PLAN_TOPO']);
+  const sLEVE = await service('LEVE_TOPO', 'Levé topographique', 15, wfSimple.id, [['Pièce d’identité du demandeur', true], ['Localisation du site', true]], ['PLAN_TOPO']);
+  await service('IMMATRICULATION', 'Immatriculation foncière', 120, wfStandard.id, [...common, ['Certificat de non-litige', true], ['Quittances de droits', true]], ['PLAN_TOPO', 'PV_BORNAGE']);
+
+  console.log('→ Classes documentaires & checklists de contrôle');
+  const DOC_CLASSES: [string, string, number | null, boolean][] = [
+    ['PIECE_IDENTITE', 'Pièce d’identité', 10, true],
+    ['TITRE_PROPRIETE', 'Titre de propriété / acte', null, true],
+    ['PLAN_SITUATION', 'Plan de situation', null, false],
+    ['PV_BORNAGE', 'Procès-verbal de bornage', null, false],
+    ['PLAN_TOPO', 'Plan topographique / de bornage', null, false],
+    ['CALCULS', 'Notes de calcul et coordonnées', null, false],
+    ['RAPPORT_CONTROLE', 'Rapport de contrôle qualité', null, false],
+    ['CORRESPONDANCE', 'Correspondance', 5, false],
+    ['AUTRE', 'Autre document', null, false],
+  ];
+  for (const [code, name, retentionYears, confidentialByDefault] of DOC_CLASSES) {
+    await prisma.documentClass.upsert({ where: { code }, create: { code, name, retentionYears, confidentialByDefault }, update: { name, retentionYears, confidentialByDefault } });
+  }
+  const checklist = async (code: string, name: string, stepCode: string, items: [string, boolean, 'MINEURE' | 'MAJEURE' | 'CRITIQUE'][]) => {
+    const row = await prisma.controlChecklist.upsert({ where: { code }, create: { code, name, stepCode }, update: { name, stepCode } });
+    await prisma.controlChecklistItem.deleteMany({ where: { checklistId: row.id } });
+    await prisma.controlChecklistItem.createMany({ data: items.map(([label, mandatory, severity], i) => ({ checklistId: row.id, position: i + 1, label, mandatory, severity })) });
+  };
+  await checklist('CTRL-BUREAU', 'Contrôle des calculs et plans', 'BUREAU', [
+    ['Coordonnées des bornes cohérentes avec le levé de terrain', true, 'CRITIQUE'],
+    ['Superficie calculée conforme au titre (tolérance réglementaire)', true, 'MAJEURE'],
+    ['Plan coté, orienté, avec échelle et légende', true, 'MAJEURE'],
+    ['Numérotation des bornes conforme au procès-verbal', true, 'MAJEURE'],
+    ['Cartouche et mentions légales complets', false, 'MINEURE'],
+  ]);
+  await checklist('CTRL-REALISATION', 'Contrôle du levé topographique', 'REALISATION', [
+    ['Emprise levée en totalité', true, 'CRITIQUE'],
+    ['Rattachement au système de référence géodésique', true, 'MAJEURE'],
+    ['Plan lisible, daté et signé', false, 'MINEURE'],
+  ]);
 
   console.log('→ Clients, partenaires, apporteurs');
   const client = (code: string, data: Omit<Prisma.ClientCreateInput, 'code'>) => prisma.client.upsert({ where: { code }, create: { code, ...data }, update: data });

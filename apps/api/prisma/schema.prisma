@@ -131,6 +131,17 @@ model User {
   notifications     Notification[]
   notificationPrefs NotificationPreference[]
 
+  createdDocuments      Document[]        @relation("DocumentCreator")
+  deletedDocuments      Document[]        @relation("DocumentDeleter")
+  uploadedVersions      DocumentVersion[] @relation("VersionUploader")
+  validatedVersions     DocumentVersion[] @relation("VersionValidator")
+  controls              Control[]         @relation("ControlController")
+  observationsRaised    Observation[]     @relation("ObservationRaiser")
+  observationsToCorrect Observation[]     @relation("ObservationCorrector")
+  observationsCorrected Observation[]     @relation("ObservationCorrectedBy")
+  observationsVerified  Observation[]     @relation("ObservationVerifier")
+  observationsClosed    Observation[]     @relation("ObservationCloser")
+
   @@index([managerId])
   @@index([orgUnitId])
   @@map("users")
@@ -297,13 +308,16 @@ model ServiceType {
   description        String?
   defaultSlaDays     Int?
   workflowTemplateId String?   @db.Uuid
+  /// Classes documentaires exigées pour la clôture (RM-012), par code.
+  requiredDocumentClassCodes String[] @default([])
   active             Boolean   @default(true)
   createdAt          DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime  @updatedAt @db.Timestamptz(3)
 
-  workflowTemplate WorkflowTemplate? @relation(fields: [workflowTemplateId], references: [id])
-  checklistItems   ServiceChecklistItem[]
-  dossiers         Dossier[]
+  workflowTemplate  WorkflowTemplate? @relation(fields: [workflowTemplateId], references: [id])
+  checklistItems    ServiceChecklistItem[]
+  dossiers          Dossier[]
+  controlChecklists ControlChecklist[]
 
   @@map("service_types")
 }
@@ -415,8 +429,11 @@ model Dossier {
   checklist   DossierChecklistItem[]
   steps       DossierStep[]
   assignments Assignment[]
-  decisions   StepDecision[]
-  escalations Escalation[]
+  decisions    StepDecision[]
+  escalations  Escalation[]
+  documents    Document[]
+  controls     Control[]
+  observations Observation[]
 
   @@index([status])
   @@index([branchId])
@@ -557,6 +574,9 @@ model DossierStep {
   responsible  User?                 @relation(fields: [responsibleId], references: [id])
   assignments  Assignment[]
   decisions    StepDecision[]
+  documents    Document[]
+  controls     Control[]
+  observations Observation[]
 
   @@unique([dossierId, position])
   @@map("dossier_steps")
@@ -627,6 +647,7 @@ model Assignment {
   replacedBy Assignment? @relation("AssignmentReplacement")
   statusHistory StatusHistory[]
   escalations   Escalation[]
+  controls      Control[]
 
   @@index([userId, active])
   @@index([dossierId])
@@ -678,9 +699,261 @@ model StepDecision {
   dossier Dossier     @relation(fields: [dossierId], references: [id])
   step    DossierStep @relation(fields: [stepId], references: [id])
   actor   User        @relation(fields: [actorId], references: [id])
+  control Control?
 
   @@index([stepId])
   @@map("step_decisions")
+}
+
+// ============================================================================
+// L4 — GED & versions (M08), contrôle qualité, non-conformités & corrections (M07)
+// ============================================================================
+
+enum Severity {
+  MINEURE
+  MAJEURE
+  CRITIQUE
+}
+
+enum ControlStatus {
+  EN_COURS
+  TERMINE
+  ANNULE
+}
+
+enum ControlItemResult {
+  NON_VERIFIE
+  CONFORME
+  NON_CONFORME
+  NON_APPLICABLE
+}
+
+enum ObservationStatus {
+  OUVERTE
+  EN_CORRECTION
+  CORRIGEE
+  VERIFIEE
+  CLOTUREE
+}
+
+/// Classification documentaire (CDC §13) — paramétrable.
+model DocumentClass {
+  id                    String   @id @default(uuid()) @db.Uuid
+  code                  String   @unique @db.VarChar(30)
+  name                  String
+  description           String?
+  /// Durée de conservation (années) ; null = illimitée.
+  retentionYears        Int?
+  confidentialByDefault Boolean  @default(false)
+  active                Boolean  @default(true)
+  createdAt             DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime @updatedAt @db.Timestamptz(3)
+
+  documents Document[]
+
+  @@map("document_classes")
+}
+
+/// Document du dossier (GED). Suppression logique uniquement (RM-013).
+model Document {
+  id           String    @id @default(uuid()) @db.Uuid
+  dossierId    String    @db.Uuid
+  stepId       String?   @db.Uuid
+  classId      String    @db.Uuid
+  title        String
+  description  String?
+  confidential Boolean   @default(false)
+  versionCount Int       @default(0)
+  createdById  String    @db.Uuid
+  deletedAt    DateTime? @db.Timestamptz(3)
+  deletedById  String?   @db.Uuid
+  deleteReason String?
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+
+  dossier   Dossier          @relation(fields: [dossierId], references: [id])
+  step      DossierStep?     @relation(fields: [stepId], references: [id])
+  class     DocumentClass    @relation(fields: [classId], references: [id])
+  createdBy User             @relation("DocumentCreator", fields: [createdById], references: [id])
+  deletedBy User?            @relation("DocumentDeleter", fields: [deletedById], references: [id])
+  versions  DocumentVersion[]
+
+  @@index([dossierId, deletedAt])
+  @@map("documents")
+}
+
+/// Version de fichier : jamais écrasée (RM-008, CA-06), empreinte SHA-256 pour l'intégrité.
+model DocumentVersion {
+  id                        String    @id @default(uuid()) @db.Uuid
+  documentId                String    @db.Uuid
+  version                   Int
+  fileName                  String
+  mimeType                  String    @db.VarChar(120)
+  size                      Int
+  sha256                    String    @db.Char(64)
+  storageKey                String
+  uploadedById              String    @db.Uuid
+  uploadedAt                DateTime  @default(now()) @db.Timestamptz(3)
+  comment                   String?
+  /// Version produite en correction d'une observation (rattachement obligatoire des corrections).
+  correctionOfObservationId String?   @db.Uuid
+  /// Validation / signature interne de la version (CDC §13).
+  validatedAt               DateTime? @db.Timestamptz(3)
+  validatedById             String?   @db.Uuid
+  validationComment         String?
+
+  document     Document     @relation(fields: [documentId], references: [id])
+  uploadedBy   User         @relation("VersionUploader", fields: [uploadedById], references: [id])
+  validatedBy  User?        @relation("VersionValidator", fields: [validatedById], references: [id])
+  correctionOf Observation? @relation("ObservationCorrectionVersions", fields: [correctionOfObservationId], references: [id])
+  proofFor     Observation[] @relation("ObservationProof")
+  correctedFor Observation[] @relation("ObservationCorrectionVersion")
+  reportFor    Control[]
+
+  @@unique([documentId, version])
+  @@map("document_versions")
+}
+
+/// Modèle de contrôle structuré par prestation et/ou étape (CDC §12).
+model ControlChecklist {
+  id             String   @id @default(uuid()) @db.Uuid
+  code           String   @unique @db.VarChar(30)
+  name           String
+  description    String?
+  serviceTypeId  String?  @db.Uuid
+  stepCode       String?  @db.VarChar(30)
+  /// Preuve documentaire obligatoire (rapport de contrôle) pour clôturer le contrôle.
+  requiresReport Boolean  @default(false)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  serviceType ServiceType?           @relation(fields: [serviceTypeId], references: [id])
+  items       ControlChecklistItem[]
+  controls    Control[]
+
+  @@map("control_checklists")
+}
+
+model ControlChecklistItem {
+  id          String   @id @default(uuid()) @db.Uuid
+  checklistId String   @db.Uuid
+  position    Int
+  label       String
+  mandatory   Boolean  @default(true)
+  severity    Severity @default(MAJEURE)
+  guidance    String?
+
+  checklist ControlChecklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+
+  @@map("control_checklist_items")
+}
+
+/// Session de contrôle (cycle 1) ou de contre-contrôle (cycles suivants) sur le travail d'un exécutant.
+model Control {
+  id              String        @id @default(uuid()) @db.Uuid
+  dossierId       String        @db.Uuid
+  stepId          String        @db.Uuid
+  assignmentId    String        @db.Uuid
+  checklistId     String?       @db.Uuid
+  cycle           Int
+  controllerId    String        @db.Uuid
+  status          ControlStatus @default(EN_COURS)
+  result          DecisionResult?
+  comment         String?
+  reportVersionId String?       @db.Uuid
+  decisionId      String?       @unique @db.Uuid
+  startedAt       DateTime      @default(now()) @db.Timestamptz(3)
+  completedAt     DateTime?     @db.Timestamptz(3)
+  cancelledAt     DateTime?     @db.Timestamptz(3)
+  cancelReason    String?
+
+  dossier      Dossier           @relation(fields: [dossierId], references: [id])
+  step         DossierStep       @relation(fields: [stepId], references: [id])
+  assignment   Assignment        @relation(fields: [assignmentId], references: [id])
+  checklist    ControlChecklist? @relation(fields: [checklistId], references: [id])
+  controller   User              @relation("ControlController", fields: [controllerId], references: [id])
+  report       DocumentVersion?  @relation(fields: [reportVersionId], references: [id])
+  decision     StepDecision?     @relation(fields: [decisionId], references: [id])
+  items        ControlItem[]
+  observations Observation[]     @relation("ControlObservations")
+  verified     Observation[]     @relation("ControlVerifications")
+
+  @@index([assignmentId, status])
+  @@index([dossierId])
+  @@map("controls")
+}
+
+model ControlItem {
+  id             String            @id @default(uuid()) @db.Uuid
+  controlId      String            @db.Uuid
+  templateItemId String?           @db.Uuid
+  position       Int
+  label          String
+  mandatory      Boolean           @default(true)
+  severity       Severity          @default(MAJEURE)
+  result         ControlItemResult @default(NON_VERIFIE)
+  comment        String?
+  checkedAt      DateTime?         @db.Timestamptz(3)
+
+  control Control @relation(fields: [controlId], references: [id], onDelete: Cascade)
+
+  @@map("control_items")
+}
+
+/// Observation / non-conformité (CDC §12) : cycle de vie complet, jamais supprimée.
+model Observation {
+  id                       String            @id @default(uuid()) @db.Uuid
+  dossierId                String            @db.Uuid
+  stepId                   String            @db.Uuid
+  controlId                String            @db.Uuid
+  code                     String            @db.VarChar(40)
+  description              String
+  severity                 Severity
+  location                 String?
+  proofVersionId           String?           @db.Uuid
+  status                   ObservationStatus @default(OUVERTE)
+  raisedById               String            @db.Uuid
+  raisedAt                 DateTime          @default(now()) @db.Timestamptz(3)
+
+  // Action corrective
+  correctionResponsibleId  String?           @db.Uuid
+  correctionDueAt          DateTime?         @db.Timestamptz(3)
+  correctionAction         String?
+  correctedAt              DateTime?         @db.Timestamptz(3)
+  correctedById            String?           @db.Uuid
+  correctionVersionId      String?           @db.Uuid
+
+  // Contre-contrôle
+  verifiedAt               DateTime?         @db.Timestamptz(3)
+  verifiedById             String?           @db.Uuid
+  verificationResult       DecisionResult?
+  verificationComment      String?
+  verificationControlId    String?           @db.Uuid
+
+  // Clôture
+  closedAt                 DateTime?         @db.Timestamptz(3)
+  closedById               String?           @db.Uuid
+  closeReason              String?
+  reopenCount              Int               @default(0)
+  updatedAt                DateTime          @updatedAt @db.Timestamptz(3)
+
+  dossier               Dossier          @relation(fields: [dossierId], references: [id])
+  step                  DossierStep      @relation(fields: [stepId], references: [id])
+  control               Control          @relation("ControlObservations", fields: [controlId], references: [id])
+  verificationControl   Control?         @relation("ControlVerifications", fields: [verificationControlId], references: [id])
+  proof                 DocumentVersion? @relation("ObservationProof", fields: [proofVersionId], references: [id])
+  correctionVersion     DocumentVersion? @relation("ObservationCorrectionVersion", fields: [correctionVersionId], references: [id])
+  correctionVersions    DocumentVersion[] @relation("ObservationCorrectionVersions")
+  raisedBy              User             @relation("ObservationRaiser", fields: [raisedById], references: [id])
+  correctionResponsible User?            @relation("ObservationCorrector", fields: [correctionResponsibleId], references: [id])
+  correctedBy           User?            @relation("ObservationCorrectedBy", fields: [correctedById], references: [id])
+  verifiedBy            User?            @relation("ObservationVerifier", fields: [verifiedById], references: [id])
+  closedBy              User?            @relation("ObservationCloser", fields: [closedById], references: [id])
+
+  @@unique([dossierId, code])
+  @@index([stepId, status])
+  @@map("observations")
 }
 
 // ============================================================================

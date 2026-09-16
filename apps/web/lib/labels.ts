@@ -1,4 +1,32 @@
-import type { AssignmentRole, AssignmentStatus, DossierStatus, EscalationTrigger, Flag, NotificationCategory, OriginCode, Priority, StepStatus } from './types';
+import type { AssignmentRole, AssignmentStatus, ControlItemResult, DossierStatus, EscalationTrigger, Flag, NotificationCategory, ObservationStatus, OriginCode, Priority, Severity, StepStatus } from './types';
+
+export const severityLabel: Record<Severity, string> = { MINEURE: 'Mineure', MAJEURE: 'Majeure', CRITIQUE: 'Critique' };
+export const severityClass: Record<Severity, string> = {
+  MINEURE: 'border-slate-200 bg-slate-50 text-slate-600',
+  MAJEURE: 'border-orange-200 bg-orange-50 text-orange-800',
+  CRITIQUE: 'border-red-200 bg-red-50 text-red-800',
+};
+export const observationStatusLabel: Record<ObservationStatus, string> = {
+  OUVERTE: 'Ouverte',
+  EN_CORRECTION: 'En correction',
+  CORRIGEE: 'Corrigée — à contre-contrôler',
+  VERIFIEE: 'Vérifiée',
+  CLOTUREE: 'Close',
+};
+export const observationStatusClass: Record<ObservationStatus, string> = {
+  OUVERTE: 'border-red-200 bg-red-50 text-red-800',
+  EN_CORRECTION: 'border-amber-200 bg-amber-50 text-amber-800',
+  CORRIGEE: 'border-violet-200 bg-violet-50 text-violet-800',
+  VERIFIEE: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  CLOTUREE: 'border-slate-200 bg-slate-100 text-slate-600',
+};
+export const itemResultLabel: Record<ControlItemResult, string> = { NON_VERIFIE: 'Non vérifié', CONFORME: 'Conforme', NON_CONFORME: 'Non conforme', NON_APPLICABLE: 'N/A' };
+
+export function fmtBytes(n: number): string {
+  if (n < 1024) return `${n} o`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} Ko`;
+  return `${(n / 1024 / 1024).toFixed(1)} Mo`;
+}
 
 export const dossierStatusLabel: Record<DossierStatus, string> = {
   EN_QUALIFICATION: 'En qualification',
@@ -148,6 +176,20 @@ export const eventTypeLabel: Record<string, string> = {
   'ESCALATION.REMINDED': 'Relance d’escalade',
   'ESCALATION.ACKNOWLEDGED': 'Escalade prise en charge',
   'ESCALATION.RESOLVED': 'Escalade résolue',
+  'DOCUMENT.CREATED': 'Document déposé',
+  'DOCUMENT.VERSION_ADDED': 'Nouvelle version de document',
+  'DOCUMENT.UPDATED': 'Document modifié',
+  'DOCUMENT.DELETED': 'Document supprimé (logique)',
+  'DOCUMENT.DOWNLOADED': 'Document téléchargé',
+  'DOCUMENT.VALIDATED': 'Version de document validée',
+  'CONTROL.STARTED': 'Contrôle démarré',
+  'CONTROL.COMPLETED': 'Contrôle terminé',
+  'CONTROL.CANCELLED': 'Contrôle annulé',
+  'OBSERVATION.CREATED': 'Observation émise',
+  'OBSERVATION.CORRECTED': 'Correction déclarée',
+  'OBSERVATION.VERIFIED': 'Correction vérifiée',
+  'OBSERVATION.REOPENED': 'Observation rouverte',
+  'OBSERVATION.CLOSED': 'Observation close',
   'AUTH.LOGIN_SUCCESS': 'Connexion',
   'AUTH.LOGIN_FAILED': 'Échec de connexion',
   'AUTH.LOGOUT': 'Déconnexion',

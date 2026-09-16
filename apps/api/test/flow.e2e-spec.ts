@@ -312,4 +312,125 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.DATABASE_URL || proces
     expect(status.body.lastRun.scanned).toBe(run.body.scanned);
     expect(status.body.email).toHaveProperty('configured');
   });
+
+  it('L4 / CA-06 — GED : dépôt, versions immuables, empreinte, téléchargement journalisé, validation', async () => {
+    const classes = await as('agent2').get('/document-classes').expect(200);
+    expect(classes.body.map((c: { code: string }) => c.code)).toContain('PLAN_TOPO');
+
+    const up = await as('agent2').post(`/dossiers/${ctx.dossierId}/documents`).field('title', 'Plan topographique').field('classCode', 'PLAN_TOPO').attach('file', Buffer.from('v1 content'), 'plan.txt').expect(201);
+    ctx.docId = up.body.id;
+    expect(up.body.versionCount).toBe(1);
+    expect(up.body.versions[0].sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(up.body.versions[0].size).toBe(10);
+
+    const v2 = await as('agent2').post(`/documents/${ctx.docId}/versions`).field('comment', 'Cartouche corrigé').attach('file', Buffer.from('v2 content'), 'plan-v2.txt').expect(201);
+    expect(v2.body.versionCount).toBe(2);
+    expect(v2.body.versions.map((v: { version: number }) => v.version)).toEqual([2, 1]);
+    expect(v2.body.versions[0].sha256).not.toBe(v2.body.versions[1].sha256);
+
+    // La version 1 reste téléchargeable telle quelle (aucun écrasement) et l'accès est journalisé.
+    const dl = await as('agent2').get(`/documents/${ctx.docId}/versions/1/download`).expect(200);
+    expect(dl.text).toBe('v1 content');
+    expect(dl.headers['content-disposition']).toContain('plan.txt');
+    const timeline = await as('chef.topo').get(`/dossiers/${ctx.dossierId}/timeline`).expect(200);
+    expect(timeline.body.map((e: { eventType: string }) => e.eventType)).toEqual(expect.arrayContaining(['DOCUMENT.CREATED', 'DOCUMENT.VERSION_ADDED', 'DOCUMENT.DOWNLOADED']));
+
+    await as('agent.yde').get(`/documents/${ctx.docId}`).expect(404); // hors périmètre
+    await as('agent1').post(`/documents/${ctx.docId}/delete`).send({ reason: 'x' }).expect(403); // pas la permission
+
+    // L'expert n'est plus désigné sur une étape active : hors périmètre. Le propriétaire (chef de service) valide.
+    await as('expert').post(`/documents/${ctx.docId}/versions/2/validate`).send({}).expect(404);
+    const val = await as('chef.topo').post(`/documents/${ctx.docId}/versions/2/validate`).send({ comment: 'Conforme' }).expect(201);
+    expect(val.body.versions[0].validatedAt).toBeTruthy();
+    expect(val.body.versions[0].validatedBy.email).toBe(`chef.topo@${DOMAIN}`);
+    await as('chef.topo').post(`/documents/${ctx.docId}/delete`).send({ reason: 'Doublon' }).expect(409); // version validée : suppression interdite
+  });
+
+  it('L4 / CA-05 / RM-007 / RM-012 — contrôle structuré, observation, correction rattachée, contre-contrôle, prérequis de clôture', async () => {
+    // Nouveau dossier LEVE_TOPO (étape 1 : contrôle + validation requis) avec un client dédié.
+    const client = (await as('admin').post('/clients').send({ type: 'PERSONNE_PHYSIQUE', name: 'E2E-L4', firstName: `Run-${Date.now()}` }).expect(201)).body;
+    const service = (await as('chef.topo').get('/service-types').expect(200)).body.find((s: { code: string }) => s.code === 'LEVE_TOPO');
+    const branch = (await as('chef.topo').get('/branches').expect(200)).body.find((b: { code: string }) => b.code === 'SG');
+    const created = await as('chef.topo').post('/dossiers').send({ title: 'E2E L4 — contrôle qualité', clientId: client.id, serviceTypeId: service.id, branchId: branch.id, orgUnitId: ctx.unitId, origin: { code: 'CLIENT', channel: 'E-mail' } }).expect(201);
+    const dossierId = created.body.id;
+    for (const item of created.body.checklist) await as('chef.topo').patch(`/dossiers/${dossierId}/checklist/${item.id}`).send({ checked: true }).expect(200);
+    const q = await as('chef.topo').post(`/dossiers/${dossierId}/qualify`).send({ executantId: ctx.agent1Id }).expect(201);
+    const step1 = q.body.steps[0];
+    const execA = step1.assignments[0];
+    const controle = (await as('chef.topo').get('/users?q=controle').expect(200)).body.items[0];
+    const expert = (await as('chef.topo').get('/users?q=expert').expect(200)).body.items[0];
+    await as('chef.topo').post(`/dossiers/${dossierId}/steps/${step1.id}/assignments`).send({ userId: controle.id, role: 'CONTROLEUR' }).expect(201);
+    await as('chef.topo').post(`/dossiers/${dossierId}/steps/${step1.id}/assignments`).send({ userId: expert.id, role: 'VALIDEUR' }).expect(201);
+    for (const action of ['RECEIVE', 'START', 'SUBMIT']) await as('agent1').post(`/assignments/${execA.id}/transition`).send({ action }).expect(201);
+
+    // Cycle 1 : session de contrôle avec la checklist de l'étape REALISATION.
+    const c1 = await as('controle').post(`/assignments/${execA.id}/controls`).send({}).expect(201);
+    expect(c1.body.cycle).toBe(1);
+    expect(c1.body.checklist.code).toBe('CTRL-REALISATION');
+    expect(c1.body.items).toHaveLength(3);
+    await as('controle').post(`/controls/${c1.body.id}/complete`).send({}).expect(409); // critères obligatoires non vérifiés
+    const [i1, i2, i3] = c1.body.items;
+    await as('controle').put(`/controls/${c1.body.id}/items`).send([{ id: i1.id, result: 'CONFORME' }, { id: i2.id, result: 'NON_CONFORME', comment: 'Rattachement absent' }, { id: i3.id, result: 'NON_APPLICABLE' }]).expect(200);
+
+    // Observation critique : preuve documentaire obligatoire.
+    await as('controle').post(`/controls/${c1.body.id}/observations`).send({ description: 'Pas de rattachement géodésique', severity: 'CRITIQUE', itemId: i2.id }).expect(400);
+    const proof = await as('controle').post(`/dossiers/${dossierId}/documents`).field('title', 'Capture GNSS').field('classCode', 'RAPPORT_CONTROLE').attach('file', Buffer.from('preuve'), 'preuve.txt').expect(201);
+    const obs = await as('controle').post(`/controls/${c1.body.id}/observations`).send({ description: 'Pas de rattachement géodésique', severity: 'CRITIQUE', itemId: i2.id, proofVersionId: proof.body.versions[0].id }).expect(201);
+    expect(obs.body.code).toMatch(/^NC-SG-\d{4}-\d{5}-001$/);
+    expect(obs.body.status).toBe('OUVERTE');
+    expect(obs.body.correctionResponsible.id).toBe(ctx.agent1Id);
+
+    const done1 = await as('controle').post(`/controls/${c1.body.id}/complete`).send({}).expect(201);
+    expect(done1.body.status).toBe('TERMINE');
+    expect(done1.body.result).toBe('NON_CONFORME');
+    expect(done1.body.decisionId).toBeTruthy();
+    expect((await as('agent1').get(`/assignments/${execA.id}`).expect(200)).body.status).toBe('A_CORRIGER');
+
+    // Correction : re-soumission bloquée tant que l'observation critique n'est pas corrigée (RM-007).
+    await as('agent1').post(`/assignments/${execA.id}/transition`).send({ action: 'START' }).expect(201);
+    const blocked = await as('agent1').post(`/assignments/${execA.id}/transition`).send({ action: 'SUBMIT' }).expect(409);
+    expect(blocked.body.error).toBe('OBSERVATIONS_OPEN');
+    const fix = await as('agent1').post(`/dossiers/${dossierId}/documents`).field('title', 'Notes de calcul rattachées').field('classCode', 'CALCULS').field('correctionOfObservationId', obs.body.id).attach('file', Buffer.from('calculs v1'), 'calculs.txt').expect(201);
+    expect(fix.body.versions[0].correctionOf.code).toBe(obs.body.code);
+    expect((await as('agent1').get(`/dossiers/${dossierId}/observations`).expect(200)).body[0].status).toBe('EN_CORRECTION');
+    const corrected = await as('agent1').post(`/observations/${obs.body.id}/correct`).send({ action: 'Rattachement recalculé sur le point géodésique CM-12', documentVersionId: fix.body.versions[0].id }).expect(201);
+    expect(corrected.body.status).toBe('CORRIGEE');
+    expect(corrected.body.correctionVersion.document.title).toBe('Notes de calcul rattachées');
+    expect((await as('agent1').post(`/assignments/${execA.id}/transition`).send({ action: 'SUBMIT' }).expect(201)).body.status).toBe('A_CONTROLER');
+
+    // Cycle 2 : contre-contrôle obligatoire avant clôture du contrôle ; PN-04 sur la vérification.
+    const c2 = await as('controle').post(`/assignments/${execA.id}/controls`).send({}).expect(201);
+    expect(c2.body.cycle).toBe(2);
+    expect(c2.body.pendingVerifications.map((o: { code: string }) => o.code)).toEqual([obs.body.code]);
+    await as('controle').put(`/controls/${c2.body.id}/items`).send(c2.body.items.map((i: { id: string }) => ({ id: i.id, result: 'CONFORME' }))).expect(200);
+    expect((await as('controle').post(`/controls/${c2.body.id}/complete`).send({}).expect(409)).body.error).toBe('VERIFICATIONS_PENDING');
+    await as('agent1').post(`/observations/${obs.body.id}/verify`).send({ result: 'CONFORME' }).expect(403);
+    const verified = await as('controle').post(`/observations/${obs.body.id}/verify`).send({ result: 'CONFORME', controlId: c2.body.id }).expect(201);
+    expect(verified.body.status).toBe('VERIFIEE');
+    const done2 = await as('controle').post(`/controls/${c2.body.id}/complete`).send({ comment: 'Corrections vérifiées' }).expect(201);
+    expect(done2.body.result).toBe('CONFORME');
+    expect((await as('agent1').get(`/assignments/${execA.id}`).expect(200)).body.status).toBe('EN_VALIDATION');
+    await as('expert').post(`/assignments/${execA.id}/validate`).send({ result: 'VALIDE' }).expect(201);
+
+    // RM-012 : la dernière étape ne peut pas clore le dossier sans le plan topographique exigé par la prestation.
+    const d = await as('chef.topo').get(`/dossiers/${dossierId}`).expect(200);
+    const step2 = d.body.steps[1];
+    expect(step2.status).toBe('ACTIVE');
+    const check = await as('chef.topo').get(`/dossiers/${dossierId}/closure-check`).expect(200);
+    expect(check.body.ready).toBe(false);
+    expect(check.body.missingDocuments.map((m: { code: string }) => m.code)).toEqual(['PLAN_TOPO']);
+    const exec2 = await as('chef.topo').post(`/dossiers/${dossierId}/steps/${step2.id}/assignments`).send({ userId: ctx.agent1Id, role: 'EXECUTANT' }).expect(201);
+    for (const action of ['RECEIVE', 'START']) await as('agent1').post(`/assignments/${exec2.body.id}/transition`).send({ action }).expect(201);
+    const refused = await as('agent1').post(`/assignments/${exec2.body.id}/transition`).send({ action: 'SUBMIT' }).expect(409);
+    expect(refused.body.error).toBe('CLOSURE_PREREQUISITES');
+    expect((await as('agent1').get(`/assignments/${exec2.body.id}`).expect(200)).body.status).toBe('EN_COURS'); // rien n'a été enregistré
+    await as('agent1').post(`/dossiers/${dossierId}/documents`).field('title', 'Plan topographique définitif').field('classCode', 'PLAN_TOPO').attach('file', Buffer.from('plan final'), 'plan.txt').expect(201);
+    expect((await as('chef.topo').get(`/dossiers/${dossierId}/closure-check`).expect(200)).body.ready).toBe(true);
+    await as('agent1').post(`/assignments/${exec2.body.id}/transition`).send({ action: 'SUBMIT' }).expect(201);
+    expect((await as('chef.topo').get(`/dossiers/${dossierId}`).expect(200)).body.status).toBe('TERMINE');
+
+    const controls = await as('chef.topo').get(`/dossiers/${dossierId}/controls`).expect(200);
+    expect(controls.body.map((c: { cycle: number; result: string }) => `${c.cycle}:${c.result}`).sort()).toEqual(['1:NON_CONFORME', '2:CONFORME']);
+    expect((await as('auditeur').get('/audit/verify').expect(200)).body.ok).toBe(true);
+  });
 });

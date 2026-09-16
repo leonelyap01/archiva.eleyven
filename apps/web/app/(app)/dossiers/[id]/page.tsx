@@ -6,6 +6,8 @@ import { Check, ClipboardList, Clock3, FileText, MapPin, Plus, ShieldCheck, User
 import { useParams, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { AssignmentActions } from '@/components/assignment-actions';
+import { DossierDocuments } from '@/components/dossier-documents';
+import { DossierQuality } from '@/components/dossier-quality';
 import { useToast } from '@/components/toast';
 import { AssignmentStatusBadge, Avatar, Card, DossierStatusBadge, DueDate, Empty, ErrorBox, Field, Modal, PageHeader, PriorityBadge, Skeleton, Stepper, Tabs, UserChip } from '@/components/ui';
 import { api, qs } from '@/lib/api';
@@ -64,10 +66,12 @@ function DossierView() {
         </div>
       </Card>
 
-      <Tabs current={tab} hrefFor={(k) => `/dossiers/${id}${qs({ tab: k })}`} tabs={[{ key: 'synthese', label: 'Synthèse' }, { key: 'workflow', label: 'Workflow & responsabilités', count: x.steps.reduce((n, s) => n + s.assignments.length, 0) }, { key: 'timeline', label: 'Chronologie' }]} />
+      <Tabs current={tab} hrefFor={(k) => `/dossiers/${id}${qs({ tab: k })}`} tabs={[{ key: 'synthese', label: 'Synthèse' }, { key: 'workflow', label: 'Workflow & responsabilités', count: x.steps.reduce((n, s) => n + s.assignments.filter((a) => a.active).length, 0) }, { key: 'documents', label: 'Documents' }, { key: 'qualite', label: 'Qualité' }, { key: 'timeline', label: 'Chronologie' }]} />
 
       {tab === 'synthese' && <Synthese x={x} canEdit={open && can('dossier.update')} onChecklist={(itemId, checked) => act.mutate({ path: `/dossiers/${id}/checklist/${itemId}`, method: 'PATCH', body: { checked } })} onAdd={(label) => act.mutate({ path: `/dossiers/${id}/checklist`, body: { label, mandatory: true } })} />}
       {tab === 'workflow' && <Workflow x={x} canAssign={x.status === 'EN_COURS' && can('workflow.assign')} userOptions={userOptions} onDone={refresh} onAssign={(stepId, body) => act.mutate({ path: `/dossiers/${id}/steps/${stepId}/assignments`, body })} onResponsible={(stepId, userId) => act.mutate({ path: `/steps/${stepId}/responsible`, method: 'PUT', body: { userId } })} />}
+      {tab === 'documents' && <DossierDocuments dossierId={id} steps={x.steps} open={open} />}
+      {tab === 'qualite' && <DossierQuality dossier={x} />}
       {tab === 'timeline' && <Timeline id={id} />}
 
       <Modal title="Valider la qualification" description={`Le dossier passe en production : l’étape 1 « ${x.steps[0]?.name} » est activée avec un responsable et une échéance calculée sur son SLA.`} open={modal === 'qualify'} onClose={() => setModal(null)}

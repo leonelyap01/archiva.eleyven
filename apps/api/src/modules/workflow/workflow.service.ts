@@ -5,6 +5,7 @@ import { PrismaService, Tx } from '../../common/prisma/prisma.service';
 import { userPublicSelect } from '../../common/selects';
 import { AuthUser, hasPermission } from '../auth/auth.types';
 import { NotificationsService } from '../notifications/notifications.service';
+import { blockingObservations, ClosureCheck, evaluateClosure, parseSeverity } from '../quality/quality-rules';
 import { ScopeService } from '../scope/scope.service';
 import { SettingsService } from '../settings/settings.service';
 import { applyDecision, applyTransition, TERMINAL_STATUSES, TransitionAction, TransitionError, TransitionResult } from './assignment-transitions';
@@ -22,7 +23,7 @@ const assignmentInclude = {
   user: { select: userPublicSelect },
   assignedBy: { select: userPublicSelect },
   step: { select: { id: true, position: true, code: true, name: true, status: true, requiresControl: true, requiresValidation: true, segregationOfDuties: true, dueAt: true, responsibleId: true } },
-  dossier: { select: { id: true, reference: true, title: true, status: true, priority: true, urgent: true, ownerId: true, dueAt: true } },
+  dossier: { select: { id: true, reference: true, title: true, status: true, priority: true, urgent: true, ownerId: true, dueAt: true, serviceTypeId: true } },
 } satisfies Prisma.AssignmentInclude;
 
 type AssignmentFull = Prisma.AssignmentGetPayload<{ include: typeof assignmentInclude }>;
@@ -241,6 +242,12 @@ export class WorkflowService {
     } catch (e) {
       throw toHttp(e);
     }
+    // RM-007 : pas de re-soumission tant que des observations bloquantes ne sont pas corrigées.
+    if (action === 'SUBMIT' && a.returnedAt && (await this.settings.get<boolean>('quality.block_submit_on_open_observations')) !== false) {
+      const open = await this.prisma.observation.findMany({ where: { stepId: a.stepId, status: { in: ['OUVERTE', 'EN_CORRECTION'] } }, select: { code: true, severity: true, status: true } });
+      const blockers = blockingObservations(open, parseSeverity(await this.settings.get('quality.blocking_severity')));
+      if (blockers.length) throw new ConflictException({ error: 'OBSERVATIONS_OPEN', message: 'Des observations bloquantes ne sont pas corrigées', observations: blockers.map((o) => o.code) });
+    }
     return this.prisma.$transaction(async (tx) => {
       const updated = await this.persistTransition(tx, actor, a, result, reason ?? comment ?? null, action);
       const link = `/dossiers/${a.dossierId}?tab=workflow`;
@@ -262,7 +269,12 @@ export class WorkflowService {
 
   /** Décision de contrôle ou de validation par un tiers habilité (PN-04, RM-006, RM-014). */
   async decide(actor: AuthUser, assignmentId: string, type: DecisionType, result: DecisionResult, comment?: string | null) {
-    const a = await this.loadActive(actor, assignmentId);
+    return this.prisma.$transaction(async (tx) => (await this.decideInTx(tx, actor, assignmentId, type, result, comment ?? null)).assignment);
+  }
+
+  /** Vérifie qu'un acteur peut contrôler / valider l'affectation : permission, PN-04, désignation sur l'étape ou hiérarchie. */
+  async assertReviewer(actor: AuthUser, assignmentId: string, type: DecisionType, db: Tx | PrismaService = this.prisma): Promise<AssignmentFull> {
+    const a = await this.loadActive(actor, assignmentId, db);
     const permission = type === 'CONTROLE' ? 'workflow.control' : 'workflow.validate';
     if (!hasPermission(actor, permission)) throw new ForbiddenException({ error: 'FORBIDDEN', message: `Permission ${permission} requise` });
     if (a.step.segregationOfDuties && a.userId === actor.id) {
@@ -270,17 +282,22 @@ export class WorkflowService {
     }
     const eligible =
       a.step.responsibleId === actor.id ||
-      (await this.prisma.assignment.count({ where: { stepId: a.stepId, userId: actor.id, active: true, role: type === 'CONTROLE' ? 'CONTROLEUR' : 'VALIDEUR' } })) > 0 ||
+      (await db.assignment.count({ where: { stepId: a.stepId, userId: actor.id, active: true, role: type === 'CONTROLE' ? 'CONTROLEUR' : 'VALIDEUR' } })) > 0 ||
       (await this.scope.supervises(actor, a.userId));
     if (!eligible) throw new ForbiddenException({ error: 'NOT_ELIGIBLE', message: "Vous n'êtes ni désigné sur cette étape ni supérieur de l'exécutant" });
+    return a;
+  }
 
+  /** Décision dans une transaction appelante (utilisée par le contrôle qualité structuré, M07). */
+  async decideInTx(tx: Tx, actor: AuthUser, assignmentId: string, type: DecisionType, result: DecisionResult, comment: string | null): Promise<{ assignment: AssignmentFull; decisionId: string }> {
+    const a = await this.assertReviewer(actor, assignmentId, type, tx);
     let outcome: TransitionResult;
     try {
       outcome = applyDecision(a, type, result, a.step, comment ?? undefined, new Date());
     } catch (e) {
       throw toHttp(e);
     }
-    return this.prisma.$transaction(async (tx) => {
+    const run = async () => {
       const cycle = a.correctionCycles + 1;
       const decision = await tx.stepDecision.create({
         data: { dossierId: a.dossierId, stepId: a.stepId, assignmentId: a.id, type, result, actorId: actor.id, comment: comment ?? null, cycle },
@@ -311,8 +328,30 @@ export class WorkflowService {
         updated = await this.persistTransition(tx, actor, updated, { status: 'TERMINE', data: { completedAt: now, lastActivityAt: now }, terminal: true }, null, 'AUTO');
       }
       if (outcome.terminal) await this.onAssignmentTerminated(tx, actor, updated);
-      return tx.assignment.findUniqueOrThrow({ where: { id: a.id }, include: assignmentInclude });
-    });
+      return { assignment: await tx.assignment.findUniqueOrThrow({ where: { id: a.id }, include: assignmentInclude }), decisionId: decision.id };
+    };
+    return run();
+  }
+
+  /** Prérequis de clôture du dossier (RM-012) : documents exigés par la prestation et observations bloquantes. */
+  async closureCheck(user: AuthUser, dossierId: string): Promise<ClosureCheck> {
+    await this.scope.assertDossierAccess(user, dossierId);
+    return this.evaluateClosure(this.prisma, dossierId);
+  }
+
+  private async evaluateClosure(db: Tx | PrismaService, dossierId: string): Promise<ClosureCheck> {
+    const dossier = await db.dossier.findUniqueOrThrow({ where: { id: dossierId }, select: { serviceType: { select: { requiredDocumentClassCodes: true } } } });
+    const codes = dossier.serviceType.requiredDocumentClassCodes;
+    const classes = codes.length ? await db.documentClass.findMany({ where: { code: { in: codes } }, select: { code: true, name: true } }) : [];
+    const present = await db.document.findMany({ where: { dossierId, deletedAt: null, versionCount: { gt: 0 } }, select: { class: { select: { code: true } } } });
+    const observations = await db.observation.findMany({ where: { dossierId }, select: { code: true, severity: true, status: true } });
+    const rules = {
+      requireDocuments: (await this.settings.get<boolean>('closure.require_documents')) !== false,
+      blockOnOpenObservations: (await this.settings.get<boolean>('closure.block_on_open_observations')) !== false,
+      blockingSeverity: parseSeverity(await this.settings.get('quality.blocking_severity')),
+    };
+    const required = codes.map((c) => classes.find((k) => k.code === c) ?? { code: c, name: c });
+    return evaluateClosure(required, present.map((d) => d.class.code), observations, rules);
   }
 
   /** Annule toutes les affectations et étapes actives d'un dossier (annulation de dossier). */
@@ -435,14 +474,18 @@ export class WorkflowService {
     // RM-012 : toutes les étapes sont terminées → clôture du dossier (prérequis qualité/GED/facturation : lots L4/L5).
     const remaining = await tx.dossierStep.count({ where: { dossierId: step.dossierId, status: { in: ['ACTIVE', 'A_VENIR'] } } });
     if (remaining === 0 && dossier.status === 'EN_COURS') {
+      const closure = await this.evaluateClosure(tx, dossier.id);
+      if (!closure.ready) {
+        throw new ConflictException({ error: 'CLOSURE_PREREQUISITES', message: 'Prérequis de clôture non satisfaits (RM-012) : documents exigés ou observations bloquantes', missingDocuments: closure.missingDocuments, blockingObservations: closure.blockingObservations });
+      }
       await tx.dossier.update({ where: { id: dossier.id }, data: { status: 'TERMINE', closedAt: now, lastActivityAt: now, version: { increment: 1 } } });
       await this.events.append(tx, { eventType: EventTypes.DOSSIER_CLOSED, entityType: 'DOSSIER', entityId: dossier.id, dossierId: dossier.id, oldState: { status: 'EN_COURS' }, newState: { status: 'TERMINE' } });
       await this.notifications.notify(tx, { userIds: [dossier.ownerId, dossier.createdById], excludeUserId: actor.id, category: 'DOSSIER', type: 'DOSSIER.CLOSED', title: `Dossier terminé — ${dossier.reference}`, body: dossier.title, link: `/dossiers/${dossier.id}`, dossierId: dossier.id });
     }
   }
 
-  private async loadActive(actor: AuthUser, assignmentId: string): Promise<AssignmentFull> {
-    const a = await this.prisma.assignment.findUnique({ where: { id: assignmentId }, include: assignmentInclude });
+  private async loadActive(actor: AuthUser, assignmentId: string, db: Tx | PrismaService = this.prisma): Promise<AssignmentFull> {
+    const a = await db.assignment.findUnique({ where: { id: assignmentId }, include: assignmentInclude });
     if (!a) throw new NotFoundException({ error: 'NOT_FOUND', message: 'Affectation introuvable' });
     await this.scope.assertDossierAccess(actor, a.dossierId);
     if (!a.active) throw new ConflictException({ error: 'ASSIGNMENT_INACTIVE', message: 'Affectation remplacée ou close' });
