@@ -69,12 +69,19 @@ export class LlmService {
   }
 }
 
+const aliases = (names: (string | null | undefined)[]) =>
+  [...new Set(names.filter((n): n is string => !!n && n.trim().length > 2))].sort((a, b) => b.length - a.length).map((n, i) => [n, `[PERSONNE ${i + 1}]`] as const);
+
 /** Remplace les identités (clients, personnes) par des libellés neutres avant tout envoi externe. */
 export function pseudonymize(text: string, names: (string | null | undefined)[]): string {
   let out = text;
-  const list = [...new Set(names.filter((n): n is string => !!n && n.trim().length > 2))].sort((a, b) => b.length - a.length);
-  list.forEach((n, i) => {
-    out = out.split(n).join(`[PERSONNE ${i + 1}]`);
-  });
+  for (const [n, alias] of aliases(names)) out = out.split(n).join(alias);
   return out.replace(/\+?225[\s\d]{8,}/g, '[TÉLÉPHONE]').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[E-MAIL]');
+}
+
+/** Rétablit localement, dans la réponse reçue, les noms remplacés avant l'envoi. */
+export function restoreNames(text: string, names: (string | null | undefined)[]): string {
+  let out = text;
+  for (const [n, alias] of aliases(names)) out = out.split(alias).join(n);
+  return out;
 }

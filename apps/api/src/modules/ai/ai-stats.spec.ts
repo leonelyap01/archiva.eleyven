@@ -1,7 +1,7 @@
 import { deflateRawSync, deflateSync } from 'node:zlib';
 import { BriefItem, deviationPercent, findDuplicateClients, findDuplicateDossiers, inCoteDIvoire, prioritize, renderBrief } from './ai-rules';
 import { adjustProbability, exceedanceProbability, linearTrend, median, normalizeLandRef, projectCost, quantile, riskLevel, scoreCandidate, similarity } from './ai-stats';
-import { pseudonymize } from './llm.service';
+import { pseudonymize, restoreNames } from './llm.service';
 import { extractText, pdfToText, readZipEntry } from './text-extract';
 import { expandQuery } from './thesaurus';
 
@@ -126,6 +126,7 @@ describe('ai-rules — doublons, incohérences, synthèse', () => {
     const out = pseudonymize('Client Kouakou Joseph, tél. +225 07 00 00 00 01, jkouakou@mail.ci — Kouakou Joseph valide.', ['Kouakou Joseph', 'Kouakou']);
     expect(out).not.toMatch(/Kouakou|07 00|@mail/);
     expect(out).toContain('[PERSONNE 1]');
+    expect(restoreNames('Relancer [PERSONNE 1] (dossier de [PERSONNE 2]).', ['Kouakou Joseph', 'Kouakou'])).toBe('Relancer Kouakou Joseph (dossier de Kouakou).');
   });
 });
 

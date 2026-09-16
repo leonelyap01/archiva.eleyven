@@ -7,7 +7,7 @@ import { ScopeService } from '../scope/scope.service';
 import { TERMINAL_STATUSES } from '../workflow/assignment-transitions';
 import { AiInsightsService } from './ai-insights.service';
 import { median, round1, scoreCandidate } from './ai-stats';
-import { LlmService, pseudonymize } from './llm.service';
+import { LlmService, pseudonymize, restoreNames } from './llm.service';
 
 const H = 3_600_000;
 const D = 24 * H;
@@ -109,13 +109,18 @@ export class AiAssistService {
     let narrative: string | null = null;
     const llmEnabled = await this.llm.enabled();
     if (opts.narrative && llmEnabled) {
-      const safe = pseudonymize(text, [`${d.client.name}${d.client.firstName ? ` ${d.client.firstName}` : ''}`, d.client.name, d.client.phone]);
+      // Minimisation : clients et collaborateurs sont remplacés par des libellés neutres avant l'envoi.
+      const people = [d.owner, ...d.steps.flatMap((st) => [st.responsible, ...st.assignments.map((x) => x.user)])].filter((u): u is { firstName: string; lastName: string } => !!u);
+      const names = [`${d.client.name}${d.client.firstName ? ` ${d.client.firstName}` : ''}`, d.client.name, d.client.phone, ...people.map((u) => name(u))];
+      const safe = pseudonymize(text, names);
       narrative = await this.llm.complete({
         purpose: 'DOSSIER_SUMMARY',
         dossierId,
-        system: 'Tu es l’assistant d’un cabinet de géomètres-experts en Côte d’Ivoire. Rédige en français un résumé clair (5 à 8 phrases) pour un responsable, à partir UNIQUEMENT des faits fournis. N’invente rien, ne donne aucun avis juridique ni décision professionnelle, conserve les montants et dates tels quels.',
+        system: 'Tu es l’assistant d’un cabinet de géomètres-experts en Côte d’Ivoire. Rédige en français un résumé clair (5 à 8 phrases) pour un responsable, à partir UNIQUEMENT des faits fournis. Texte brut en un ou deux paragraphes : pas de titre, pas de Markdown, pas de listes. N’invente rien, ne donne aucun avis juridique ni décision professionnelle, conserve les montants, dates et libellés entre crochets tels quels.',
         prompt: `Faits du dossier ${d.reference} :\n\n${safe}`,
       });
+      // Les noms ne quittent pas la plateforme : ils sont rétablis localement dans la réponse.
+      if (narrative) narrative = restoreNames(narrative, names);
     }
     return { dossierId, reference: d.reference, generatedAt: now, sections, text, narrative, llm: { available: llmEnabled }, disclaimer: DISCLAIMER, risk: risks[0] ?? null };
   }
