@@ -24,6 +24,8 @@ export interface CreateDocumentInput {
   description?: string | null;
   confidential?: boolean;
   stepId?: string | null;
+  /** Plan rattaché à un objet foncier du dossier (CDC §16). */
+  landObjectId?: string | null;
   correctionOfObservationId?: string | null;
   comment?: string | null;
 }
@@ -37,6 +39,7 @@ const versionInclude = {
 export const documentInclude = {
   class: { select: refSelect },
   step: { select: { id: true, position: true, name: true } },
+  landObject: { select: { id: true, reference: true, type: true, name: true } },
   createdBy: { select: userPublicSelect },
   deletedBy: { select: userPublicSelect },
   versions: { orderBy: { version: 'desc' }, include: versionInclude },
@@ -112,11 +115,12 @@ export class DocumentsService {
       if (!step) throw new BadRequestException({ error: 'INVALID_STEP', message: 'Étape inexistante pour ce dossier' });
     }
     const observation = await this.resolveObservation(dossierId, input.correctionOfObservationId);
+    await this.assertLandObject(dossierId, input.landObjectId);
     const dossier = await this.prisma.dossier.findUniqueOrThrow({ where: { id: dossierId }, select: { reference: true, title: true } });
 
     return this.prisma.$transaction(async (tx) => {
       const doc = await tx.document.create({
-        data: { dossierId, stepId: input.stepId ?? null, classId: cls.id, title: input.title, description: input.description ?? null, confidential: input.confidential ?? cls.confidentialByDefault, createdById: user.id, versionCount: 1 },
+        data: { dossierId, stepId: input.stepId ?? null, classId: cls.id, landObjectId: input.landObjectId ?? null, title: input.title, description: input.description ?? null, confidential: input.confidential ?? cls.confidentialByDefault, createdById: user.id, versionCount: 1 },
       });
       const version = await this.storeVersion(tx, doc.id, dossierId, 1, file, user, input.comment ?? null, observation?.id ?? null);
       await tx.dossier.update({ where: { id: dossierId }, data: { lastActivityAt: new Date() } });
@@ -159,19 +163,23 @@ export class DocumentsService {
     });
   }
 
-  async update(user: AuthUser, id: string, patch: { title?: string; description?: string | null; classCode?: string; confidential?: boolean }) {
+  async update(user: AuthUser, id: string, patch: { title?: string; description?: string | null; classCode?: string; confidential?: boolean; landObjectId?: string | null }) {
     const doc = await this.get(user, id);
     if (doc.deletedAt) throw new ConflictException({ error: 'DOCUMENT_DELETED', message: 'Document supprimé' });
     const data: Prisma.DocumentUpdateInput = {};
     if (patch.title !== undefined) data.title = patch.title;
     if (patch.description !== undefined) data.description = patch.description;
     if (patch.confidential !== undefined) data.confidential = patch.confidential;
+    if (patch.landObjectId !== undefined) {
+      await this.assertLandObject(doc.dossierId, patch.landObjectId);
+      data.landObject = patch.landObjectId ? { connect: { id: patch.landObjectId } } : { disconnect: true };
+    }
     if (patch.classCode) {
       const cls = await this.prisma.documentClass.findFirst({ where: { code: patch.classCode.toUpperCase(), active: true } });
       if (!cls) throw new BadRequestException({ error: 'INVALID_CLASS', message: 'Classe documentaire inexistante ou inactive' });
       data.class = { connect: { id: cls.id } };
     }
-    const diff = diffStates({ title: doc.title, description: doc.description, confidential: doc.confidential, classCode: doc.class.code }, { ...patch, classCode: patch.classCode?.toUpperCase() });
+    const diff = diffStates({ title: doc.title, description: doc.description, confidential: doc.confidential, classCode: doc.class.code, landObjectId: doc.landObjectId }, { ...patch, classCode: patch.classCode?.toUpperCase() });
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.document.update({ where: { id }, data, include: documentInclude });
       await this.events.append(tx, { eventType: EventTypes.DOCUMENT_UPDATED, entityType: 'DOCUMENT', entityId: id, dossierId: doc.dossierId, oldState: diff.old, newState: diff.new });
@@ -233,6 +241,13 @@ export class DocumentsService {
     if (!file || !file.buffer?.length) throw new BadRequestException({ error: 'FILE_REQUIRED', message: 'Fichier manquant (champ « file »)' });
     const max = await this.settings.getNumber('documents.max_size_mb');
     if (file.size > max * 1024 * 1024) throw new PayloadTooLargeException({ error: 'FILE_TOO_LARGE', message: `Fichier trop volumineux (max ${max} Mo)` });
+  }
+
+  /** Un plan ne peut être rattaché qu'à un objet foncier lié au dossier. */
+  private async assertLandObject(dossierId: string, landObjectId?: string | null): Promise<void> {
+    if (!landObjectId) return;
+    const link = await this.prisma.dossierLandObject.findUnique({ where: { dossierId_landObjectId: { dossierId, landObjectId } } });
+    if (!link) throw new BadRequestException({ error: 'INVALID_LAND_OBJECT', message: 'Objet foncier non lié à ce dossier' });
   }
 
   private async resolveObservation(dossierId: string, observationId?: string | null) {

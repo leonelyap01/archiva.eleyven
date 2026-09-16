@@ -29,6 +29,10 @@ export const DEFAULT_SETTINGS: Record<string, { value: unknown; description: str
   'billing.default_tax_rate': { value: 19.25, description: 'Taux de TVA par défaut des factures (%)' },
   'billing.default_due_days': { value: 30, description: 'Délai de paiement par défaut (jours après émission)' },
   'billing.currency': { value: 'XAF', description: 'Devise des factures (code ISO)' },
+  'sig.default_lat': { value: 4.05, description: 'Latitude du centre de carte par défaut' },
+  'sig.default_lng': { value: 9.7, description: 'Longitude du centre de carte par défaut' },
+  'sig.default_zoom': { value: 12, description: 'Niveau de zoom initial de la carte' },
+  'sig.import_max_features': { value: 500, description: 'Nombre maximal d’entités par import GeoJSON' },
 };
 
 @Injectable()

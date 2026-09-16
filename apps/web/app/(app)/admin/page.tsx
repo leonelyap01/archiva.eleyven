@@ -8,7 +8,7 @@ import { useToast } from '@/components/toast';
 import { Card, Empty, ErrorBox, Field, Modal, PageHeader, Skeleton, Tabs, Toggle, UserChip } from '@/components/ui';
 import { api, qs } from '@/lib/api';
 import { costKindLabel, fmtDateTime, relativeTime, severityClass, severityLabel } from '@/lib/labels';
-import type { ControlChecklist, CostCategory, CostKind, DocumentClass, HierarchyLevel, Paged, Ref, Severity, UserPublic } from '@/lib/types';
+import type { ControlChecklist, CostCategory, CostKind, DocumentClass, HierarchyLevel, MapLayer, Paged, Ref, Severity, UserPublic } from '@/lib/types';
 
 type Tab = 'users' | 'clients' | 'referentials' | 'settings' | 'monitoring';
 interface UserRow extends UserPublic { hierarchyLevel: HierarchyLevel; matricule?: string | null; deactivatedAt?: string | null; lastLoginAt?: string | null; orgUnit?: Ref | null; branch?: Ref | null; manager?: { firstName: string; lastName: string } | null; roles: { role: { code: string; name: string } }[] }
@@ -156,6 +156,10 @@ function Referentials() {
   const workflows = useQuery({ queryKey: ['workflow-templates'], queryFn: () => api<(Ref & { steps: { id: string; position: number; name: string; slaHours?: number | null; requiresControl: boolean; requiresValidation: boolean }[] })[]>('/workflow-templates') });
   const classes = useQuery({ queryKey: ['document-classes', 'all'], queryFn: () => api<DocumentClass[]>('/document-classes?includeInactive=true') });
   const costCats = useQuery({ queryKey: ['cost-categories', 'all'], queryFn: () => api<CostCategory[]>('/cost-categories?includeInactive=true') });
+  const layers = useQuery({ queryKey: ['map-layers', 'all'], queryFn: () => api<MapLayer[]>('/map-layers?includeInactive=true') });
+  const [ly, setLy] = useState<Record<string, string>>({ base: 'true' });
+  const createLayer = useMutation({ mutationFn: () => api('/map-layers', { method: 'POST', json: { code: ly.code, name: ly.name, url: ly.url, attribution: ly.attribution || undefined, isBaseLayer: ly.base === 'true', position: layers.data?.length ?? 0 } }), onSuccess: () => { setLy({ base: 'true' }); qc.invalidateQueries({ queryKey: ['map-layers'] }); qc.invalidateQueries({ queryKey: ['map'] }); toast.success('Couche créée'); }, onError: (e) => toast.error(e) });
+  const toggleLayer = useMutation({ mutationFn: ({ id, active }: { id: string; active: boolean }) => api(`/map-layers/${id}`, { method: 'PATCH', json: { active } }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['map-layers'] }); qc.invalidateQueries({ queryKey: ['map'] }); }, onError: (e) => toast.error(e) });
   const [cc, setCc] = useState<Record<string, string>>({ kind: 'AUTRE' });
   const createCostCat = useMutation({ mutationFn: () => api('/cost-categories', { method: 'POST', json: { code: cc.code, name: cc.name, kind: cc.kind } }), onSuccess: () => { setCc({ kind: 'AUTRE' }); qc.invalidateQueries({ queryKey: ['cost-categories'] }); toast.success('Catégorie créée'); }, onError: (e) => toast.error(e) });
   const checklists = useQuery({ queryKey: ['control-checklists'], queryFn: () => api<ControlChecklist[]>('/control-checklists?includeInactive=true') });
@@ -203,6 +207,21 @@ function Referentials() {
           <button className="btn-primary" disabled={createCostCat.isPending}><Plus className="h-4 w-4" /> Catégorie</button>
         </form>
       </Card>
+      <Card title="Couches cartographiques" subtitle="Fonds de plan (XYZ) et superpositions affichés sur la carte SIG (CDC §16)" padded={false} className="lg:col-span-2">
+        <table className="w-full">
+          <thead><tr><th className="th">Code</th><th className="th">Nom</th><th className="th">Type</th><th className="th">URL</th><th className="th">Fond</th><th className="th">Active</th></tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {layers.data?.map((l) => <tr key={l.id} className={clsx('tr-hover', !l.active && 'opacity-50')}><td className="td font-mono text-xs">{l.code}</td><td className="td">{l.name}</td><td className="td text-xs">{l.type}</td><td className="td max-w-xs truncate font-mono text-[11px] text-slate-500" title={l.url}>{l.url}</td><td className="td text-xs">{l.isBaseLayer ? 'Fond' : 'Superposition'}</td><td className="td"><Toggle checked={l.active} label={l.name} onChange={(v) => toggleLayer.mutate({ id: l.id, active: v })} /></td></tr>)}
+          </tbody>
+        </table>
+        <form className="grid gap-2 border-t border-slate-100 p-4 md:grid-cols-6" onSubmit={(e) => { e.preventDefault(); createLayer.mutate(); }}>
+          <input className="input" placeholder="CODE" required value={ly.code ?? ''} onChange={(e) => setLy({ ...ly, code: e.target.value.toUpperCase() })} />
+          <input className="input" placeholder="Nom" required value={ly.name ?? ''} onChange={(e) => setLy({ ...ly, name: e.target.value })} />
+          <input className="input md:col-span-2" placeholder="https://…/{z}/{x}/{y}.png" required value={ly.url ?? ''} onChange={(e) => setLy({ ...ly, url: e.target.value })} />
+          <input className="input" placeholder="Attribution" value={ly.attribution ?? ''} onChange={(e) => setLy({ ...ly, attribution: e.target.value })} />
+          <div className="flex items-center gap-2"><select className="input" value={ly.base} onChange={(e) => setLy({ ...ly, base: e.target.value })} aria-label="Type de couche"><option value="true">Fond</option><option value="false">Superposition</option></select><button className="btn-primary" disabled={createLayer.isPending}><Plus className="h-4 w-4" /></button></div>
+        </form>
+      </Card>
       <Card title="Checklists de contrôle" subtitle="Critères par étape (code d’étape) et/ou prestation — gravité et caractère obligatoire" padded={false} className="lg:col-span-2">
         <div className="grid gap-0 divide-y divide-slate-100 lg:grid-cols-2 lg:divide-x lg:divide-y-0">
           {checklists.data?.map((c) => (
@@ -238,7 +257,7 @@ function Settings() {
   const toast = useToast();
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<{ key: string; value: unknown; defaultValue: unknown; description: string; updatedAt?: string | null }[]>('/settings') });
   const save = useMutation({ mutationFn: ({ key, value }: { key: string; value: unknown }) => api(`/settings/${key}`, { method: 'PUT', json: { value } }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); toast.success('Paramètre enregistré'); }, onError: (e) => toast.error(e) });
-  const groups = [['security.', 'Sécurité'], ['monitoring.', 'Seuils de surveillance'], ['escalation.', 'Escalades et relances'], ['workflow.', 'Workflow'], ['documents.', 'GED'], ['quality.', 'Contrôle qualité'], ['closure.', 'Clôture des dossiers'], ['finance.', 'Finances'], ['billing.', 'Facturation']] as const;
+  const groups = [['security.', 'Sécurité'], ['monitoring.', 'Seuils de surveillance'], ['escalation.', 'Escalades et relances'], ['workflow.', 'Workflow'], ['documents.', 'GED'], ['quality.', 'Contrôle qualité'], ['closure.', 'Clôture des dossiers'], ['finance.', 'Finances'], ['billing.', 'Facturation'], ['sig.', 'Carte SIG']] as const;
   return (
     <div className="space-y-6">
       {groups.map(([prefix, title]) => (

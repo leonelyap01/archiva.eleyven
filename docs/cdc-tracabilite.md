@@ -56,7 +56,21 @@
 | E09 Corrections | `/dossiers/[id]?tab=qualite` (observations, corrections, contre-contrôles, prérequis de clôture) |
 | E10 GED | `/dossiers/[id]?tab=documents` |
 | E11 Coûts · E12 Facturation | `/dossiers/[id]?tab=finance` ; consolidé : `/finance` (KPI, rentabilité par axe, factures, budgets à risque, export CSV) |
-| E13 Carte SIG · E14 Reporting | lots L6–L7 |
+| E13 Carte SIG | `/carte` (dossiers et objets fonciers du périmètre, recherche par zone / identifiant, export) ; `/dossiers/[id]?tab=foncier` (objets liés, dessin, versions, import) |
+| E14 Reporting | lot L7 |
+
+## Composante géospatiale (§16) → implémentation
+
+| Exigence | Implémentation |
+|---|---|
+| Localisation administrative | `dossiers` + `land_objects` (région, département, arrondissement, localité) |
+| Coordonnées géographiques | `dossiers.latitude/longitude` (héritées du centroïde de l'objet lié) |
+| Géométrie parcelle / lot / îlot | `land_objects.geom` PostGIS WGS 84, surface et périmètre calculés |
+| Association de plans et couches | `documents.landObjectId` ; `map_layers` paramétrables |
+| Visualisation dossier sur carte | `/carte`, onglet Foncier & carte |
+| Recherche par zone ou identifiant | `GET /land-objects?bbox=…&q=…` (index GiST) |
+| Historique des géométries | `land_geometry_versions`, événement `LAND_GEOMETRY.VERSION_ADDED` |
+| Export / import | GeoJSON (dossier, objet, vue carte ; import multipart ou JSON) — e2e L6 |
 
 ## Matrice de notification (§17) → implémentation
 

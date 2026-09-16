@@ -117,7 +117,24 @@ DG/DGG/PDG et la permission `dossier.read_all` donnent la vision consolidée.
   toujours limités au périmètre de visibilité ; export CSV factures + règlements pour la comptabilité.
 - Les agents imputent leur propre temps sans voir les coûts (permission `finance.read` requise pour les montants).
 
+## SIG / composante géospatiale (L6, M10, CDC §16)
+
+- **Objet foncier** (`land_objects`) : identifiant foncier (TF, lot…), type (parcelle, lot, îlot, emprise, point),
+  localisation administrative, surface déclarée ; géométrie courante en colonne PostGIS `geometry(Geometry, 4326)`
+  (Prisma `Unsupported`, écrite en SQL brut), surface et périmètre **calculés** (`ST_Area/ST_Perimeter` sur géographie),
+  centroïde. Un dossier référence un ou plusieurs objets (`dossier_land_objects`, rôle : principal, riverain, résultat, référence).
+- **Historique des géométries** : chaque modification crée une `land_geometry_version` (GeoJSON normalisé + colonne PostGIS,
+  source, commentaire, mesures) ; rien n'est écrasé. Validation `ST_IsValid` + contrôle WGS 84 avant écriture.
+- **Recherche** par identifiant foncier / nom / localité et **par zone** (`ST_Intersects` sur une emprise, index GiST) ;
+  visibilité alignée sur le périmètre des dossiers liés.
+- **Carte des dossiers** (`/map/dossiers`) : FeatureCollection des parcelles liées (ou point du dossier à défaut),
+  filtrable par statut / succursale / emprise ; export GeoJSON de la vue, d'un dossier ou de l'historique d'un objet ;
+  **import GeoJSON** rattaché à un dossier (identifiant lu dans les attributs, entités invalides signalées).
+- **Couches cartographiques** paramétrables (`map_layers` : fonds XYZ OSM / Esri / OpenTopo, superpositions) et centre / zoom
+  par défaut dans les paramètres ; **plans rattachés** à un objet foncier via `documents.landObjectId`.
+- Web : page `/carte` (Leaflet, recherche, liste des dossiers dans la vue, sélection), onglet « Foncier & carte » du dossier
+  (dessin polygone / point, saisie GeoJSON, nouvelle version, liaison d'un objet existant, import, historique, export).
+
 ## Prochains lots
 
-- **L6** : géométries PostGIS (`geometry(MultiPolygon, 4326)`), carte, import/export.
 - **L7/L8** : reporting consolidé, couche IA assistive.

@@ -10,6 +10,7 @@ import { StorageModule } from './common/storage/storage.module';
 import { DocumentsModule } from './modules/documents/documents.module';
 import { FinanceModule } from './modules/finance/finance.module';
 import { QualityModule } from './modules/quality/quality.module';
+import { SigModule } from './modules/sig/sig.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
@@ -46,6 +47,7 @@ import { WorkflowModule } from './modules/workflow/workflow.module';
     DocumentsModule,
     QualityModule,
     FinanceModule,
+    SigModule,
   ],
   controllers: [HealthController],
   providers: [

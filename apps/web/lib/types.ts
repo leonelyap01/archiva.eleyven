@@ -558,6 +558,107 @@ export interface BudgetRisk {
   consumptionPercent: number;
 }
 
+export type LandObjectType = 'PARCELLE' | 'LOT' | 'ILOT' | 'EMPRISE' | 'POINT' | 'AUTRE';
+export type LandObjectRole = 'PRINCIPAL' | 'VOISIN' | 'RESULTAT' | 'REFERENCE';
+
+export interface GeoGeometry {
+  type: string;
+  coordinates: unknown;
+}
+export interface GeoFeature {
+  type: 'Feature';
+  id?: string | number;
+  geometry: GeoGeometry | null;
+  properties: Record<string, unknown>;
+}
+export interface GeoFeatureCollection {
+  type: 'FeatureCollection';
+  features: GeoFeature[];
+}
+
+export interface MapLayer {
+  id: string;
+  code: string;
+  name: string;
+  type: 'XYZ' | 'WMS' | 'WMTS' | 'GEOJSON';
+  url: string;
+  attribution?: string | null;
+  isBaseLayer: boolean;
+  opacity: string | number;
+  position: number;
+  minZoom?: number | null;
+  maxZoom?: number | null;
+  active: boolean;
+}
+
+export interface MapConfig {
+  center: { lat: number; lng: number };
+  zoom: number;
+  layers: MapLayer[];
+}
+
+export interface LandGeometryVersion {
+  id: string;
+  version: number;
+  geojson: GeoGeometry;
+  geometryType: string;
+  areaSqm?: number | null;
+  perimeterM?: number | null;
+  source?: string | null;
+  comment?: string | null;
+  createdAt: string;
+  createdBy: UserPublic;
+}
+
+export interface LandObject {
+  id: string;
+  reference: string;
+  type: LandObjectType;
+  name?: string | null;
+  region?: string | null;
+  department?: string | null;
+  district?: string | null;
+  locality?: string | null;
+  declaredAreaSqm?: number | null;
+  computedAreaSqm?: number | null;
+  perimeterM?: number | null;
+  centroidLat?: number | null;
+  centroidLng?: number | null;
+  currentVersion: number;
+  notes?: string | null;
+  archivedAt?: string | null;
+  archiveReason?: string | null;
+  createdAt: string;
+  createdBy: UserPublic;
+  geometry: GeoGeometry | null;
+  versions: LandGeometryVersion[];
+  dossiers: { role: LandObjectRole; linkedAt: string; dossier: { id: string; reference: string; title: string; status: DossierStatus } }[];
+  documents: { id: string; title: string; versionCount: number; class: Ref }[];
+}
+
+export interface DossierLandLink {
+  role: LandObjectRole;
+  linkedAt: string;
+  linkedBy: UserPublic;
+  landObject: LandObject;
+}
+
+export interface LandSearchRow {
+  id: string;
+  reference: string;
+  type: LandObjectType;
+  name?: string | null;
+  locality?: string | null;
+  district?: string | null;
+  computedAreaSqm?: number | null;
+  centroidLat?: number | null;
+  centroidLng?: number | null;
+  currentVersion: number;
+  archivedAt?: string | null;
+  geojson: GeoGeometry | null;
+  dossiers: { id: string; reference: string; title: string; status: DossierStatus; role: LandObjectRole }[];
+}
+
 export interface Escalation {
   id: string;
   dossierId: string;

@@ -53,33 +53,36 @@ const PERMISSIONS: [string, string, string][] = [
   ['finance.payment', 'M09', 'Enregistrer les règlements'],
   ['finance.report', 'M09', 'Reporting financier et rentabilité'],
   ['finance.export', 'M09', 'Export comptable'],
+  ['sig.read', 'M10', 'Consulter la carte et les objets fonciers'],
+  ['sig.edit', 'M10', 'Créer et modifier les objets fonciers, géométries et liens'],
 ];
 const DOC_ALL = ['document.read', 'document.upload', 'document.download', 'document.delete', 'document.validate', 'document.confidential'];
 const DOC_BASIC = ['document.read', 'document.upload', 'document.download'];
 const FIN_ALL = ['finance.read', 'finance.budget', 'finance.cost', 'finance.time', 'finance.invoice', 'finance.payment', 'finance.report', 'finance.export'];
+const SIG_ALL = ['sig.read', 'sig.edit'];
 
 const ROLES: Record<string, { name: string; description: string; permissions: string[] }> = {
   ADMIN: { name: 'Administrateur fonctionnel', description: 'Toutes les permissions', permissions: PERMISSIONS.map((p) => p[0]) },
   DIRECTION: {
     name: 'Direction',
     description: 'Pilotage, arbitrage, validation',
-    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'dossier.reopen', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, ...FIN_ALL],
+    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'dossier.reopen', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, ...FIN_ALL, ...SIG_ALL],
   },
   MANAGER: {
     name: 'Responsable d’équipe (N+1 / N+2)',
     description: 'Supervise, affecte, contrôle',
-    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, 'finance.read', 'finance.budget', 'finance.cost', 'finance.time', 'finance.report'],
+    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, 'finance.read', 'finance.budget', 'finance.cost', 'finance.time', 'finance.report', ...SIG_ALL],
   },
   GEOMETRE_EXPERT: {
     name: 'Géomètre-Expert',
     description: 'Valide les livrables réglementés',
-    permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.update', 'dossier.qualify', 'workflow.assign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, 'finance.read', 'finance.cost', 'finance.time'],
+    permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.update', 'dossier.qualify', 'workflow.assign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, 'finance.read', 'finance.cost', 'finance.time', ...SIG_ALL],
   },
-  CONTROLEUR: { name: 'Contrôleur qualité', description: 'Contrôle les travaux soumis', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', 'workflow.control', 'audit.read', ...DOC_BASIC] },
-  AGENT: { name: 'Agent / technicien', description: 'Traite ses affectations', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', ...DOC_BASIC] },
-  COMMERCIAL: { name: 'Commercial', description: 'Crée dossiers, clients, origines, factures', permissions: ['user.read', 'referential.read', 'referential.manage', 'dossier.create', 'dossier.read', 'dossier.update', ...DOC_BASIC, 'finance.read', 'finance.invoice'] },
-  COMPTABLE: { name: 'Comptable', description: 'Facturation, encaissements, export comptable', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'document.read', 'document.download', 'finance.read', 'finance.cost', 'finance.invoice', 'finance.payment', 'finance.report', 'finance.export'] },
-  AUDITEUR: { name: 'Auditeur', description: 'Lecture globale et audit', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'audit.read', 'audit.verify', 'document.read', 'document.download', 'document.confidential', 'finance.read', 'finance.report', 'finance.export'] },
+  CONTROLEUR: { name: 'Contrôleur qualité', description: 'Contrôle les travaux soumis', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', 'workflow.control', 'audit.read', ...DOC_BASIC, 'sig.read'] },
+  AGENT: { name: 'Agent / technicien', description: 'Traite ses affectations', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', ...DOC_BASIC, ...SIG_ALL] },
+  COMMERCIAL: { name: 'Commercial', description: 'Crée dossiers, clients, origines, factures', permissions: ['user.read', 'referential.read', 'referential.manage', 'dossier.create', 'dossier.read', 'dossier.update', ...DOC_BASIC, 'finance.read', 'finance.invoice', 'sig.read'] },
+  COMPTABLE: { name: 'Comptable', description: 'Facturation, encaissements, export comptable', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'document.read', 'document.download', 'finance.read', 'finance.cost', 'finance.invoice', 'finance.payment', 'finance.report', 'finance.export', 'sig.read'] },
+  AUDITEUR: { name: 'Auditeur', description: 'Lecture globale et audit', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'audit.read', 'audit.verify', 'document.read', 'document.download', 'document.confidential', 'finance.read', 'finance.report', 'finance.export', 'sig.read'] },
 };
 
 async function main() {
@@ -272,13 +275,57 @@ async function main() {
     ['billing.default_tax_rate', 19.25, 'Taux de TVA par défaut (%)'],
     ['billing.default_due_days', 30, 'Délai de paiement par défaut (jours)'],
     ['billing.currency', 'XAF', 'Devise des factures'],
+    ['sig.default_lat', 4.05, 'Latitude du centre de carte par défaut'],
+    ['sig.default_lng', 9.7, 'Longitude du centre de carte par défaut'],
+    ['sig.default_zoom', 12, 'Niveau de zoom initial de la carte'],
+    ['sig.import_max_features', 500, 'Entités max par import GeoJSON'],
   ];
   for (const [key, value, description] of settings) {
     await prisma.setting.upsert({ where: { key }, create: { key, value: value as never, description }, update: {} });
   }
 
+  console.log('→ Couches cartographiques');
+  const LAYERS: [string, string, string, string, boolean, number][] = [
+    ['OSM', 'OpenStreetMap', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', '© les contributeurs OpenStreetMap', true, 1],
+    ['ESRI_SAT', 'Imagerie satellite (Esri)', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Tiles © Esri — Source : Esri, Maxar, Earthstar Geographics', true, 2],
+    ['OPENTOPO', 'OpenTopoMap (relief)', 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', '© OpenStreetMap, SRTM · style © OpenTopoMap (CC-BY-SA)', true, 3],
+  ];
+  for (const [code, name, url, attribution, isBaseLayer, position] of LAYERS) {
+    await prisma.mapLayer.upsert({ where: { code }, create: { code, name, type: 'XYZ', url, attribution, isBaseLayer, position, maxZoom: 19 }, update: { name, url, attribution, isBaseLayer, position } });
+  }
+
+  const seedLandObjects = async () => {
+    if ((await prisma.landObject.count()) > 0) return;
+    console.log('→ Objets fonciers de démonstration');
+    const adminId = (await prisma.user.findUniqueOrThrow({ where: { email: ADMIN_EMAIL } })).id;
+    const square = (lng: number, lat: number, m = 100) => {
+      const dLat = m / 111_000;
+      const dLng = m / (111_000 * Math.cos((lat * Math.PI) / 180));
+      return { type: 'Polygon', coordinates: [[[lng, lat], [lng + dLng, lat], [lng + dLng, lat + dLat], [lng, lat + dLat], [lng, lat]]] };
+    };
+    const DEMO: [string, string, string, string, object][] = [
+      ['SIG-SG-2026-00001', 'TF 12345/W', 'Parcelle Bonamoussadi', 'Bonamoussadi', square(9.7412, 4.0891, 29.2)],
+      ['SIG-SG-2026-00002', 'TF 22871/W — lot A', 'Lot A Logpom', 'Logpom', square(9.7681, 4.0952, 64.8)],
+      ['SIG-YDE-2026-00001', 'TF 5510/M', 'Terrain Nkolbisson', 'Nkolbisson', square(11.4512, 3.8687, 75)],
+    ];
+    for (const [ref, reference, name, locality, geometry] of DEMO) {
+      const dossier = await prisma.dossier.findUnique({ where: { reference: ref } });
+      if (!dossier) continue;
+      const json = JSON.stringify(geometry);
+      const [m] = await prisma.$queryRaw<{ area: number; perimeter: number; lat: number; lng: number; geojson: unknown }[]>`SELECT ST_Area(g::geography)::float8 AS area, ST_Perimeter(g::geography)::float8 AS perimeter, ST_Y(ST_Centroid(g))::float8 AS lat, ST_X(ST_Centroid(g))::float8 AS lng, ST_AsGeoJSON(g, 7)::json AS geojson FROM (SELECT ST_SetSRID(ST_GeomFromGeoJSON(${json}), 4326) AS g) t`;
+      const obj = await prisma.landObject.create({ data: { reference, type: 'PARCELLE', name, locality, region: dossier.region, department: dossier.department, declaredAreaSqm: dossier.areaSqm, computedAreaSqm: Math.round(m.area * 100) / 100, perimeterM: Math.round(m.perimeter * 100) / 100, centroidLat: m.lat, centroidLng: m.lng, currentVersion: 1, createdById: adminId } });
+      const v = await prisma.landGeometryVersion.create({ data: { landObjectId: obj.id, version: 1, geojson: m.geojson as never, geometryType: 'Polygon', areaSqm: Math.round(m.area * 100) / 100, perimeterM: Math.round(m.perimeter * 100) / 100, source: 'Levé GNSS (démonstration)', createdById: adminId } });
+      await prisma.$executeRaw`UPDATE land_geometry_versions SET geom = ST_SetSRID(ST_GeomFromGeoJSON(${json}), 4326) WHERE id = ${v.id}::uuid`;
+      await prisma.$executeRaw`UPDATE land_objects SET geom = ST_SetSRID(ST_GeomFromGeoJSON(${json}), 4326) WHERE id = ${obj.id}::uuid`;
+      await prisma.dossierLandObject.create({ data: { dossierId: dossier.id, landObjectId: obj.id, role: 'PRINCIPAL', linkedById: adminId } });
+      await prisma.dossier.update({ where: { id: dossier.id }, data: { latitude: m.lat, longitude: m.lng } });
+      console.log(`   ${reference} → ${ref} (${Math.round(m.area)} m²)`);
+    }
+  };
+
   if ((await prisma.dossier.count()) > 0) {
     console.log('→ Dossiers de démonstration déjà présents, aucun ajout.');
+    await seedLandObjects();
     return;
   }
   console.log('→ Dossiers de démonstration');
@@ -430,6 +477,7 @@ async function main() {
     }
     console.log(`   ${reference} — ${d.title} [${status}]`);
   }
+  await seedLandObjects();
 }
 
 main()

@@ -153,6 +153,11 @@ model User {
   paymentsRecorded      Payment[]         @relation("PaymentRecorder")
   paymentsCancelled     Payment[]         @relation("PaymentCanceller")
 
+  landObjectsCreated    LandObject[]          @relation("LandObjectCreator")
+  landObjectsArchived   LandObject[]          @relation("LandObjectArchiver")
+  geometryVersions      LandGeometryVersion[] @relation("GeometryVersionCreator")
+  landLinks             DossierLandObject[]   @relation("LandLinkCreator")
+
   @@index([managerId])
   @@index([orgUnitId])
   @@map("users")
@@ -450,6 +455,7 @@ model Dossier {
   costEntries  CostEntry[]
   timeEntries  TimeEntry[]
   invoices     Invoice[]
+  landObjects  DossierLandObject[]
 
   @@index([status])
   @@index([branchId])
@@ -779,6 +785,8 @@ model Document {
   dossierId    String    @db.Uuid
   stepId       String?   @db.Uuid
   classId      String    @db.Uuid
+  /// Plan ou pièce rattaché à un objet foncier (association plans ↔ objets, CDC §16).
+  landObjectId String?   @db.Uuid
   title        String
   description  String?
   confidential Boolean   @default(false)
@@ -790,9 +798,10 @@ model Document {
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
 
-  dossier   Dossier          @relation(fields: [dossierId], references: [id])
-  step      DossierStep?     @relation(fields: [stepId], references: [id])
-  class     DocumentClass    @relation(fields: [classId], references: [id])
+  dossier    Dossier          @relation(fields: [dossierId], references: [id])
+  step       DossierStep?     @relation(fields: [stepId], references: [id])
+  class      DocumentClass    @relation(fields: [classId], references: [id])
+  landObject LandObject?      @relation(fields: [landObjectId], references: [id])
   createdBy User             @relation("DocumentCreator", fields: [createdById], references: [id])
   deletedBy User?            @relation("DocumentDeleter", fields: [deletedById], references: [id])
   versions  DocumentVersion[]
@@ -1316,6 +1325,130 @@ model Payment {
 
   @@index([invoiceId, cancelledAt])
   @@map("payments")
+}
+
+// ============================================================================
+// L6 — SIG : objets fonciers, géométries versionnées, couches (M10, CDC §16)
+// ============================================================================
+
+enum LandObjectType {
+  PARCELLE
+  LOT
+  ILOT
+  EMPRISE
+  POINT
+  AUTRE
+}
+
+enum LandObjectRole {
+  PRINCIPAL
+  VOISIN
+  RESULTAT
+  REFERENCE
+}
+
+enum MapLayerType {
+  XYZ
+  WMS
+  WMTS
+  GEOJSON
+}
+
+/// PROPERTY / PARCEL : objet foncier référencé par un ou plusieurs dossiers.
+/// La géométrie courante est en PostGIS (WGS 84) ; chaque modification crée une version.
+model LandObject {
+  id              String         @id @default(uuid()) @db.Uuid
+  reference       String         @db.VarChar(80)
+  type            LandObjectType @default(PARCELLE)
+  name            String?
+  region          String?
+  department      String?
+  district        String?
+  locality        String?
+  declaredAreaSqm Decimal?       @db.Decimal(14, 2)
+  computedAreaSqm Decimal?       @db.Decimal(14, 2)
+  perimeterM      Decimal?       @db.Decimal(12, 2)
+  centroidLat     Decimal?       @db.Decimal(10, 7)
+  centroidLng     Decimal?       @db.Decimal(10, 7)
+  geom            Unsupported("geometry(Geometry, 4326)")?
+  currentVersion  Int            @default(0)
+  notes           String?
+  createdById     String         @db.Uuid
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
+  archivedAt      DateTime?      @db.Timestamptz(3)
+  archivedById    String?        @db.Uuid
+  archiveReason   String?
+
+  createdBy  User                  @relation("LandObjectCreator", fields: [createdById], references: [id])
+  archivedBy User?                 @relation("LandObjectArchiver", fields: [archivedById], references: [id])
+  versions   LandGeometryVersion[]
+  dossiers   DossierLandObject[]
+  documents  Document[]
+
+  @@index([reference])
+  @@index([archivedAt])
+  @@index([geom], map: "land_objects_geom_idx", type: Gist)
+  @@map("land_objects")
+}
+
+/// Historique des géométries (CDC §16) : jamais écrasé.
+model LandGeometryVersion {
+  id           String   @id @default(uuid()) @db.Uuid
+  landObjectId String   @db.Uuid
+  version      Int
+  geom         Unsupported("geometry(Geometry, 4326)")?
+  geojson      Json
+  geometryType String   @db.VarChar(30)
+  areaSqm      Decimal? @db.Decimal(14, 2)
+  perimeterM   Decimal? @db.Decimal(12, 2)
+  source       String?
+  comment      String?
+  createdById  String   @db.Uuid
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  landObject LandObject @relation(fields: [landObjectId], references: [id])
+  createdBy  User       @relation("GeometryVersionCreator", fields: [createdById], references: [id])
+
+  @@unique([landObjectId, version])
+  @@index([geom], map: "land_geometry_versions_geom_idx", type: Gist)
+  @@map("land_geometry_versions")
+}
+
+model DossierLandObject {
+  dossierId    String         @db.Uuid
+  landObjectId String         @db.Uuid
+  role         LandObjectRole @default(PRINCIPAL)
+  linkedById   String         @db.Uuid
+  linkedAt     DateTime       @default(now()) @db.Timestamptz(3)
+
+  dossier    Dossier    @relation(fields: [dossierId], references: [id])
+  landObject LandObject @relation(fields: [landObjectId], references: [id])
+  linkedBy   User       @relation("LandLinkCreator", fields: [linkedById], references: [id])
+
+  @@id([dossierId, landObjectId])
+  @@index([landObjectId])
+  @@map("dossier_land_objects")
+}
+
+/// Couches cartographiques paramétrables (fonds de plan et superpositions).
+model MapLayer {
+  id          String       @id @default(uuid()) @db.Uuid
+  code        String       @unique @db.VarChar(30)
+  name        String
+  type        MapLayerType @default(XYZ)
+  url         String
+  attribution String?
+  isBaseLayer Boolean      @default(true)
+  opacity     Decimal      @default(1) @db.Decimal(3, 2)
+  position    Int          @default(0)
+  minZoom     Int?
+  maxZoom     Int?
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@map("map_layers")
 }
 
 /// EVENT — Event Log métier et audit (CDC §21). Append-only, chaîné par SHA-256.

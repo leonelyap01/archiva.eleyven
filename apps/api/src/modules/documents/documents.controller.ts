@@ -15,11 +15,12 @@ const createSchema = z.object({
   description: optionalText,
   confidential: bool.optional(),
   stepId: uuid.optional().nullable().or(z.literal('').transform(() => null)),
+  landObjectId: uuid.optional().nullable().or(z.literal('').transform(() => null)),
   correctionOfObservationId: uuid.optional().nullable().or(z.literal('').transform(() => null)),
   comment: optionalText,
 });
 const versionSchema = z.object({ comment: optionalText, correctionOfObservationId: uuid.optional().nullable().or(z.literal('').transform(() => null)) });
-const updateSchema = z.object({ title: requiredText.max(200).optional(), description: optionalText, classCode: classCode.optional(), confidential: z.boolean().optional() });
+const updateSchema = z.object({ title: requiredText.max(200).optional(), description: optionalText, classCode: classCode.optional(), confidential: z.boolean().optional(), landObjectId: uuid.nullable().optional() });
 const reasonSchema = z.object({ reason: requiredText.max(1000) });
 const validateSchema = z.object({ comment: optionalText });
 const listSchema = z.object({ includeDeleted: z.enum(['true', 'false']).transform((v) => v === 'true').optional(), classCode: classCode.optional(), stepId: uuid.optional() });

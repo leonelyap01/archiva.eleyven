@@ -1,4 +1,4 @@
-import type { AssignmentRole, AssignmentStatus, ControlItemResult, CostKind, DossierStatus, EscalationTrigger, Flag, InvoiceStatus, NotificationCategory, ObservationStatus, OriginCode, PaymentMethod, Priority, Severity, StepStatus } from './types';
+import type { AssignmentRole, AssignmentStatus, ControlItemResult, CostKind, DossierStatus, EscalationTrigger, Flag, InvoiceStatus, LandObjectRole, LandObjectType, NotificationCategory, ObservationStatus, OriginCode, PaymentMethod, Priority, Severity, StepStatus } from './types';
 
 export const costKindLabel: Record<CostKind, string> = { PERSONNEL: 'Personnel', TERRAIN: 'Terrain', TRANSPORT: 'Transport', MATERIEL: 'Matériel', SOUS_TRAITANCE: 'Sous-traitance', ADMINISTRATIF: 'Administratif', AUTRE: 'Autre' };
 export const invoiceStatusLabel: Record<InvoiceStatus | 'IMPAYEE', string> = { BROUILLON: 'Brouillon', EMISE: 'Émise', PARTIELLEMENT_PAYEE: 'Partiellement payée', PAYEE: 'Payée', IMPAYEE: 'Impayée (échue)', ANNULEE: 'Annulée' };
@@ -12,6 +12,10 @@ export const invoiceStatusClass: Record<InvoiceStatus | 'IMPAYEE', string> = {
 };
 export const paymentMethodLabel: Record<PaymentMethod, string> = { ESPECES: 'Espèces', VIREMENT: 'Virement', CHEQUE: 'Chèque', MOBILE_MONEY: 'Mobile money', AUTRE: 'Autre' };
 export const fmtPct = (v?: number | null) => (v === null || v === undefined ? '—' : `${v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`);
+export const fmtArea = (v?: number | string | null) => (v === null || v === undefined || v === '' ? '—' : Number(v) >= 10_000 ? `${(Number(v) / 10_000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ha` : `${Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} m²`);
+export const landTypeLabel: Record<LandObjectType, string> = { PARCELLE: 'Parcelle', LOT: 'Lot', ILOT: 'Îlot', EMPRISE: 'Emprise', POINT: 'Point / borne', AUTRE: 'Autre' };
+export const landRoleLabel: Record<LandObjectRole, string> = { PRINCIPAL: 'Objet principal', VOISIN: 'Riverain', RESULTAT: 'Résultat (lot créé)', REFERENCE: 'Référence' };
+export const dossierStatusColor: Record<DossierStatus, string> = { EN_QUALIFICATION: '#d97706', EN_COURS: '#0369a1', TERMINE: '#059669', ANNULE: '#64748b' };
 
 export const severityLabel: Record<Severity, string> = { MINEURE: 'Mineure', MAJEURE: 'Majeure', CRITIQUE: 'Critique' };
 export const severityClass: Record<Severity, string> = {
@@ -217,6 +221,13 @@ export const eventTypeLabel: Record<string, string> = {
   'INVOICE.CANCELLED': 'Facture annulée',
   'PAYMENT.RECORDED': 'Règlement enregistré',
   'PAYMENT.CANCELLED': 'Règlement annulé',
+  'LAND_OBJECT.CREATED': 'Objet foncier créé',
+  'LAND_OBJECT.UPDATED': 'Objet foncier modifié',
+  'LAND_OBJECT.ARCHIVED': 'Objet foncier archivé',
+  'LAND_OBJECT.LINKED': 'Objet foncier rattaché',
+  'LAND_OBJECT.UNLINKED': 'Objet foncier détaché',
+  'LAND_OBJECT.IMPORTED': 'Import géographique',
+  'LAND_GEOMETRY.VERSION_ADDED': 'Nouvelle géométrie',
   'AUTH.LOGIN_SUCCESS': 'Connexion',
   'AUTH.LOGIN_FAILED': 'Échec de connexion',
   'AUTH.LOGOUT': 'Déconnexion',

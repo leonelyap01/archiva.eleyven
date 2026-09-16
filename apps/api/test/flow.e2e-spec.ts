@@ -510,4 +510,91 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.DATABASE_URL || proces
     const types = (await as('chef.topo').get(`/dossiers/${dossierId}/timeline`).expect(200)).body.map((e: { eventType: string }) => e.eventType);
     expect(types).toEqual(expect.arrayContaining(['BUDGET.UPDATED', 'COST.CREATED', 'TIME.CREATED', 'BUDGET.ALERT', 'INVOICE.CREATED', 'INVOICE.ISSUED', 'PAYMENT.RECORDED']));
   });
+
+  it('L6 — SIG : objet foncier PostGIS, versions de géométrie, carte, recherche par zone, import/export GeoJSON, plans rattachés', async () => {
+    const dossierId = ctx.dossierId;
+    const tag = `E2E-${Date.now()}`;
+    // Carré d'environ 50 m × 50 m à Douala (WGS 84, longitude puis latitude).
+    const lng = 9.7 + Math.random() * 0.01;
+    const lat = 4.05 + Math.random() * 0.01;
+    const d = 50 / 111_000;
+    const dl = 50 / (111_000 * Math.cos((lat * Math.PI) / 180));
+    const square = (s = 1) => ({ type: 'Polygon', coordinates: [[[lng, lat], [lng + dl * s, lat], [lng + dl * s, lat + d * s], [lng, lat + d * s], [lng, lat]]] });
+
+    const cfg = await as('agent2').get('/map/config').expect(200);
+    expect(cfg.body.layers.map((l: { code: string }) => l.code)).toContain('OSM');
+
+    // Géométrie invalide (polygone auto-intersecté) refusée ; coordonnées inversées hors WGS 84 refusées.
+    const bowtie = { type: 'Polygon', coordinates: [[[lng, lat], [lng + dl, lat + d], [lng + dl, lat], [lng, lat + d], [lng, lat]]] };
+    expect((await as('agent2').post('/land-objects').send({ reference: `${tag}-BAD`, geometry: bowtie, dossierId }).expect(400)).body.error).toBe('INVALID_GEOMETRY');
+    await as('agent1').post('/land-objects').send({ reference: `${tag}-X`, dossierId }).expect(404); // hors périmètre
+
+    const created = await as('agent2').post('/land-objects').send({ reference: `${tag}-TF`, name: 'Parcelle test', declaredAreaSqm: 2500, geometry: square(), source: 'Levé GNSS', dossierId, role: 'PRINCIPAL' }).expect(201);
+    const objId = created.body.id;
+    expect(created.body.type).toBe('PARCELLE');
+    expect(created.body.currentVersion).toBe(1);
+    expect(created.body.computedAreaSqm).toBeGreaterThan(2400);
+    expect(created.body.computedAreaSqm).toBeLessThan(2600);
+    expect(created.body.perimeterM).toBeGreaterThan(190);
+    expect(created.body.dossiers[0].dossier.id).toBe(dossierId);
+
+    // Nouvelle version : l'historique est conservé et la surface recalculée.
+    const v2 = await as('agent2').post(`/land-objects/${objId}/versions`).send({ geometry: square(2), source: 'Bornage contradictoire', comment: 'Extension après accord des riverains' }).expect(201);
+    expect(v2.body.currentVersion).toBe(2);
+    expect(v2.body.versions.map((v: { version: number }) => v.version)).toEqual([2, 1]);
+    expect(v2.body.computedAreaSqm).toBeGreaterThan(9500);
+    expect(v2.body.geometry.type).toBe('Polygon');
+
+    // Recherche par identifiant foncier et par zone (index GiST).
+    const byRef = await as('agent2').get(`/land-objects?q=${encodeURIComponent(tag)}`).expect(200);
+    expect(byRef.body.items.map((o: { id: string }) => o.id)).toEqual([objId]);
+    const inside = `${lng - 0.001},${lat - 0.001},${lng + 0.001},${lat + 0.001}`;
+    const farAway = `${lng + 1},${lat + 1},${lng + 1.01},${lat + 1.01}`;
+    expect((await as('agent2').get(`/land-objects?bbox=${inside}`).expect(200)).body.items.some((o: { id: string }) => o.id === objId)).toBe(true);
+    expect((await as('agent2').get(`/land-objects?bbox=${farAway}&q=${tag}`).expect(200)).body.total).toBe(0);
+    await as('agent2').get('/land-objects?bbox=1,2,3').expect(400);
+    await as('agent.yde').get(`/land-objects/${objId}`).expect(404); // objet lié à un dossier invisible
+
+    // Carte des dossiers : la parcelle apparaît avec les propriétés du dossier.
+    const map = await as('chef.topo').get(`/map/dossiers?bbox=${inside}`).expect(200);
+    const feat = map.body.features.find((f: { properties: { landObjectId?: string } }) => f.properties.landObjectId === objId);
+    expect(feat.geometry.type).toBe('Polygon');
+    expect(feat.properties.dossierId).toBe(dossierId);
+    expect(feat.properties.reference).toMatch(/^SIG-SG-/);
+
+    // Plan rattaché à l'objet foncier ; détachement impossible tant qu'un plan y est lié.
+    const plan = await as('agent2').post(`/dossiers/${dossierId}/documents`).field('title', 'Plan de bornage').field('classCode', 'PLAN_TOPO').field('landObjectId', objId).attach('file', Buffer.from('plan'), 'plan.txt').expect(201);
+    expect(plan.body.landObject.reference).toBe(`${tag}-TF`);
+    expect((await as('agent2').get(`/land-objects/${objId}`).expect(200)).body.documents).toHaveLength(1);
+    expect((await as('chef.topo').post(`/dossiers/${dossierId}/land-objects/${objId}/unlink`).send({ reason: 'test' }).expect(409)).body.error).toBe('HAS_DOCUMENTS');
+
+    // Import GeoJSON (2 entités valides + 1 invalide) puis export.
+    const fc = { type: 'FeatureCollection', features: [
+      { type: 'Feature', properties: { lot: `${tag}-L1` }, geometry: { type: 'Point', coordinates: [lng + 0.0001, lat + 0.0001] } },
+      { type: 'Feature', properties: { reference: `${tag}-L2`, name: 'Lot 2' }, geometry: square(0.5) },
+      { type: 'Feature', properties: { reference: `${tag}-L3` }, geometry: null },
+    ] };
+    const imp = await as('agent2').post(`/dossiers/${dossierId}/land-objects/import`).attach('file', Buffer.from(JSON.stringify(fc)), 'lots.geojson').expect(201);
+    expect(imp.body.created.map((c: { reference: string }) => c.reference).sort()).toEqual([`${tag}-L1`, `${tag}-L2`]);
+    expect(imp.body.errors).toHaveLength(1);
+    const links = await as('agent2').get(`/dossiers/${dossierId}/land-objects`).expect(200);
+    expect(links.body.find((l: { landObject: { reference: string } }) => l.landObject.reference === `${tag}-L1`).landObject.type).toBe('POINT');
+
+    const exp = await as('agent2').get(`/dossiers/${dossierId}/land-objects/export.geojson`).expect(200);
+    expect(exp.headers['content-type']).toContain('application/geo+json');
+    const exported = JSON.parse(exp.text);
+    expect(exported.type).toBe('FeatureCollection');
+    expect(exported.features.map((f: { properties: { reference: string } }) => f.properties.reference)).toEqual(expect.arrayContaining([`${tag}-TF`, `${tag}-L1`, `${tag}-L2`]));
+    const history = JSON.parse((await as('agent2').get(`/land-objects/${objId}/export.geojson`).expect(200)).text);
+    expect(history.features).toHaveLength(2);
+
+    // Détacher un objet sans plan : lien retiré, objet conservé.
+    const l2 = links.body.find((l: { landObject: { reference: string } }) => l.landObject.reference === `${tag}-L2`).landObject.id;
+    await as('chef.topo').post(`/dossiers/${dossierId}/land-objects/${l2}/unlink`).send({ reason: 'Lot hors périmètre du bornage' }).expect(201);
+    expect((await as('chef.topo').get(`/land-objects/${l2}`).expect(200)).body.dossiers).toHaveLength(0);
+
+    const types = (await as('chef.topo').get(`/dossiers/${dossierId}/timeline`).expect(200)).body.map((e: { eventType: string }) => e.eventType);
+    expect(types).toEqual(expect.arrayContaining(['LAND_OBJECT.CREATED', 'LAND_OBJECT.LINKED', 'LAND_GEOMETRY.VERSION_ADDED', 'LAND_OBJECT.IMPORTED', 'LAND_OBJECT.UNLINKED']));
+    expect((await as('auditeur').get('/audit/verify').expect(200)).body.ok).toBe(true);
+  });
 });
