@@ -233,7 +233,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     expect(old.body.endReason).toBe('Agent 1 en congé');
   });
 
-  it('CA-04 / RM-010 : périmètre — un agent d’une autre succursale ne voit pas le dossier, le N+1 le supervise', async () => {
+  it('CA-04 / RM-010 : périmètre — un agent d’une autre agence ne voit pas le dossier, le N+1 le supervise', async () => {
     await as('agent.yam').get(`/dossiers/${ctx.dossierId}`).expect(404);
     const list = await as('agent.yam').get('/dossiers').expect(200);
     expect(list.body.items.some((x: { id: string }) => x.id === ctx.dossierId)).toBe(false);
@@ -636,7 +636,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     const closed = await as('admin').get('/reporting/drilldown').query({ metric: 'closed', from: today }).expect(200);
     expect(closed.body.items.find((i: { dossier: { id: string } }) => i.dossier.id === ctx.l4DossierId)?.amounts).toBeDefined();
 
-    // Comparatif des succursales et filtre par ligne.
+    // Comparatif des agences et filtre par ligne.
     const branches = await as('admin').get('/reporting/breakdown').query({ dimension: 'branch' }).expect(200);
     expect(branches.body.rows.length).toBeGreaterThanOrEqual(2);
     const sg = branches.body.rows.find((r: Row) => r.label.includes('(SG)'));
@@ -923,5 +923,30 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     await as('admin').post(`/integrations/api-clients/${created.body.id}/revoke`).send({ reason: 'Fin du partenariat' }).expect(200);
     await api(key).get('/v1/ping').expect(401);
     expect((await as('auditeur').get('/audit/verify').expect(200)).body.ok).toBe(true);
+  });
+
+  it('Agences : création avec unité et responsable, dossiers rattachés, fermeture', async () => {
+    const code = `T${Date.now().toString(36).toUpperCase().slice(-6)}`;
+    await as('chef.topo').post('/branches').send({ code, name: `Agence test ${code}` }).expect(403);
+    const manager = (await as('admin').post('/users').send({ email: `resp.${code.toLowerCase()}@sigtaf.local`, firstName: 'Responsable', lastName: code, jobTitle: 'Responsable d’agence', hierarchyLevel: 'N1', roleCodes: ['MANAGER'] }).expect(201)).body.user ?? null;
+    const managerId = manager?.id ?? (await as('admin').get('/users').query({ q: `resp.${code.toLowerCase()}` }).expect(200)).body.items[0].id;
+    await as('admin').post('/branches').send({ code: 'x', name: 'Mauvais code' }).expect(400);
+    const created = await as('admin').post('/branches').send({ code, name: `Agence de San-Pédro ${code}`, city: 'San-Pédro', phone: '+225 27 34 00 00 00', unit: { managerId } }).expect(201);
+    await as('admin').post('/branches').send({ code, name: 'Doublon' }).expect(409);
+    const branch = (await as('admin').get('/branches').expect(200)).body.find((b: { id: string }) => b.id === created.body.id);
+    expect(branch.orgUnits[0]).toMatchObject({ code: `AG-${code}`, type: 'SUCCURSALE', manager: { id: managerId } });
+    const resp = (await as('admin').get(`/users/${managerId}`).expect(200)).body;
+    expect(resp).toMatchObject({ branchId: created.body.id, hierarchyLevel: 'DIRECTION' });
+
+    // Dossier créé dans la nouvelle agence : référence préfixée par son code.
+    const client = (await as('admin').post('/clients').send({ type: 'PERSONNE_PHYSIQUE', name: 'Agence', firstName: code }).expect(201)).body;
+    const service = (await as('admin').get('/service-types').expect(200)).body.find((s: { code: string }) => s.code === 'BORNAGE');
+    const dossier = await as('admin').post('/dossiers').send({ title: `Bornage ${code}`, clientId: client.id, serviceTypeId: service.id, branchId: created.body.id, orgUnitId: branch.orgUnits[0].id, ownerId: managerId, origin: { code: 'CLIENT', channel: 'Visite à l’agence' } }).expect(201);
+    expect(dossier.body.reference).toMatch(new RegExp(`^SIG-${code}-\\d{4}-00001$`));
+
+    // Agence fermée : plus de nouveaux dossiers.
+    await as('admin').patch(`/branches/${created.body.id}`).send({ active: false }).expect(200);
+    const refused = await as('admin').post('/dossiers').send({ title: `Refusé ${code}`, clientId: client.id, serviceTypeId: service.id, branchId: created.body.id, orgUnitId: branch.orgUnits[0].id, origin: { code: 'CLIENT', channel: 'Téléphone' }, ignoreDuplicates: true }).expect(400);
+    expect(refused.body.message).toBe('Agence inexistante ou inactive');
   });
 });

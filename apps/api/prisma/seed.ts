@@ -1,7 +1,7 @@
 /* eslint-disable no-console */
 /**
  * Seed SIGTAF — référentiels, rôles/permissions, organisation de démonstration et jeu de
- * dossiers représentatif (siège, succursales, client direct, recommandation, partenaire, apporteur).
+ * dossiers représentatif (siège, agences, client direct, recommandation, partenaire, apporteur).
  * Idempotent : ré-exécutable sans doublon (upserts par code / email ; dossiers créés une seule fois).
  */
 import { AssignmentStatus, OriginCode, Prisma, PrismaClient } from '@prisma/client';
@@ -21,12 +21,12 @@ async function main() {
   const ref = await bootstrapReferenceData(prisma, { city: 'Abidjan', log: (m) => console.log(`→ ${m}`) });
   const roleIds = ref.roleIds;
 
-  console.log('→ Succursales & organisation');
+  console.log('→ Agences & organisation');
   const branch = async (code: string, name: string, city: string, isHeadOffice = false) =>
     prisma.branch.upsert({ where: { code }, create: { code, name, city, isHeadOffice }, update: { name, city, isHeadOffice } });
   const SG = await branch('SG', 'Siège — Abidjan Cocody', 'Abidjan', true);
-  const YAM = await branch('YAM', 'Succursale de Yamoussoukro', 'Yamoussoukro');
-  const BKE = await branch('BKE', 'Succursale de Bouaké', 'Bouaké');
+  const YAM = await branch('YAM', 'Agence de Yamoussoukro', 'Yamoussoukro');
+  const BKE = await branch('BKE', 'Agence de Bouaké', 'Bouaké');
 
   const unit = async (code: string, name: string, type: Prisma.OrgUnitCreateInput['type'], parentId: string | null, branchId: string) =>
     prisma.orgUnit.upsert({ where: { code }, create: { code, name, type, parentId, branchId }, update: { name, type, parentId, branchId } });
@@ -36,8 +36,8 @@ async function main() {
   const uFONC = await unit('SRV-FONC', 'Service Foncier', 'SERVICE', uDT.id, SG.id);
   const uDC = await unit('DC', 'Direction Commerciale', 'DIRECTION', uDG.id, SG.id);
   const uDAF = await unit('DAF', 'Direction Administrative et Financière', 'DIRECTION', uDG.id, SG.id);
-  const uYAM = await unit('SUC-YAM', 'Succursale Yamoussoukro', 'SUCCURSALE', uDG.id, YAM.id);
-  const uBKE = await unit('SUC-BKE', 'Succursale Bouaké', 'SUCCURSALE', uDG.id, BKE.id);
+  const uYAM = await unit('SUC-YAM', 'Agence Yamoussoukro', 'SUCCURSALE', uDG.id, YAM.id);
+  const uBKE = await unit('SUC-BKE', 'Agence Bouaké', 'SUCCURSALE', uDG.id, BKE.id);
 
   console.log('→ Utilisateurs');
   const passwordHash = await hash(PASSWORD, { memoryCost: 19_456, timeCost: 2, parallelism: 1 });
@@ -55,9 +55,9 @@ async function main() {
     { email: `agent2@${DOMAIN}`, firstName: 'Awa', lastName: 'Traoré', jobTitle: 'Technicienne topographe', level: 'EMPLOYE', unit: uTOPO.id, branch: SG.id, manager: `chef.topo@${DOMAIN}`, roles: ['AGENT'], hourlyCost: 8000 },
     { email: `agent3@${DOMAIN}`, firstName: 'Jean-Paul', lastName: 'Gnahoré', jobTitle: 'Chargé des formalités foncières', level: 'EMPLOYE', unit: uFONC.id, branch: SG.id, manager: `chef.foncier@${DOMAIN}`, roles: ['AGENT'], hourlyCost: 8000 },
     { email: `commercial@${DOMAIN}`, firstName: 'Fatou', lastName: 'Diabaté', jobTitle: 'Chargée de clientèle', level: 'EMPLOYE', unit: uDC.id, branch: SG.id, manager: `dg@${DOMAIN}`, roles: ['COMMERCIAL'], hourlyCost: 9000 },
-    { email: `resp.yam@${DOMAIN}`, firstName: 'Emmanuel', lastName: 'Konan', jobTitle: 'Responsable de la succursale de Yamoussoukro', level: 'DIRECTION', unit: uYAM.id, branch: YAM.id, manager: `dg@${DOMAIN}`, roles: ['DIRECTION', 'MANAGER'], hourlyCost: 15000 },
+    { email: `resp.yam@${DOMAIN}`, firstName: 'Emmanuel', lastName: 'Konan', jobTitle: 'Responsable de l’agence de Yamoussoukro', level: 'DIRECTION', unit: uYAM.id, branch: YAM.id, manager: `dg@${DOMAIN}`, roles: ['DIRECTION', 'MANAGER'], hourlyCost: 15000 },
     { email: `agent.yam@${DOMAIN}`, firstName: 'Christelle', lastName: 'Brou', jobTitle: 'Technicienne, Yamoussoukro', level: 'EMPLOYE', unit: uYAM.id, branch: YAM.id, manager: `resp.yam@${DOMAIN}`, roles: ['AGENT'], hourlyCost: 8000 },
-    { email: `resp.bke@${DOMAIN}`, firstName: 'Moussa', lastName: 'Coulibaly', jobTitle: 'Responsable de la succursale de Bouaké', level: 'DIRECTION', unit: uBKE.id, branch: BKE.id, manager: `dg@${DOMAIN}`, roles: ['DIRECTION', 'MANAGER'], hourlyCost: 15000 },
+    { email: `resp.bke@${DOMAIN}`, firstName: 'Moussa', lastName: 'Coulibaly', jobTitle: 'Responsable de l’agence de Bouaké', level: 'DIRECTION', unit: uBKE.id, branch: BKE.id, manager: `dg@${DOMAIN}`, roles: ['DIRECTION', 'MANAGER'], hourlyCost: 15000 },
     { email: `auditeur@${DOMAIN}`, firstName: 'Nathalie', lastName: 'Assi', jobTitle: 'Auditrice interne', level: 'N2', unit: uDG.id, branch: SG.id, manager: `dg@${DOMAIN}`, roles: ['AUDITEUR'] },
     { email: `compta@${DOMAIN}`, firstName: 'Rita', lastName: 'Yapo', jobTitle: 'Comptable', level: 'N1', unit: uDAF.id, branch: SG.id, manager: `dg@${DOMAIN}`, roles: ['COMPTABLE'], hourlyCost: 10000 },
   ];

@@ -158,7 +158,7 @@ export class PublicApiController {
         title: { type: 'string', example: 'Bornage terrain Riviera 3' },
         description: { type: 'string' },
         serviceCode: { type: 'string', example: 'BORNAGE', description: 'Code de prestation du cabinet' },
-        branchCode: { type: 'string', example: 'SG', description: 'Par défaut : succursale de la clé' },
+        branchCode: { type: 'string', example: 'SG', description: 'Par défaut : agence de la clé' },
         priority: { type: 'string', enum: Object.values(Priority) },
         dueAt: { type: 'string', format: 'date-time' },
         client: { type: 'object', required: ['name'], properties: { type: { type: 'string', enum: Object.values(ClientType) }, name: { type: 'string', example: 'Koné' }, firstName: { type: 'string', example: 'Awa' }, phone: { type: 'string', example: '+225 07 00 00 00 00' }, email: { type: 'string' }, taxNumber: { type: 'string' }, city: { type: 'string' } } },
@@ -177,7 +177,7 @@ export class PublicApiController {
       this.prisma.user.findFirst({ where: { id: client.defaultOwnerId, deactivatedAt: null }, select: { id: true, orgUnitId: true } }),
     ]);
     if (!service) throw new UnprocessableEntityException({ error: 'UNKNOWN_SERVICE', message: `Prestation inconnue : ${body.serviceCode}` });
-    if (!branch) throw new UnprocessableEntityException({ error: 'UNKNOWN_BRANCH', message: `Succursale inconnue : ${body.branchCode}` });
+    if (!branch) throw new UnprocessableEntityException({ error: 'UNKNOWN_BRANCH', message: `Agence inconnue : ${body.branchCode}` });
     if (!owner?.orgUnitId) throw new ConflictException({ error: 'OWNER_UNAVAILABLE', message: 'Le destinataire des demandes de cette clé n’est plus actif : contactez le cabinet' });
 
     const clientId = await this.findOrCreateClient(body.client);

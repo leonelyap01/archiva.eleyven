@@ -105,7 +105,7 @@ export const priorityClass: Record<Priority, string> = {
 
 export const originLabel: Record<OriginCode, string> = {
   SIEGE: 'Siège',
-  SUCCURSALE: 'Succursale',
+  SUCCURSALE: 'Agence',
   CLIENT: 'Client direct',
   RECOMMANDATION: 'Recommandation',
   PARTENAIRE: 'Partenaire',

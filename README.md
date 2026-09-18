@@ -1,6 +1,6 @@
 # SIGTAF — Système Intégré de Gestion, Traçabilité, Administration et Foncier
 
-Plateforme SaaS **multi-cabinets** pour les Géomètres-Experts de **Côte d’Ivoire** (chaque cabinet, avec ses succursales,
+Plateforme SaaS **multi-cabinets** pour les Géomètres-Experts de **Côte d’Ivoire** (chaque cabinet, avec ses agences,
 dispose de son espace et de **sa propre base de données**), réalisée d'après le
 [cahier des charges maître V1.0](CDC_SIGTAF_MAITRE_V1_0-1.docx). Ce dépôt couvre **l’ensemble du backlog (lots L0 → L9)**
 du backlog (§32) : IAM et référentiels, création/qualification/registre des dossiers, workflow,
@@ -11,11 +11,11 @@ RM-012), gestion financière (budget, engagements, dépenses, temps, alertes, fa
 marge, reporting, export comptable) et **SIG** : objets fonciers avec géométries PostGIS versionnées,
 carte des dossiers, recherche par zone ou identifiant foncier, couches paramétrables, plans rattachés,
 import/export GeoJSON, et **reporting / Control Tower consolidée** : KPI du §18 par période et par
-niveau hiérarchique, tendances, comparatif des succursales, prestations, équipes et contrôleurs,
+niveau hiérarchique, tendances, comparatif des agences, prestations, équipes et contrôleurs,
 drill-down jusqu’au dossier et export CSV, et une **couche IA assistive et explicable** : résumé de dossier,
 recherche documentaire plein texte (thésaurus foncier), doublons et incohérences, inactivité anormale, risque de
 retard, dépassement de coût prévu, suggestion d’affectation, préparation de contrôle, synthèse managériale
-quotidienne et tendances par succursale, prestation et équipe ; enfin l’**usage mobile et les intégrations** : application
+quotidienne et tendances par agence, prestation et équipe ; enfin l’**usage mobile et les intégrations** : application
 installable (PWA) avec page Terrain utilisable hors connexion, photos géolocalisées, notifications push et SMS, API
 d’intégration versionnée par clé, webhooks signés, export comptable SYSCOHADA et agenda des échéances (ICS).
 
@@ -93,13 +93,13 @@ Comptes du cabinet `demo` (mot de passe commun : `SEED_DEFAULT_PASSWORD`, `Chang
 | `expert@sigtaf.local` | Géomètre-Expert | validation des livrables |
 | `controle@sigtaf.local` | Contrôleur | contrôle qualité |
 | `agent1@…`, `agent2@…`, `agent3@…`, `agent.yam@…` | Employés | traitement des tâches |
-| `resp.yam@…` (Yamoussoukro), `resp.bke@…` (Bouaké) | Direction de succursale | périmètre succursale |
+| `resp.yam@…` (Yamoussoukro), `resp.bke@…` (Bouaké) | Direction d’agence | périmètre agence |
 | `commercial@sigtaf.local` | Commercial | création de dossiers, clients |
 | `auditeur@sigtaf.local` | Auditeur | lecture globale, vérification d'intégrité |
 | `compta@sigtaf.local` | Comptable | factures, règlements, reporting, export comptable |
 
 Le reporting (`/reporting`) s’adapte au périmètre : vision consolidée pour `admin`, `dg`, `pdg` et `auditeur`,
-succursale pour `resp.yam` / `resp.bke`, équipe pour `chef.topo` / `chef.foncier`, activité personnelle pour les agents.
+agence pour `resp.yam` / `resp.bke`, équipe pour `chef.topo` / `chef.foncier`, activité personnelle pour les agents.
 Le seed ajoute environ 110 dossiers clôturés sur 12 mois (étapes, contrôles, blocages, temps, dépenses, factures,
 règlements) pour que les tendances soient lisibles.
 

@@ -139,7 +139,7 @@ describe('reporting-rules — indicateurs du §18', () => {
   const keys = (id: string) =>
     ({ A: { branch: 'ABJ', orgUnit: 'o1', serviceType: 'BORNAGE', owner: 'u1', origin: 'CLIENT', client: 'c1', priority: 'NORMALE' }, B: { branch: 'YAM', orgUnit: 'o2', serviceType: 'BORNAGE', owner: 'u2', origin: 'PARTENAIRE', client: 'c2', priority: 'HAUTE' }, C: { branch: 'ABJ', orgUnit: 'o1', serviceType: 'LEVE', owner: 'u1', origin: 'CLIENT', client: 'c1', priority: 'NORMALE' }, D: { branch: 'YAM', orgUnit: 'o2', serviceType: 'LEVE', owner: 'u3', origin: 'CLIENT', client: 'c3', priority: 'BASSE' } })[id];
 
-  it('compare les succursales sur tous les indicateurs', () => {
+  it('compare les agences sur tous les indicateurs', () => {
     const g = splitFacts(facts(), 'branch', keys);
     const abj = computeIndicators(g.get('ABJ')!, true);
     const yam = computeIndicators(g.get('YAM')!, true);

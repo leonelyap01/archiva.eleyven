@@ -236,7 +236,7 @@ export class AiAssistService {
       teamLoad: round1(teamLoad),
       suggestions: eligible.slice(0, 5).map((r, i) => ({ rank: i + 1, ...r })),
       excluded: results.filter((r) => r.excluded).map((r) => ({ user: r.user, reason: r.excluded })),
-      method: 'Score sur 100 : compétence (45 : expérience de l’étape et de la prestation, respect des délais, conformité), charge (25), disponibilité (20 : retards, échéances proches, absence, connexion), proximité (10 : succursale, unité) ; profils d’encadrement minorés d’un quart pour l’exécution et le contrôle.',
+      method: 'Score sur 100 : compétence (45 : expérience de l’étape et de la prestation, respect des délais, conformité), charge (25), disponibilité (20 : retards, échéances proches, absence, connexion), proximité (10 : agence, unité) ; profils d’encadrement minorés d’un quart pour l’exécution et le contrôle.',
       disclaimer: 'Suggestion d’aide à l’affectation : le choix final revient au responsable.',
     };
   }

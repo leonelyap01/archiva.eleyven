@@ -1,7 +1,7 @@
 /* eslint-disable no-console */
 /**
  * Historique de démonstration pour le reporting (L7) : environ 110 dossiers clôturés sur les
- * 12 derniers mois, répartis entre le siège et les succursales, avec étapes, travaux, contrôles,
+ * 12 derniers mois, répartis entre le siège et les agences, avec étapes, travaux, contrôles,
  * blocages, temps, dépenses, factures et règlements. Génération déterministe (même graine,
  * même jeu de données) ; ignorée si un historique de plus de 60 jours existe déjà.
  */

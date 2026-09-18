@@ -112,7 +112,7 @@ function Synthese({ x, canEdit, onChecklist, onAdd }: { x: Dossier360; canEdit: 
           <dl className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
             <Info label="Client">{x.client.name}{x.client.firstName ? ` ${x.client.firstName}` : ''} <span className="text-xs text-slate-400">({x.client.code})</span></Info>
             <Info label="Prestation">{x.serviceType.name}</Info>
-            <Info label="Succursale / unité">{x.branch.name} · {x.orgUnit.name}</Info>
+            <Info label="Agence / unité">{x.branch.name} · {x.orgUnit.name}</Info>
             <Info label="Propriétaire"><UserChip user={x.owner} /></Info>
             <Info label="Qualifié">{x.qualifiedAt ? <>{fmtDateTime(x.qualifiedAt)}<div className="text-xs text-slate-500">{fullName(x.qualifiedBy)}</div></> : 'Non'}</Info>
             <Info label="Clôture">{x.closedAt ? fmtDateTime(x.closedAt) : x.cancelledAt ? <>Annulé le {fmtDateTime(x.cancelledAt)}<div className="text-xs text-slate-500">{x.cancelReason}</div></> : '—'}</Info>
@@ -125,7 +125,7 @@ function Synthese({ x, canEdit, onChecklist, onAdd }: { x: Dossier360; canEdit: 
             <Info label="Date">{fmtDateTime(o.occurredAt)}</Info>
             {o.channel && <Info label="Canal">{o.channel}</Info>}
             {o.campaign && <Info label="Campagne">{o.campaign}</Info>}
-            {o.originBranch && <Info label="Succursale d’origine">{o.originBranch.name}</Info>}
+            {o.originBranch && <Info label="Agence d’origine">{o.originBranch.name}</Info>}
             {o.originOrgUnit && <Info label="Service d’origine">{o.originOrgUnit.name}</Info>}
             {o.initiator && <Info label="Initiateur">{fullName(o.initiator)}</Info>}
             {o.recommendedByName && <Info label="Recommandé par">{o.recommendedByName}{o.relationship ? ` (${o.relationship})` : ''}</Info>}

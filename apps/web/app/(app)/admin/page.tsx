@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { KeyRound, Mail, Play, Plus, UserMinus, UserPlus } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useState } from 'react';
+import { BranchesAdmin } from '@/components/branches-admin';
 import { IntegrationsAdmin } from '@/components/integrations-admin';
 import { TempPassword } from '@/components/temp-password';
 import { useToast } from '@/components/toast';
@@ -15,8 +16,8 @@ import { costKindLabel, fmtDateTime, relativeTime, severityClass, severityLabel 
 import type { TenantSummary, TenantUsage } from '@/lib/types';
 import type { ControlChecklist, CostCategory, CostKind, DocumentClass, HierarchyLevel, MapLayer, Paged, Ref, Severity, UserPublic } from '@/lib/types';
 
-type Tab = 'users' | 'clients' | 'referentials' | 'settings' | 'monitoring' | 'integrations' | 'abonnement';
-const TABS: Tab[] = ['users', 'clients', 'referentials', 'settings', 'monitoring', 'integrations', 'abonnement'];
+type Tab = 'users' | 'agences' | 'clients' | 'referentials' | 'settings' | 'monitoring' | 'integrations' | 'abonnement';
+const TABS: Tab[] = ['users', 'agences', 'clients', 'referentials', 'settings', 'monitoring', 'integrations', 'abonnement'];
 interface UserRow extends UserPublic { hierarchyLevel: HierarchyLevel; matricule?: string | null; deactivatedAt?: string | null; lastLoginAt?: string | null; orgUnit?: Ref | null; branch?: Ref | null; manager?: { firstName: string; lastName: string } | null; roles: { role: { code: string; name: string } }[] }
 interface Role { id: string; code: string; name: string; description?: string | null; permissions: { permissionCode: string }[]; _count: { users: number } }
 const LEVELS: HierarchyLevel[] = ['EMPLOYE', 'N1', 'N2', 'DIRECTION', 'DG', 'DGG', 'PDG'];
@@ -32,8 +33,9 @@ function Admin() {
   return (
     <>
       <PageHeader title="Administration" subtitle="Référentiels, organisation, rôles, paramètres, surveillance et abonnement du cabinet (M01, M11)" />
-      <Tabs current={tab} onChange={(k) => setTab(k as Tab)} tabs={[{ key: 'users', label: 'Utilisateurs & rôles' }, { key: 'clients', label: 'Clients, partenaires, apporteurs' }, { key: 'referentials', label: 'Prestations & workflows' }, { key: 'settings', label: 'Paramètres' }, { key: 'monitoring', label: 'Surveillance & e-mails' }, { key: 'integrations', label: 'Intégrations' }, { key: 'abonnement', label: 'Abonnement & quotas' }]} />
+      <Tabs current={tab} onChange={(k) => setTab(k as Tab)} tabs={[{ key: 'users', label: 'Utilisateurs & rôles' }, { key: 'agences', label: 'Agences' }, { key: 'clients', label: 'Clients, partenaires, apporteurs' }, { key: 'referentials', label: 'Prestations & workflows' }, { key: 'settings', label: 'Paramètres' }, { key: 'monitoring', label: 'Surveillance & e-mails' }, { key: 'integrations', label: 'Intégrations' }, { key: 'abonnement', label: 'Abonnement & quotas' }]} />
       {tab === 'users' && <Users />}
+      {tab === 'agences' && <BranchesAdmin />}
       {tab === 'clients' && <Clients />}
       {tab === 'referentials' && <Referentials />}
       {tab === 'settings' && <Settings />}
@@ -126,7 +128,7 @@ function Users() {
             <Field label="Fonction"><input className="input" value={f.jobTitle ?? ''} onChange={set('jobTitle')} /></Field>
             <Field label="Niveau hiérarchique"><select className="input" value={f.hierarchyLevel} onChange={set('hierarchyLevel')}>{LEVELS.map((l) => <option key={l}>{l}</option>)}</select></Field>
             <Field label="N+1"><select className="input" value={f.managerId ?? ''} onChange={set('managerId')}><option value="">—</option>{all.data?.items.map((u) => <option key={u.id} value={u.id}>{u.lastName} {u.firstName}</option>)}</select></Field>
-            <Field label="Succursale"><select className="input" value={f.branchId ?? ''} onChange={set('branchId')}><option value="">—</option>{branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+            <Field label="Agence"><select className="input" value={f.branchId ?? ''} onChange={set('branchId')}><option value="">—</option>{branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
             <Field label="Unité"><select className="input" value={f.orgUnitId ?? ''} onChange={set('orgUnitId')}><option value="">—</option>{units.data?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
           </div>
           <Field label="Rôles"><div className="flex flex-wrap gap-2">{roles.data?.map((r) => <label key={r.code} className={clsx('badge cursor-pointer', roleCodes.includes(r.code) ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 bg-white text-slate-600')}><input type="checkbox" className="hidden" checked={roleCodes.includes(r.code)} onChange={(e) => setRoleCodes(e.target.checked ? [...roleCodes, r.code] : roleCodes.filter((c) => c !== r.code))} />{r.code}</label>)}</div></Field>

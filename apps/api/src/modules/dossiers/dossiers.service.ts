@@ -143,7 +143,7 @@ export class DossiersService {
     ]);
     if (!client || client.deactivatedAt) throw new BadRequestException({ error: 'INVALID_CLIENT', message: 'Client inexistant ou inactif' });
     if (!service || !service.active) throw new BadRequestException({ error: 'INVALID_SERVICE_TYPE', message: 'Prestation inexistante ou inactive' });
-    if (!branch || !branch.active) throw new BadRequestException({ error: 'INVALID_BRANCH', message: 'Succursale inexistante ou inactive' });
+    if (!branch || !branch.active) throw new BadRequestException({ error: 'INVALID_BRANCH', message: 'Agence inexistante ou inactive' });
     if (!unit || !unit.active) throw new BadRequestException({ error: 'INVALID_ORG_UNIT', message: 'Unité organisationnelle inexistante ou inactive' });
 
     const ownerId = input.ownerId ?? user.id;
@@ -368,7 +368,7 @@ export class DossiersService {
     };
     if ('partnerId' in origin) await check('partenaire', this.prisma.partner.findFirst({ where: { id: origin.partnerId, deactivatedAt: null } }));
     if ('referrerId' in origin) await check('apporteur', this.prisma.referrer.findFirst({ where: { id: origin.referrerId, deactivatedAt: null } }));
-    if ('originBranchId' in origin) await check('succursale', this.prisma.branch.findFirst({ where: { id: origin.originBranchId, active: true } }));
+    if ('originBranchId' in origin) await check('agence', this.prisma.branch.findFirst({ where: { id: origin.originBranchId, active: true } }));
     if ('originOrgUnitId' in origin) await check('unité', this.prisma.orgUnit.findFirst({ where: { id: origin.originOrgUnitId, active: true } }));
     if ('initiatorUserId' in origin && origin.initiatorUserId) await check('initiateur', this.prisma.user.findFirst({ where: { id: origin.initiatorUserId, deactivatedAt: null } }));
   }

@@ -213,7 +213,7 @@ export default function SignupPage() {
 
               {step === 2 && (
                 <div className="space-y-5">
-                  <div><h2 className="text-lg font-semibold">Compte du gérant</h2><p className="text-sm text-slate-500">Ce compte administre l’espace : collaborateurs, succursales, services et paramètres.</p></div>
+                  <div><h2 className="text-lg font-semibold">Compte du gérant</h2><p className="text-sm text-slate-500">Ce compte administre l’espace : collaborateurs, agences, services et paramètres.</p></div>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <L label="Prénom" required><input className="input" required maxLength={100} value={admin.firstName} onChange={set(setAdmin, 'firstName')} autoFocus autoComplete="given-name" /></L>
                     <L label="Nom" required><input className="input" required maxLength={100} value={admin.lastName} onChange={set(setAdmin, 'lastName')} autoComplete="family-name" /></L>

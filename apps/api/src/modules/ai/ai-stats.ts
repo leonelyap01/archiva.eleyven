@@ -197,7 +197,7 @@ export function scoreCandidate(c: CandidateStats, teamLoad: number): Suggestion 
   availability = Math.max(0, availability);
 
   const proximity = (c.sameBranch ? 6 : 0) + (c.sameUnit ? 4 : 0);
-  if (c.sameBranch) reasons.push('Même succursale que le dossier');
+  if (c.sameBranch) reasons.push('Même agence que le dossier');
 
   let score = competence + workload + availability + proximity;
   if (c.management) {

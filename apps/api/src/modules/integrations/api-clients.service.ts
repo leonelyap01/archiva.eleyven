@@ -51,7 +51,7 @@ export class ApiClientsService {
       input.partnerId ? this.prisma.partner.findUnique({ where: { id: input.partnerId }, select: { id: true } }) : Promise.resolve(null),
     ]);
     if (!owner?.orgUnitId) throw new BadRequestException({ error: 'INVALID_OWNER', message: 'Le destinataire des demandes doit être un collaborateur actif rattaché à une unité' });
-    if (!branch) throw new BadRequestException({ error: 'INVALID_BRANCH', message: 'Succursale inconnue' });
+    if (!branch) throw new BadRequestException({ error: 'INVALID_BRANCH', message: 'Agence inconnue' });
     if (input.partnerId && !partner) throw new BadRequestException({ error: 'INVALID_PARTNER', message: 'Partenaire inconnu' });
 
     const role = await this.prisma.role.findUnique({ where: { code: 'INTEGRATION' }, select: { id: true } });

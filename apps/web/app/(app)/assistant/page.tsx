@@ -24,7 +24,7 @@ const briefLabel: Record<BriefKind, { label: string; className: string }> = {
   ANOMALIE: { label: 'Anomalie', className: 'border-sky-200 bg-sky-50 text-sky-800' },
 };
 const metricLabel: Record<AiTrend['metric'], string> = { slaRate: 'Respect des délais', leadDays: 'Délai de traitement', correctionRate: 'Taux de correction', volume: 'Nouveaux dossiers' };
-const dimensionLabel: Record<AiTrend['dimension'], string> = { branch: 'Succursale', serviceType: 'Prestation', orgUnit: 'Unité' };
+const dimensionLabel: Record<AiTrend['dimension'], string> = { branch: 'Agence', serviceType: 'Prestation', orgUnit: 'Unité' };
 const severityTone = { ELEVEE: 'border-red-200 bg-red-50 text-red-800', MODEREE: 'border-amber-200 bg-amber-50 text-amber-800', INFO: 'border-slate-200 bg-slate-50 text-slate-700' };
 const basisLabel: Record<DelayRisk['basis']['scope'], string> = { PRESTATION_ETAPE: 'même étape, même prestation', ETAPE: 'même étape', TOUTES_ETAPES: 'toutes étapes', AUCUN: 'sans historique' };
 

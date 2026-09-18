@@ -9,7 +9,7 @@ import { AuthUser, hasPermission, levelAtLeast } from '../auth/auth.types';
  *  - userIds : lui-même, ses subordonnés (chaîne N-1 récursive) et, via délégation active,
  *    les délégants et leurs subordonnés ;
  *  - orgUnitIds : unités qu'il manage (et leurs sous-unités) ;
- *  - branchIds : succursale(s) pilotée(s) à partir du niveau Direction.
+ *  - branchIds : agence(s) pilotée(s) à partir du niveau Direction.
  */
 export interface Scope {
   global: boolean;

@@ -11,7 +11,7 @@ export const PERMISSIONS: [string, string, string][] = [
   ['user.read', 'M01', 'Consulter les utilisateurs'],
   ['user.manage', 'M01', 'Créer, modifier, désactiver les utilisateurs'],
   ['role.manage', 'M01', 'Gérer les rôles et permissions'],
-  ['org.manage', 'M01', 'Gérer succursales et organisation'],
+  ['org.manage', 'M01', 'Gérer agences et organisation'],
   ['referential.read', 'M01', 'Consulter clients, partenaires, prestations'],
   ['referential.manage', 'M01', 'Gérer clients, partenaires, prestations, workflows'],
   ['setting.manage', 'M01', 'Modifier les paramètres et seuils'],

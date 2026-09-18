@@ -47,7 +47,7 @@ const PRESETS = [
 type Preset = (typeof PRESETS)[number]['key'];
 
 const DIMENSIONS: { key: ReportDimension; label: string; column: string }[] = [
-  { key: 'branch', label: 'Succursales', column: 'Succursale' },
+  { key: 'branch', label: 'Agences', column: 'Agence' },
   { key: 'orgUnit', label: 'Unités', column: 'Unité' },
   { key: 'serviceType', label: 'Prestations', column: 'Prestation' },
   { key: 'employee', label: 'Collaborateurs', column: 'Collaborateur' },
@@ -58,8 +58,8 @@ const DIMENSIONS: { key: ReportDimension; label: string; column: string }[] = [
 ];
 const DEFAULT_DIMENSION: Record<ScopeLevel, ReportDimension> = { CABINET: 'branch', SUCCURSALE: 'orgUnit', EQUIPE: 'employee', PERSONNEL: 'serviceType' };
 const SCOPE_LABEL: Record<ScopeLevel, string> = {
-  CABINET: 'Vision consolidée du cabinet — siège et succursales',
-  SUCCURSALE: 'Périmètre de votre direction et de vos succursales',
+  CABINET: 'Vision consolidée du cabinet — siège et agences',
+  SUCCURSALE: 'Périmètre de votre direction et de vos agences',
   EQUIPE: 'Périmètre de votre équipe',
   PERSONNEL: 'Votre activité personnelle',
 };
@@ -185,7 +185,7 @@ function Reporting() {
             <label className="w-40"><span className="label">Au</span><input className="input" type="date" value={sp.get('au') ?? ''} min={sp.get('du') ?? undefined} onChange={(e) => set({ au: e.target.value || undefined })} /></label>
           </>
         )}
-        <label className="w-56"><span className="label">Succursale</span>
+        <label className="w-56"><span className="label">Agence</span>
           <select className="input" value={filters.branchId ?? ''} onChange={(e) => set({ branchId: e.target.value || undefined })}>
             <option value="">Toutes</option>
             {branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -202,7 +202,7 @@ function Reporting() {
 
       {summary.error ? <ErrorBox error={summary.error} /> : !k || !dl || !s ? <Skeleton rows={6} /> : (
         <>
-          {s.truncated && <p className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">Volume très important : seuls les 50 000 dossiers les plus récents sont analysés. Réduisez la période ou filtrez par succursale.</p>}
+          {s.truncated && <p className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">Volume très important : seuls les 50 000 dossiers les plus récents sont analysés. Réduisez la période ou filtrez par agence.</p>}
 
           <Section title="Activité">
             <Metric icon={FolderOpen} tone="sky" label="Dossiers traités sur la période" value={k.dossiersActive.toLocaleString('fr-FR')} delta={dl.dossiersActive} hint={`${k.dossiersCreated} nouveaux`} better="none" />
@@ -257,7 +257,7 @@ function Reporting() {
 
           <div className="mb-6 grid gap-4 xl:grid-cols-3">
             {s.finance && (
-              <Card title="Chiffre d’affaires par origine" subtitle="Direct, succursale, recommandation, partenaire, apporteur">
+              <Card title="Chiffre d’affaires par origine" subtitle="Direct, agence, recommandation, partenaire, apporteur">
                 {s.revenueByOrigin.every((o) => o.amount === 0) ? <Empty icon={Receipt}>Aucune facture émise sur la période.</Empty> : (
                   <BarList items={s.revenueByOrigin.filter((o) => o.amount > 0).map((o) => ({ key: o.key, label: o.label, value: o.amount, hint: `${o.dossiers} dossier(s)` }))} format={moneyShort} onSelect={() => set({ axe: 'origin' })} />
                 )}

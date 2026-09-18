@@ -14,6 +14,10 @@ const branchSchema = z.object({
   isHeadOffice: z.boolean().default(false),
   active: z.boolean().default(true),
 });
+/** Création d'une agence : son unité organisationnelle (type agence) peut être créée en même temps. */
+const createBranchSchema = branchSchema.extend({
+  unit: z.object({ managerId: uuid.nullable().optional(), parentId: uuid.nullable().optional() }).nullable().optional(),
+});
 const unitSchema = z.object({
   code: z.string().trim().regex(/^[A-Z0-9_-]{2,30}$/),
   name: requiredText.max(120),
@@ -35,7 +39,7 @@ export class OrgController {
 
   @Post('branches')
   @RequirePermission('org.manage')
-  createBranch(@Body(new ZodPipe(branchSchema)) body: z.infer<typeof branchSchema>) {
+  createBranch(@Body(new ZodPipe(createBranchSchema)) body: z.infer<typeof createBranchSchema>) {
     return this.org.createBranch(body);
   }
 

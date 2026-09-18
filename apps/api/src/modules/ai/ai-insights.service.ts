@@ -598,7 +598,7 @@ export class AiInsightsService implements OnModuleInit {
     }
     const items: Trend[] = [];
     const labels = { slaRate: 'Respect des délais', correctionRate: 'Taux de correction', leadDays: 'Délai de traitement', volume: 'Nouveaux dossiers' };
-    const dimLabel = { branch: 'succursale', serviceType: 'prestation', orgUnit: 'unité' };
+    const dimLabel = { branch: 'agence', serviceType: 'prestation', orgUnit: 'unité' };
     for (const [k, a] of acc) {
       const [metric, dim, key] = k.split('|') as [Trend['metric'], Trend['dimension'], string];
       const isVolume = metric === 'volume';

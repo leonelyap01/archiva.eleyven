@@ -113,7 +113,7 @@ export class ReportingService {
     };
   }
 
-  /** Tableau comparatif par axe (succursale, unité, prestation, employé, contrôleur, origine, client, priorité). */
+  /** Tableau comparatif par axe (agence, unité, prestation, employé, contrôleur, origine, client, priorité). */
   async breakdown(user: AuthUser, f: ReportFilters, dimension: Dimension) {
     const { scope, base, period, withFinance } = await this.context(user, f);
     const now = new Date();
@@ -454,7 +454,7 @@ export class ReportingService {
 
 const ORIGIN_LABELS: Record<string, string> = {
   SIEGE: 'Siège (direct)',
-  SUCCURSALE: 'Succursale',
+  SUCCURSALE: 'Agence',
   CLIENT: 'Client direct',
   RECOMMANDATION: 'Recommandation',
   PARTENAIRE: 'Partenaire',

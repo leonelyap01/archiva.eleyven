@@ -114,7 +114,7 @@ export default function LoginPage() {
         </div>
         <div className="relative max-w-lg">
           <h2 className="text-4xl leading-tight font-semibold tracking-tight">Chaque dossier, chaque décision, chaque minute — tracés.</h2>
-          <p className="mt-4 text-slate-300">Système Intégré de Gestion, Traçabilité, Administration et Foncier : chaque cabinet dispose de son espace sécurisé et de sa propre base de données, du siège aux succursales.</p>
+          <p className="mt-4 text-slate-300">Système Intégré de Gestion, Traçabilité, Administration et Foncier : chaque cabinet dispose de son espace sécurisé et de sa propre base de données, du siège aux agences.</p>
           <ul className="mt-8 space-y-3 text-sm text-slate-200">
             {['Traçabilité horodatée et journal d’audit infalsifiable', 'Workflow, contrôle qualité et séparation des fonctions', 'Control Tower : SLA, alertes, relances et escalades', 'Données de chaque cabinet strictement cloisonnées'].map((t) => (
               <li key={t} className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-brand-300" aria-hidden /> {t}</li>

@@ -38,8 +38,8 @@ function Registry() {
             <option value="">Tous les statuts</option>
             {(Object.keys(dossierStatusLabel) as DossierStatus[]).map((s) => <option key={s} value={s}>{dossierStatusLabel[s]}</option>)}
           </select>
-          <select className="input" value={params.branchId ?? ''} onChange={(e) => set({ branchId: e.target.value })} aria-label="Succursale">
-            <option value="">Toutes les succursales</option>
+          <select className="input" value={params.branchId ?? ''} onChange={(e) => set({ branchId: e.target.value })} aria-label="Agence">
+            <option value="">Toutes les agences</option>
             {branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
           <select className="input" value={params.originCode ?? ''} onChange={(e) => set({ originCode: e.target.value })} aria-label="Origine">

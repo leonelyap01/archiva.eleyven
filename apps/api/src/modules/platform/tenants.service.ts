@@ -231,7 +231,7 @@ export class TenantsService {
     void this.mailer.send(
       [tenant.contactEmail, admin?.email ?? ''],
       'Votre espace SIGTAF est ouvert',
-      `Bonjour${admin ? ` ${admin.firstName}` : ''},\n\nL’espace SIGTAF du cabinet « ${tenant.name} » est activé (formule ${PLANS[tenant.plan].label}${tenant.trialEndsAt ? `, essai jusqu’au ${tenant.trialEndsAt.toISOString().slice(0, 10)}` : ''}).\n\nCode cabinet : ${tenant.slug}\nIdentifiant : ${admin?.email ?? tenant.contactEmail}\nConnexion : ${loginUrl}\n\nDepuis l’Administration, créez les comptes de vos collaborateurs, vos succursales et vos services.`,
+      `Bonjour${admin ? ` ${admin.firstName}` : ''},\n\nL’espace SIGTAF du cabinet « ${tenant.name} » est activé (formule ${PLANS[tenant.plan].label}${tenant.trialEndsAt ? `, essai jusqu’au ${tenant.trialEndsAt.toISOString().slice(0, 10)}` : ''}).\n\nCode cabinet : ${tenant.slug}\nIdentifiant : ${admin?.email ?? tenant.contactEmail}\nConnexion : ${loginUrl}\n\nDepuis l’Administration, créez les comptes de vos collaborateurs, vos agences et vos services.`,
     );
     return this.get(id);
   }

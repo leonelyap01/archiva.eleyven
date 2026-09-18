@@ -55,7 +55,7 @@ export default function MapPage() {
           <input className="input pl-9" placeholder="Identifiant foncier (TF, lot…), nom ou localité — Entrée pour chercher" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Recherche foncière" />
         </form>
         <select className="input" value={filters.status ?? ''} onChange={(e) => setFilters({ ...filters, status: e.target.value || undefined })} aria-label="Statut"><option value="">Tous statuts</option>{(Object.keys(dossierStatusLabel) as DossierStatus[]).map((s) => <option key={s} value={s}>{dossierStatusLabel[s]}</option>)}</select>
-        <select className="input" value={filters.branchId ?? ''} onChange={(e) => setFilters({ ...filters, branchId: e.target.value || undefined })} aria-label="Succursale"><option value="">Toutes succursales</option>{branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+        <select className="input" value={filters.branchId ?? ''} onChange={(e) => setFilters({ ...filters, branchId: e.target.value || undefined })} aria-label="Agence"><option value="">Toutes agences</option>{branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
       </div>
 
       {searchTerm.length >= 2 && (
@@ -90,7 +90,7 @@ export default function MapPage() {
                 <div className="flex flex-wrap gap-1"><DossierStatusBadge status={selected.properties.status as DossierStatus} /><PriorityBadge priority={selected.properties.priority as never} urgent={!!selected.properties.urgent} /></div>
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-slate-600">
                   <dt className="text-slate-400">Prestation</dt><dd>{String(selected.properties.serviceType ?? '—')}</dd>
-                  <dt className="text-slate-400">Succursale</dt><dd>{String(selected.properties.branch ?? '—')}</dd>
+                  <dt className="text-slate-400">Agence</dt><dd>{String(selected.properties.branch ?? '—')}</dd>
                   <dt className="text-slate-400">Propriétaire</dt><dd>{String(selected.properties.owner ?? '—')}</dd>
                   {selected.properties.kind === 'landObject' && <><dt className="text-slate-400">Objet foncier</dt><dd className="font-mono">{String(selected.properties.landReference)}</dd><dt className="text-slate-400">Surface</dt><dd>{fmtArea(selected.properties.areaSqm as number)}</dd></>}
                   {selected.properties.kind === 'dossier' && <><dt className="text-slate-400">Localisation</dt><dd>{String(selected.properties.locality ?? selected.properties.landReference ?? 'point approximatif')}</dd></>}

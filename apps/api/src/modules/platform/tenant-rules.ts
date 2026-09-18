@@ -49,8 +49,8 @@ export interface PlanDefinition {
 export const PLANS: Record<PlanCode, PlanDefinition> = {
   ESSAI: { label: 'Essai gratuit', maxUsers: 5, storageQuotaMb: 2_048, trialDays: 30, description: '30 jours, 5 utilisateurs, 2 Go' },
   ESSENTIEL: { label: 'Essentiel', maxUsers: 5, storageQuotaMb: 10_240, description: 'Cabinet individuel : 5 utilisateurs, 10 Go' },
-  PROFESSIONNEL: { label: 'Professionnel', maxUsers: 25, storageQuotaMb: 102_400, description: 'Cabinet avec équipe et succursales : 25 utilisateurs, 100 Go' },
-  ENTREPRISE: { label: 'Entreprise', maxUsers: null, storageQuotaMb: null, description: 'Réseau de succursales : utilisateurs et stockage sur mesure' },
+  PROFESSIONNEL: { label: 'Professionnel', maxUsers: 25, storageQuotaMb: 102_400, description: 'Cabinet avec équipe et agences : 25 utilisateurs, 100 Go' },
+  ENTREPRISE: { label: 'Entreprise', maxUsers: null, storageQuotaMb: null, description: 'Réseau d’agences : utilisateurs et stockage sur mesure' },
 };
 
 export type AccessState = 'OK' | 'PENDING' | 'SUSPENDED' | 'REJECTED' | 'ARCHIVED' | 'NOT_PROVISIONED' | 'TRIAL_EXPIRED' | 'SUBSCRIPTION_EXPIRED';

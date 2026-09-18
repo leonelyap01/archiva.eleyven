@@ -90,7 +90,7 @@ export default function NewDossierPage() {
                 </select>
               </div>
             </Field>
-            <Field label="Succursale de traitement" required>
+            <Field label="Agence de traitement" required>
               <select className="input" required value={f.branchId} onChange={set('branchId')}>
                 <option value="">Sélectionner…</option>
                 {branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -115,7 +115,7 @@ export default function NewDossierPage() {
           <div className="grid gap-4 md:grid-cols-2">
             <Field label="Origine" required><select className="input" value={f.originCode} onChange={set('originCode')}>{(Object.keys(originLabel) as OriginCode[]).map((o) => <option key={o} value={o}>{originLabel[o]}</option>)}</select></Field>
             {(code === 'SIEGE' || code === 'INTERNE') && <Field label="Service / direction à l’origine" required><select className="input" required value={f.originOrgUnitId ?? ''} onChange={set('originOrgUnitId')}><option value="">Sélectionner…</option>{units.data?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>}
-            {code === 'SUCCURSALE' && <Field label="Succursale d’origine" required><select className="input" required value={f.originBranchId ?? ''} onChange={set('originBranchId')}><option value="">Sélectionner…</option>{branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
+            {code === 'SUCCURSALE' && <Field label="Agence d’origine" required><select className="input" required value={f.originBranchId ?? ''} onChange={set('originBranchId')}><option value="">Sélectionner…</option>{branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
             {(code === 'SIEGE' || code === 'SUCCURSALE' || code === 'INTERNE') && <Field label="Initiateur"><select className="input" value={f.initiatorUserId ?? ''} onChange={set('initiatorUserId')}><option value="">—</option>{userOptions}</select></Field>}
             {(code === 'SIEGE' || code === 'CLIENT') && <Field label="Canal" required hint="Visite, téléphone, e-mail, site web, courrier…"><input className="input" required value={f.channel ?? ''} onChange={set('channel')} /></Field>}
             {code === 'CLIENT' && <Field label="Campagne / contact"><input className="input" value={f.campaign ?? ''} onChange={set('campaign')} /></Field>}

@@ -13,7 +13,7 @@ import type { BudgetRisk, FinanceOverview, Invoice, InvoiceStatus, Paged, Report
 const GROUPS: { key: string; label: string }[] = [
   { key: 'serviceType', label: 'Prestation' },
   { key: 'client', label: 'Client' },
-  { key: 'branch', label: 'Succursale' },
+  { key: 'branch', label: 'Agence' },
   { key: 'origin', label: 'Origine' },
   { key: 'orgUnit', label: 'Unité' },
   { key: 'owner', label: 'Propriétaire' },
