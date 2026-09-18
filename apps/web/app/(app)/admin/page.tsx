@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { KeyRound, Mail, Play, Plus, UserMinus, UserPlus } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useState } from 'react';
+import { IntegrationsAdmin } from '@/components/integrations-admin';
 import { TempPassword } from '@/components/temp-password';
 import { useToast } from '@/components/toast';
 import { useMe } from '@/lib/auth';
@@ -14,8 +15,8 @@ import { costKindLabel, fmtDateTime, relativeTime, severityClass, severityLabel 
 import type { TenantSummary, TenantUsage } from '@/lib/types';
 import type { ControlChecklist, CostCategory, CostKind, DocumentClass, HierarchyLevel, MapLayer, Paged, Ref, Severity, UserPublic } from '@/lib/types';
 
-type Tab = 'users' | 'clients' | 'referentials' | 'settings' | 'monitoring' | 'abonnement';
-const TABS: Tab[] = ['users', 'clients', 'referentials', 'settings', 'monitoring', 'abonnement'];
+type Tab = 'users' | 'clients' | 'referentials' | 'settings' | 'monitoring' | 'integrations' | 'abonnement';
+const TABS: Tab[] = ['users', 'clients', 'referentials', 'settings', 'monitoring', 'integrations', 'abonnement'];
 interface UserRow extends UserPublic { hierarchyLevel: HierarchyLevel; matricule?: string | null; deactivatedAt?: string | null; lastLoginAt?: string | null; orgUnit?: Ref | null; branch?: Ref | null; manager?: { firstName: string; lastName: string } | null; roles: { role: { code: string; name: string } }[] }
 interface Role { id: string; code: string; name: string; description?: string | null; permissions: { permissionCode: string }[]; _count: { users: number } }
 const LEVELS: HierarchyLevel[] = ['EMPLOYE', 'N1', 'N2', 'DIRECTION', 'DG', 'DGG', 'PDG'];
@@ -31,12 +32,13 @@ function Admin() {
   return (
     <>
       <PageHeader title="Administration" subtitle="Référentiels, organisation, rôles, paramètres, surveillance et abonnement du cabinet (M01, M11)" />
-      <Tabs current={tab} onChange={(k) => setTab(k as Tab)} tabs={[{ key: 'users', label: 'Utilisateurs & rôles' }, { key: 'clients', label: 'Clients, partenaires, apporteurs' }, { key: 'referentials', label: 'Prestations & workflows' }, { key: 'settings', label: 'Paramètres' }, { key: 'monitoring', label: 'Surveillance & e-mails' }, { key: 'abonnement', label: 'Abonnement & quotas' }]} />
+      <Tabs current={tab} onChange={(k) => setTab(k as Tab)} tabs={[{ key: 'users', label: 'Utilisateurs & rôles' }, { key: 'clients', label: 'Clients, partenaires, apporteurs' }, { key: 'referentials', label: 'Prestations & workflows' }, { key: 'settings', label: 'Paramètres' }, { key: 'monitoring', label: 'Surveillance & e-mails' }, { key: 'integrations', label: 'Intégrations' }, { key: 'abonnement', label: 'Abonnement & quotas' }]} />
       {tab === 'users' && <Users />}
       {tab === 'clients' && <Clients />}
       {tab === 'referentials' && <Referentials />}
       {tab === 'settings' && <Settings />}
       {tab === 'monitoring' && <Monitoring />}
+      {tab === 'integrations' && <IntegrationsAdmin />}
       {tab === 'abonnement' && <Subscription />}
     </>
   );

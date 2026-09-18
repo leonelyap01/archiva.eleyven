@@ -68,6 +68,7 @@ export function DossierDocuments({ dossierId, steps, open }: Props) {
                         </div>
                         {d.description && <div className="mt-0.5 text-xs text-slate-600">{d.description}</div>}
                         {d.currentVersion && <div className="mt-0.5 font-mono text-[10px] text-slate-400" title={d.currentVersion.sha256}>sha256 {d.currentVersion.sha256.slice(0, 16)}…</div>}
+                        {d.currentVersion?.captureLat != null && d.currentVersion.captureLng != null && <a className="link mt-0.5 inline-block text-[11px]" href={`https://www.openstreetmap.org/?mlat=${d.currentVersion.captureLat}&mlon=${d.currentVersion.captureLng}#map=19/${d.currentVersion.captureLat}/${d.currentVersion.captureLng}`} target="_blank" rel="noreferrer">Prise de vue : {Number(d.currentVersion.captureLat).toFixed(5)}, {Number(d.currentVersion.captureLng).toFixed(5)}{d.currentVersion.captureAccuracyM != null ? ` (±${Math.round(Number(d.currentVersion.captureAccuracyM))} m)` : ''}</a>}
                       </div>
                       <div className="flex flex-wrap gap-1">
                         {can('document.download') && d.currentVersion && <a className="btn-secondary btn-sm" href={`/api/documents/${d.id}/versions/${d.currentVersion.version}/download`}><Download className="h-3.5 w-3.5" /> Télécharger</a>}

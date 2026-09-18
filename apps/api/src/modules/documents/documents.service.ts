@@ -19,6 +19,14 @@ export interface UploadedFile {
   buffer: Buffer;
 }
 
+/** Prise de vue sur le terrain : position du téléphone et date de capture (L9). */
+export interface CaptureInfo {
+  lat: number;
+  lng: number;
+  accuracyM?: number | null;
+  capturedAt?: Date | null;
+}
+
 export interface CreateDocumentInput {
   title: string;
   classCode: string;
@@ -29,6 +37,7 @@ export interface CreateDocumentInput {
   landObjectId?: string | null;
   correctionOfObservationId?: string | null;
   comment?: string | null;
+  capture?: CaptureInfo | null;
 }
 
 const versionInclude = {
@@ -124,14 +133,14 @@ export class DocumentsService {
       const doc = await tx.document.create({
         data: { dossierId, stepId: input.stepId ?? null, classId: cls.id, landObjectId: input.landObjectId ?? null, title: input.title, description: input.description ?? null, confidential: input.confidential ?? cls.confidentialByDefault, createdById: user.id, versionCount: 1 },
       });
-      const version = await this.storeVersion(tx, doc.id, dossierId, 1, file, user, input.comment ?? null, observation?.id ?? null);
+      const version = await this.storeVersion(tx, doc.id, dossierId, 1, file, user, input.comment ?? null, observation?.id ?? null, input.capture ?? null);
       await tx.dossier.update({ where: { id: dossierId }, data: { lastActivityAt: new Date() } });
       await this.events.append(tx, {
         eventType: EventTypes.DOCUMENT_CREATED,
         entityType: 'DOCUMENT',
         entityId: doc.id,
         dossierId,
-        newState: { title: doc.title, class: cls.code, confidential: doc.confidential, version: 1, fileName: version.fileName, size: version.size, sha256: version.sha256, correctionOf: observation?.code },
+        newState: { title: doc.title, class: cls.code, confidential: doc.confidential, version: 1, fileName: version.fileName, size: version.size, sha256: version.sha256, correctionOf: observation?.code, capture: input.capture ?? undefined },
       });
       if (observation) await this.onCorrectionUploaded(tx, user, observation, dossier.reference, doc.title, version.version, dossierId);
       return tx.document.findUniqueOrThrow({ where: { id: doc.id }, include: documentInclude });
@@ -227,12 +236,12 @@ export class DocumentsService {
 
   // --- Internes ------------------------------------------------------------------
 
-  private async storeVersion(tx: Tx, documentId: string, dossierId: string, version: number, file: UploadedFile, user: AuthUser, comment: string | null, correctionOfObservationId: string | null) {
+  private async storeVersion(tx: Tx, documentId: string, dossierId: string, version: number, file: UploadedFile, user: AuthUser, comment: string | null, correctionOfObservationId: string | null, capture: CaptureInfo | null = null) {
     const sha256 = createHash('sha256').update(file.buffer).digest('hex');
     const ext = path.extname(file.originalname).slice(0, 12).replace(/[^.a-zA-Z0-9]/g, '');
     const storageKey = `${dossierId}/${documentId}/v${version}-${randomUUID()}${ext}`;
     const row = await tx.documentVersion.create({
-      data: { documentId, version, fileName: sanitizeName(file.originalname), mimeType: file.mimetype.slice(0, 120), size: file.size, sha256, storageKey, uploadedById: user.id, comment, correctionOfObservationId },
+      data: { documentId, version, fileName: sanitizeName(file.originalname), mimeType: file.mimetype.slice(0, 120), size: file.size, sha256, storageKey, uploadedById: user.id, comment, correctionOfObservationId, ...(capture ? { captureLat: capture.lat, captureLng: capture.lng, captureAccuracyM: capture.accuracyM ?? null, capturedAt: capture.capturedAt ?? null } : {}) },
     });
     // Écriture après l'insertion : si le stockage échoue, la transaction est annulée (aucune version fantôme).
     await this.storage.put(storageKey, file.buffer);

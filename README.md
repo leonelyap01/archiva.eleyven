@@ -2,7 +2,7 @@
 
 Plateforme SaaS **multi-cabinets** pour les Géomètres-Experts de **Côte d’Ivoire** (chaque cabinet, avec ses succursales,
 dispose de son espace et de **sa propre base de données**), réalisée d'après le
-[cahier des charges maître V1.0](CDC_SIGTAF_MAITRE_V1_0-1.docx). Ce dépôt couvre les **lots L0 → L8**
+[cahier des charges maître V1.0](CDC_SIGTAF_MAITRE_V1_0-1.docx). Ce dépôt couvre **l’ensemble du backlog (lots L0 → L9)**
 du backlog (§32) : IAM et référentiels, création/qualification/registre des dossiers, workflow,
 affectations, statuts horodatés, Event Log, Control Tower, notifications multi-canal, relances et
 escalades hiérarchiques planifiées (matrice §17), GED versionnée avec empreintes, contrôle qualité
@@ -15,7 +15,9 @@ niveau hiérarchique, tendances, comparatif des succursales, prestations, équip
 drill-down jusqu’au dossier et export CSV, et une **couche IA assistive et explicable** : résumé de dossier,
 recherche documentaire plein texte (thésaurus foncier), doublons et incohérences, inactivité anormale, risque de
 retard, dépassement de coût prévu, suggestion d’affectation, préparation de contrôle, synthèse managériale
-quotidienne et tendances par succursale, prestation et équipe.
+quotidienne et tendances par succursale, prestation et équipe ; enfin l’**usage mobile et les intégrations** : application
+installable (PWA) avec page Terrain utilisable hors connexion, photos géolocalisées, notifications push et SMS, API
+d’intégration versionnée par clé, webhooks signés, export comptable SYSCOHADA et agenda des échéances (ICS).
 
 ## Plateforme multi-cabinets
 
@@ -115,10 +117,29 @@ règlements) pour que les tendances soient lisibles.
 - Écran `/assistant`, résumé dans l’onglet Synthèse du dossier, suggestions dans « Affecter », préparation dans la page de contrôle.
 - La recherche lit le texte des fichiers texte, PDF natifs, DOCX et ODT ; les scans (PDF image) ne sont pas lus (pas d’OCR).
 
+## Mobile et intégrations (L9)
+
+- **Application installable (PWA)** : manifeste, icônes, service worker (`apps/web/public/sw.js`) ; page **Terrain**
+  (`/terrain`) pensée pour le téléphone : tâches du jour, itinéraire vers la parcelle, appel du client, changement de
+  statut, **photo géolocalisée** (position GNSS, précision, date de prise de vue), saisie du temps.
+- **Hors connexion** : les données de la page Terrain restent consultables ; les actions sont mises en file (IndexedDB)
+  puis envoyées au retour du réseau avec une clé d’idempotence (`Idempotency-Key`) — jamais de doublon.
+- **Notifications push** (Web Push chiffré, VAPID) : `npm run push:keys -w apps/api` puis `WEB_PUSH_PUBLIC_KEY` /
+  `WEB_PUSH_PRIVATE_KEY` ; activation par appareil dans « Préférences de notification ». **SMS** via une passerelle HTTP
+  (`SMS_PROVIDER=http`, `SMS_API_URL`, `SMS_API_TOKEN`), réservés aux priorités haute et critique.
+- **API d’intégration v1** documentée sur `/v1/docs` (OpenAPI) : suivi des dossiers, **dépôt de demandes** (site web,
+  partenaire), journal comptable. Clés créées dans Administration › Intégrations (affichées une seule fois, portées,
+  révocation, partenaire rattaché).
+- **Webhooks** : événements choisis (dossier créé, qualifié, clôturé, étape, facture, règlement…) envoyés signés
+  (`X-Sigtaf-Signature: t=…,v1=HMAC-SHA256`), relances de 1 min à 24 h, destinations internes interdites (SSRF),
+  secrets chiffrés (`DATA_ENCRYPTION_KEY`).
+- **Export comptable SYSCOHADA** (journaux ventes et trésorerie, comptes dans les paramètres `compta.*`) et **agenda ICS**
+  personnel (Mon compte › Préférences de notification).
+
 ## Tests
 
 ```bash
-npm run test:unit -w apps/api   # règles pures : affectations, escalades, qualité, finance, SIG, reporting, IA, SaaS (sans base)
+npm run test:unit -w apps/api   # règles pures : affectations, escalades, qualité, finance, SIG, reporting, IA, Web Push, intégrations, SaaS
 npm run test:e2e  -w apps/api   # CA-01 → CA-10 (cabinet demo) + inscription, provisionnement, cloisonnement, quotas
 ```
 

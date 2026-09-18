@@ -5,5 +5,6 @@ import { ReferentialsService } from './referentials.service';
 @Module({
   controllers: [ReferentialsController],
   providers: [ReferentialsService],
+  exports: [ReferentialsService],
 })
 export class ReferentialsModule {}

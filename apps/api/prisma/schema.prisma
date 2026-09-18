@@ -106,6 +106,10 @@ model User {
   lockedUntil    DateTime?      @db.Timestamptz(3)
   lastLoginAt    DateTime?      @db.Timestamptz(3)
   deactivatedAt  DateTime?      @db.Timestamptz(3)
+  /// Compte technique d'une intégration (clé d'API) : aucune connexion interactive possible.
+  serviceAccount Boolean        @default(false)
+  /// Empreinte du jeton de l'abonnement agenda (ICS) personnel.
+  calendarTokenHash String?     @unique @db.Char(64)
   createdAt      DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
 
@@ -835,6 +839,11 @@ model DocumentVersion {
   validatedAt               DateTime? @db.Timestamptz(3)
   validatedById             String?   @db.Uuid
   validationComment         String?
+  /// Prise de vue sur le terrain (L9) : position GNSS du téléphone et date de capture (appareil).
+  captureLat                Decimal?  @db.Decimal(10, 7)
+  captureLng                Decimal?  @db.Decimal(10, 7)
+  captureAccuracyM          Decimal?  @db.Decimal(8, 2)
+  capturedAt                DateTime? @db.Timestamptz(3)
 
   document     Document     @relation(fields: [documentId], references: [id])
   uploadedBy   User         @relation("VersionUploader", fields: [uploadedById], references: [id])
@@ -1060,6 +1069,10 @@ model NotificationPreference {
   category NotificationCategory
   internal Boolean              @default(true)
   email    Boolean              @default(true)
+  /// Notification push sur les appareils enregistrés (application installée / navigateur).
+  push     Boolean              @default(true)
+  /// SMS (réservé aux alertes importantes ; désactivé par défaut).
+  sms      Boolean              @default(false)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1533,4 +1546,132 @@ model AiSignal {
   @@index([kind, resolvedAt])
   @@index([dossierId])
   @@map("ai_signals")
+}
+
+// ============================================================================
+// L9 — Mobile (PWA, push, SMS) et intégrations (API publique, webhooks)
+// ============================================================================
+
+enum ChannelStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+/// Abonnement Web Push d'un appareil (application installée ou navigateur).
+model PushSubscription {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  endpoint      String    @unique
+  p256dh        String
+  auth          String
+  userAgent     String?
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  lastSuccessAt DateTime? @db.Timestamptz(3)
+  failures      Int       @default(0)
+  revokedAt     DateTime? @db.Timestamptz(3)
+
+  @@index([userId, revokedAt])
+  @@map("push_subscriptions")
+}
+
+/// File d'envoi des notifications sur les canaux mobiles (push, SMS).
+model ChannelOutbox {
+  id             String        @id @default(uuid()) @db.Uuid
+  channel        String        @db.VarChar(10)
+  notificationId String        @db.Uuid
+  userId         String        @db.Uuid
+  status         ChannelStatus @default(PENDING)
+  attempts       Int           @default(0)
+  lastError      String?
+  sentAt         DateTime?     @db.Timestamptz(3)
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@unique([notificationId, channel])
+  @@index([status, createdAt])
+  @@map("channel_outbox")
+}
+
+/// Client d'intégration (site web, partenaire, logiciel comptable) : clé d'API liée à un compte de service.
+model ApiClient {
+  id              String    @id @default(uuid()) @db.Uuid
+  name            String
+  /// Début de la clé, affiché pour la reconnaître (la clé complète n'est jamais conservée).
+  keyPrefix       String    @unique @db.VarChar(40)
+  keyHash         String    @unique @db.Char(64)
+  scopes          String[]
+  serviceUserId   String    @unique @db.Uuid
+  /// Partenaire représenté : ses demandes portent l'origine PARTENAIRE et il ne voit que ses dossiers.
+  partnerId       String?   @db.Uuid
+  /// Destinataire des demandes de dossier reçues par l'API (propriétaire du dossier créé).
+  defaultOwnerId  String    @db.Uuid
+  defaultBranchId String    @db.Uuid
+  createdById     String    @db.Uuid
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  lastUsedAt      DateTime? @db.Timestamptz(3)
+  expiresAt       DateTime? @db.Timestamptz(3)
+  revokedAt       DateTime? @db.Timestamptz(3)
+  revokedById     String?   @db.Uuid
+
+  @@map("api_clients")
+}
+
+/// Rejeu idempotent des requêtes d'écriture (en-tête Idempotency-Key) : synchronisation hors ligne et API.
+model IdempotencyRecord {
+  actorId     String   @db.Uuid
+  key         String   @db.VarChar(100)
+  method      String   @db.VarChar(10)
+  path        String   @db.VarChar(300)
+  bodyHash    String   @db.Char(64)
+  statusCode  Int
+  response    Json?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([actorId, key])
+  @@index([createdAt])
+  @@map("idempotency_records")
+}
+
+/// Point de réception d'événements (webhook) : appels signés HMAC, relances automatiques.
+model WebhookEndpoint {
+  id              String    @id @default(uuid()) @db.Uuid
+  name            String
+  url             String
+  /// Secret de signature, chiffré (AES-256-GCM) avec la clé de données de la plateforme.
+  secretEnc       String
+  events          String[]
+  active          Boolean   @default(true)
+  /// Dernier événement du journal déjà pris en compte (curseur).
+  lastSeq         BigInt    @default(0)
+  consecutiveFailures Int   @default(0)
+  createdById     String    @db.Uuid
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+
+  deliveries WebhookDelivery[]
+
+  @@map("webhook_endpoints")
+}
+
+model WebhookDelivery {
+  id             String    @id @default(uuid()) @db.Uuid
+  endpointId     String    @db.Uuid
+  eventId        String    @db.Uuid
+  eventType      String    @db.VarChar(80)
+  payload        Json
+  /// PENDING, SUCCESS, FAILED (relance prévue), ABANDONED.
+  status         String    @default("PENDING") @db.VarChar(12)
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now()) @db.Timestamptz(3)
+  lastStatusCode Int?
+  lastError      String?
+  deliveredAt    DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+
+  endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@unique([endpointId, eventId])
+  @@index([status, nextAttemptAt])
+  @@map("webhook_deliveries")
 }

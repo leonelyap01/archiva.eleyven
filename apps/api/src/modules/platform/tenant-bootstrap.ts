@@ -48,6 +48,7 @@ export const PERMISSIONS: [string, string, string][] = [
   ['reporting.view', 'M12', 'Consulter les tableaux de bord et KPI de son périmètre'],
   ['reporting.export', 'M12', 'Exporter les tableaux de reporting'],
   ['ai.use', 'M13', 'Utiliser l’assistance IA : résumé de dossier, recherche documentaire, suggestions, préparation de contrôle'],
+  ['integration.manage', 'M14', 'Gérer les intégrations : clés d’API, webhooks, export comptable'],
   ['ai.insights', 'M13', 'Consulter risques, anomalies, tendances et synthèse quotidienne ; écarter un signal'],
   ['sig.read', 'M10', 'Consulter la carte et les objets fonciers'],
   ['sig.edit', 'M10', 'Créer et modifier les objets fonciers, géométries et liens'],
@@ -81,6 +82,7 @@ export const ROLES: Record<string, { name: string; description: string; permissi
   AGENT: { name: 'Agent / technicien', description: 'Traite ses affectations', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', ...DOC_BASIC, ...SIG_ALL, 'reporting.view', 'ai.use'] },
   COMMERCIAL: { name: 'Commercial', description: 'Crée dossiers, clients, origines, factures', permissions: ['user.read', 'referential.read', 'referential.manage', 'dossier.create', 'dossier.read', 'dossier.update', ...DOC_BASIC, 'finance.read', 'finance.invoice', 'sig.read', 'reporting.view', 'ai.use'] },
   COMPTABLE: { name: 'Comptable', description: 'Facturation, encaissements, export comptable', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'document.read', 'document.download', 'finance.read', 'finance.cost', 'finance.invoice', 'finance.payment', 'finance.report', 'finance.export', 'sig.read', ...REPORT_ALL, ...AI_ALL] },
+  INTEGRATION: { name: 'Intégration (compte technique)', description: 'Compte de service d’une clé d’API : droits limités ensuite par les portées de la clé', permissions: ['referential.read', 'referential.manage', 'dossier.read', 'dossier.read_all', 'dossier.create', 'finance.read', 'finance.export'] },
   AUDITEUR: { name: 'Auditeur', description: 'Lecture globale et audit', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'audit.read', 'audit.verify', 'document.read', 'document.download', 'document.confidential', 'finance.read', 'finance.report', 'finance.export', 'sig.read', ...REPORT_ALL, ...AI_ALL] },
 };
 
@@ -108,6 +110,14 @@ export const DEFAULT_SETTING_VALUES: [string, unknown, string][] = [
   ['ia.daily_brief_enabled', true, 'IA : envoyer la synthèse managériale quotidienne'],
   ['ia.daily_brief_hour', 7, 'IA : heure d’envoi de la synthèse quotidienne (heure d’Abidjan)'],
   ['ia.llm_enabled', false, 'IA : autoriser la reformulation par un modèle de langage externe'],
+  ['compta.compte_clients', '411100', 'Comptabilité : compte clients (SYSCOHADA)'],
+  ['compta.compte_ventes', '706100', 'Comptabilité : compte de ventes de prestations de services'],
+  ['compta.compte_tva', '443100', 'Comptabilité : compte de TVA facturée'],
+  ['compta.compte_banque', '521100', 'Comptabilité : compte bancaire (virements, chèques)'],
+  ['compta.compte_caisse', '571100', 'Comptabilité : compte de caisse (espèces)'],
+  ['compta.compte_mobile_money', '521500', 'Comptabilité : compte de monnaie électronique (mobile money)'],
+  ['compta.journal_ventes', 'VT', 'Comptabilité : code du journal des ventes'],
+  ['compta.journal_tresorerie', 'BQ', 'Comptabilité : code du journal de trésorerie'],
 ];
 
 export interface ReferenceData {
@@ -195,6 +205,7 @@ export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?
     ['PLAN_TOPO', 'Plan topographique / de bornage', null, false],
     ['CALCULS', 'Notes de calcul et coordonnées', null, false],
     ['RAPPORT_CONTROLE', 'Rapport de contrôle qualité', null, false],
+    ['PHOTO_TERRAIN', 'Photo de terrain (géolocalisée)', null, false],
     ['CORRESPONDANCE', 'Correspondance', 5, false],
     ['AUTRE', 'Autre document', null, false],
   ];

@@ -18,6 +18,11 @@ const createSchema = z.object({
   landObjectId: uuid.optional().nullable().or(z.literal('').transform(() => null)),
   correctionOfObservationId: uuid.optional().nullable().or(z.literal('').transform(() => null)),
   comment: optionalText,
+  /** Photo de terrain : position GNSS et date de prise de vue fournies par l'application mobile. */
+  captureLat: z.coerce.number().min(-90).max(90).optional(),
+  captureLng: z.coerce.number().min(-180).max(180).optional(),
+  captureAccuracyM: z.coerce.number().min(0).max(100_000).optional(),
+  capturedAt: z.coerce.date().optional(),
 });
 const versionSchema = z.object({ comment: optionalText, correctionOfObservationId: uuid.optional().nullable().or(z.literal('').transform(() => null)) });
 const updateSchema = z.object({ title: requiredText.max(200).optional(), description: optionalText, classCode: classCode.optional(), confidential: z.boolean().optional(), landObjectId: uuid.nullable().optional() });
@@ -64,7 +69,9 @@ export class DocumentsController {
   @RequirePermission('document.upload')
   @UseInterceptors(upload())
   create(@CurrentUser() user: AuthUser, @Param('dossierId', ParseUUIDPipe) dossierId: string, @Body(new ZodPipe(createSchema)) body: z.infer<typeof createSchema>, @UploadedFile() file: Upload) {
-    return this.documents.create(user, dossierId, body, file);
+    const { captureLat, captureLng, captureAccuracyM, capturedAt, ...input } = body;
+    const capture = captureLat !== undefined && captureLng !== undefined ? { lat: captureLat, lng: captureLng, accuracyM: captureAccuracyM ?? null, capturedAt: capturedAt ?? null } : null;
+    return this.documents.create(user, dossierId, { ...input, capture }, file);
   }
 
   @Get('documents/:id')

@@ -1,19 +1,21 @@
 'use client';
 
 import clsx from 'clsx';
-import { AlertTriangle, BarChart3, Bell, Building2, Sparkles, ChevronDown, Coins, FolderKanban, KeyRound, LayoutDashboard, LogOut, Map, Menu, Plus, Radar, Search, Settings, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, BarChart3, Bell, Building2, MapPinned, Sparkles, ChevronDown, Coins, FolderKanban, KeyRound, LayoutDashboard, LogOut, Map, Menu, Plus, Radar, Search, Settings, ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
 import { useCan, useMe } from '@/lib/auth';
 import { fullName } from '@/lib/labels';
+import { clearOfflineData } from '@/lib/pwa';
 import { NotificationBell } from './notification-bell';
 import { Avatar } from './ui';
 
 const NAV = [
   { href: '/', label: 'Tableau de bord', icon: LayoutDashboard },
   { href: '/dossiers', label: 'Dossiers', icon: FolderKanban, permission: 'dossier.read' },
+  { href: '/terrain', label: 'Terrain', icon: MapPinned, permission: 'workflow.execute' },
   { href: '/supervision', label: 'Control Tower', icon: Radar, permission: 'supervision.view' },
   { href: '/reporting', label: 'Reporting', icon: BarChart3, permission: 'reporting.view' },
   { href: '/assistant', label: 'Assistant IA', icon: Sparkles, permission: 'ai.use' },
@@ -43,6 +45,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   async function logout() {
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
+    await clearOfflineData();
     router.replace('/login');
     router.refresh();
   }

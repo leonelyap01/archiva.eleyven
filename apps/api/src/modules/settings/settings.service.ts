@@ -43,6 +43,14 @@ export const DEFAULT_SETTINGS: Record<string, { value: unknown; description: str
   'ia.trend_weeks': { value: 12, description: 'IA : nombre de semaines analysées pour la détection de tendances' },
   'ia.daily_brief_enabled': { value: true, description: 'IA : envoyer la synthèse managériale quotidienne' },
   'ia.daily_brief_hour': { value: 7, description: 'IA : heure d’envoi de la synthèse quotidienne (heure d’Abidjan)' },
+  'compta.compte_clients': { value: '411100', description: 'Comptabilité : compte clients (SYSCOHADA)' },
+  'compta.compte_ventes': { value: '706100', description: 'Comptabilité : compte de ventes de prestations de services' },
+  'compta.compte_tva': { value: '443100', description: 'Comptabilité : compte de TVA facturée' },
+  'compta.compte_banque': { value: '521100', description: 'Comptabilité : compte bancaire (virements, chèques)' },
+  'compta.compte_caisse': { value: '571100', description: 'Comptabilité : compte de caisse (espèces)' },
+  'compta.compte_mobile_money': { value: '521500', description: 'Comptabilité : compte de monnaie électronique (mobile money)' },
+  'compta.journal_ventes': { value: 'VT', description: 'Comptabilité : code du journal des ventes' },
+  'compta.journal_tresorerie': { value: 'BQ', description: 'Comptabilité : code du journal de trésorerie' },
   'ia.llm_enabled': { value: false, description: 'IA : autoriser la reformulation par un modèle de langage externe (si configuré par la plateforme)' },
 };
 

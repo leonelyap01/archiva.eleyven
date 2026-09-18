@@ -8,3 +8,4 @@ process.env.CORS_ORIGIN ??= 'http://localhost:3100';
 process.env.TENANT_DATABASE_URL_TEMPLATE ??= 'postgresql://invalid/{db}';
 // Aucun appel réel au modèle de langage pendant les tests (la clé éventuelle du .env est ignorée).
 process.env.AI_PROVIDER = 'none';
+process.env.WEBHOOKS_ALLOW_PRIVATE = 'true';

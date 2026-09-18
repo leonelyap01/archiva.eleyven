@@ -60,6 +60,19 @@
 | E14 Reporting | `/reporting` (KPI §18 avec évolution, tendances, backlog, CA par origine, comparatif par axe, drill-down, export CSV) |
 | Assistant IA (M13) | `/assistant` (synthèse du jour, risques, anomalies, inactivité, prévisions de coût, tendances, recherche documentaire) ; résumé du dossier, suggestions d’affectation, préparation de contrôle |
 
+## Mobile et intégrations (L9) → implémentation
+
+| Exigence | Implémentation | Écran / accès |
+|---|---|---|
+| Interface mobile / PWA (§24), exploitable sur tablette (ENF-01) | manifeste, service worker, icônes ; page Terrain mobile ; mode hors connexion (file IndexedDB + `Idempotency-Key`) | `/terrain`, installation depuis le navigateur |
+| Canaux « push et autres canaux intégrables » (§17) | Web Push chiffré (RFC 8291) authentifié VAPID (RFC 8292), SMS par passerelle HTTP ; file `channel_outbox` ; préférences par catégorie et par canal | Préférences de notification |
+| Preuve terrain (§12, §16) | photo géolocalisée : `document_versions.captureLat/Lng/AccuracyM/capturedAt`, classe `PHOTO_TERRAIN` | Terrain, onglet Documents |
+| Création par « canal intégré » (§7.2) | `POST /v1/dossier-requests` : client retrouvé ou créé, origine CLIENT (canal API) ou PARTENAIRE, doublon signalé, idempotent | API v1 |
+| API documentées et versionnées (ENF-07) | préfixe `/v1`, OpenAPI dédiée `/v1/docs`, clés par cabinet (`sgt_<cabinet>.<secret>`, empreinte SHA-256, portées, expiration, révocation, compte de service tracé) | Administration › Intégrations |
+| Export/intégration comptable (§15) | journal SYSCOHADA (ventes 411/706/443, trésorerie 521/571/mobile money, extournes), CSV ou JSON | Administration › Intégrations, `GET /v1/accounting/journal` |
+| Intégrations événementielles | webhooks signés HMAC, catalogue d'événements en liste blanche, relances, désactivation automatique, protection SSRF | Administration › Intégrations |
+| Agenda | flux ICS personnel à lien secret révocable (échéances des tâches et dossiers, rappel 24 h) | Préférences de notification |
+
 ## IA et innovation (§19) → implémentation
 
 Principe : assistance **explicable**, **soumise aux droits** (périmètre, finances, pièces confidentielles) et **sans décision** :

@@ -13,6 +13,7 @@
     "platform:migrate:dev": "node --env-file-if-exists=../../.env ../../node_modules/prisma/build/index.js migrate dev --schema prisma/platform/schema.prisma",
     "platform:migrate:deploy": "node --env-file-if-exists=../../.env ../../node_modules/prisma/build/index.js migrate deploy --schema prisma/platform/schema.prisma",
     "platform:seed": "node --env-file-if-exists=../../.env -r ts-node/register/transpile-only src/cli/platform-seed.ts",
+    "push:keys": "node -r ts-node/register/transpile-only src/cli/push-keys.ts",
     "tenants:migrate": "node --env-file-if-exists=../../.env -r ts-node/register/transpile-only src/cli/migrate-tenants.ts",
     "seed": "node --env-file-if-exists=../../.env -r ts-node/register/transpile-only prisma/seed.ts",
     "test": "node --env-file-if-exists=../../.env ../../node_modules/jest/bin/jest.js --runInBand",

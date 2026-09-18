@@ -258,6 +258,8 @@ export interface NotificationPreference {
   label: string;
   internal: boolean;
   email: boolean;
+  push: boolean;
+  sms: boolean;
 }
 
 export type Severity = 'MINEURE' | 'MAJEURE' | 'CRITIQUE';
@@ -298,6 +300,11 @@ export interface DocumentVersion {
   validatedBy?: UserPublic | null;
   validationComment?: string | null;
   correctionOf?: { id: string; code: string; severity: Severity; status: ObservationStatus } | null;
+  /** Photo de terrain : position GNSS et date de prise de vue. */
+  captureLat?: string | number | null;
+  captureLng?: string | number | null;
+  captureAccuracyM?: string | number | null;
+  capturedAt?: string | null;
 }
 
 export interface DocumentItem {

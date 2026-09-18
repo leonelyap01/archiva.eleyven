@@ -56,8 +56,12 @@ export class NotificationsService {
     if (ids.length === 0) return 0;
     const users = await tx.user.findMany({
       where: { id: { in: ids }, deactivatedAt: null },
-      select: { id: true, email: true, firstName: true, lastName: true, notificationPrefs: { where: { category: input.category } } },
+      select: { id: true, email: true, phone: true, firstName: true, lastName: true, notificationPrefs: { where: { category: input.category } } },
     });
+    // Canaux mobiles : push si l'appareil est abonné, SMS réservé aux priorités hautes (coût, sobriété).
+    const pushOn = !!this.env.WEB_PUSH_PUBLIC_KEY && !!this.env.WEB_PUSH_PRIVATE_KEY;
+    const smsOn = this.env.SMS_PROVIDER === 'http' && !!this.env.SMS_API_URL && (input.priority === 'HAUTE' || input.priority === 'CRITIQUE');
+    const subscribed = pushOn ? new Set((await tx.pushSubscription.findMany({ where: { userId: { in: users.map((u) => u.id) }, revokedAt: null }, select: { userId: true } })).map((x) => x.userId)) : new Set<string>();
     let created = 0;
     for (const u of users) {
       const pref = u.notificationPrefs[0];
@@ -86,6 +90,8 @@ export class NotificationsService {
       });
       if (!n) continue;
       created++;
+      if ((pref ? pref.push : true) && subscribed.has(u.id)) await tx.channelOutbox.create({ data: { channel: 'push', notificationId: n.id, userId: u.id } });
+      if (smsOn && (pref ? pref.sms : false) && u.phone) await tx.channelOutbox.create({ data: { channel: 'sms', notificationId: n.id, userId: u.id } });
       if (wantsEmail && u.email) {
         const url = appUrl(this.env, input.link ?? '/', maybeTenant()?.slug);
         await this.email.enqueue(tx, {
@@ -139,17 +145,17 @@ export class NotificationsService {
     const rows = await this.prisma.notificationPreference.findMany({ where: { userId } });
     return CATEGORIES.map((category) => {
       const r = rows.find((x) => x.category === category);
-      return { category, label: CATEGORY_LABELS[category], internal: r?.internal ?? true, email: r?.email ?? true };
+      return { category, label: CATEGORY_LABELS[category], internal: r?.internal ?? true, email: r?.email ?? true, push: r?.push ?? true, sms: r?.sms ?? false };
     });
   }
 
-  async setPreferences(userId: string, prefs: { category: NotificationCategory; internal: boolean; email: boolean }[]) {
+  async setPreferences(userId: string, prefs: { category: NotificationCategory; internal: boolean; email: boolean; push?: boolean; sms?: boolean }[]) {
     await this.prisma.$transaction(
       prefs.map((p) =>
         this.prisma.notificationPreference.upsert({
           where: { userId_category: { userId, category: p.category } },
-          create: { userId, category: p.category, internal: p.internal, email: p.email },
-          update: { internal: p.internal, email: p.email },
+          create: { userId, category: p.category, internal: p.internal, email: p.email, push: p.push ?? true, sms: p.sms ?? false },
+          update: { internal: p.internal, email: p.email, ...(p.push === undefined ? {} : { push: p.push }), ...(p.sms === undefined ? {} : { sms: p.sms }) },
         }),
       ),
     );

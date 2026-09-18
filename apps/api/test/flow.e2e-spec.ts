@@ -6,10 +6,14 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
+import { createECDH, randomBytes } from 'node:crypto';
+import { createServer, IncomingMessage } from 'node:http';
+import { AddressInfo } from 'node:net';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { requestContextMiddleware } from '../src/common/context/request-context';
 import { AllExceptionsFilter } from '../src/common/errors/http-exception.filter';
+import { verifyWebhook } from '../src/modules/integrations/integration-rules';
 
 const PASSWORD = process.env.SEED_DEFAULT_PASSWORD ?? 'ChangeMoi!2026';
 const DOMAIN = (process.env.SEED_ADMIN_EMAIL ?? 'admin@sigtaf.local').split('@')[1];
@@ -34,6 +38,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     post: (url: string) => http.post(url).set('Authorization', `Bearer ${tokens[user]}`),
     patch: (url: string) => http.patch(url).set('Authorization', `Bearer ${tokens[user]}`),
     put: (url: string) => http.put(url).set('Authorization', `Bearer ${tokens[user]}`),
+    delete: (url: string) => http.delete(url).set('Authorization', `Bearer ${tokens[user]}`),
   });
 
   beforeAll(async () => {
@@ -773,6 +778,150 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     expect(first).toBeGreaterThanOrEqual(1);
     await as('admin').post('/ai/run').send({ forceBrief: true }).expect(200);
     expect(await count()).toBe(first);
+    expect((await as('auditeur').get('/audit/verify').expect(200)).body.ok).toBe(true);
+  });
+
+  it('L9 — intégrations : clé d’API, demande de dossier idempotente, webhooks signés, journal SYSCOHADA, agenda', async () => {
+    const tag = `L9-${Date.now()}`;
+    await as('agent1').get('/integrations/status').expect(403);
+    const status = await as('admin').get('/integrations/status').expect(200);
+    expect(Object.keys(status.body.scopes)).toEqual(['dossiers:read', 'dossiers:create', 'accounting:read']);
+    const chef = (await as('chef.topo').get('/auth/me').expect(200)).body.user;
+    const sg = (await as('admin').get('/branches').expect(200)).body.find((b: { code: string }) => b.code === 'SG');
+
+    // Clé d'API : affichée une seule fois, jamais relisible.
+    const created = await as('admin').post('/integrations/api-clients').send({ name: `Site web ${tag}`, scopes: ['dossiers:read', 'dossiers:create', 'accounting:read'], defaultOwnerId: chef.id, defaultBranchId: sg.id }).expect(201);
+    const key = created.body.key as string;
+    expect(key).toMatch(/^sgt_demo\./);
+    const listed = (await as('admin').get('/integrations/api-clients').expect(200)).body.find((c: { id: string }) => c.id === created.body.id);
+    expect(JSON.stringify(listed)).not.toContain(key);
+    const readOnly = (await as('admin').post('/integrations/api-clients').send({ name: `Lecture ${tag}`, scopes: ['dossiers:read'], defaultOwnerId: chef.id, defaultBranchId: sg.id }).expect(201)).body.key as string;
+    const api = (k: string) => ({ get: (u: string) => http.get(u).set('Authorization', `Bearer ${k}`), post: (u: string) => http.post(u).set('Authorization', `Bearer ${k}`) });
+    expect((await api(key).get('/v1/ping').expect(200)).body).toMatchObject({ cabinet: TENANT, scopes: ['dossiers:read', 'dossiers:create', 'accounting:read'] });
+    await http.get('/v1/ping').expect(401);
+
+    // Demande de dossier (canal intégré) : idempotente, portée contrôlée.
+    const demand = { externalReference: `WEB-${tag}`, title: `Bornage demandé en ligne ${tag}`, serviceCode: 'BORNAGE', client: { name: 'Diallo', firstName: tag, phone: '+225 07 12 34 56 78', email: `${tag.toLowerCase()}@exemple.ci` }, land: { landReference: `TF ${tag}`, locality: 'Riviera 3', latitude: 5.37, longitude: -3.96 } };
+    await api(readOnly).post('/v1/dossier-requests').set('Idempotency-Key', `req-${tag}-ro`).send(demand).expect(403);
+    await api(key).post('/v1/dossier-requests').send(demand).expect(400);
+    const first = await api(key).post('/v1/dossier-requests').set('Idempotency-Key', `req-${tag}`).send(demand).expect(201);
+    const again = await api(key).post('/v1/dossier-requests').set('Idempotency-Key', `req-${tag}`).send(demand).expect(201);
+    expect(again.headers['idempotent-replayed']).toBe('true');
+    expect(again.body.reference).toBe(first.body.reference);
+    await api(key).post('/v1/dossier-requests').set('Idempotency-Key', `req-${tag}`).send({ ...demand, title: 'Autre' }).expect(422);
+    await api(key).post('/v1/dossier-requests').set('Idempotency-Key', `req-${tag}-bad`).send({ ...demand, serviceCode: 'INCONNU' }).expect(422);
+    const ref = first.body.reference as string;
+    const tracked = await api(readOnly).get(`/v1/dossiers/${ref}`).expect(200);
+    expect(tracked.body).toMatchObject({ reference: ref, status: 'EN_QUALIFICATION', externalReference: `WEB-${tag}`, service: { code: 'BORNAGE' } });
+    expect(JSON.stringify(tracked.body)).not.toContain('Kouamé'); // aucun nom de collaborateur
+    expect((await api(readOnly).get('/v1/dossiers').query({ updatedSince: new Date(Date.now() - 60_000).toISOString() }).expect(200)).body.items.map((d: { reference: string }) => d.reference)).toContain(ref);
+    const inside = (await as('chef.topo').get('/dossiers').query({ q: ref }).expect(200)).body.items[0];
+    expect(inside.owner.id).toBe(chef.id);
+    const dossierId = inside.id as string;
+    const creation = (await as('chef.topo').get(`/dossiers/${dossierId}/timeline`).expect(200)).body.find((e: { eventType: string }) => e.eventType === 'DOSSIER.CREATED');
+    expect(creation.actor.jobTitle).toBe('Compte technique (API)');
+
+    // Webhooks : réception signée, relance après échec, test.
+    const received: { headers: IncomingMessage['headers']; body: string }[] = [];
+    const server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        received.push({ headers: req.headers, body });
+        res.writeHead(204).end();
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/hook`;
+      await as('admin').post('/integrations/webhooks').send({ name: 'x', url, events: ['DOSSIER.INCONNU'] }).expect(400);
+      const hook = await as('admin').post('/integrations/webhooks').send({ name: `ERP ${tag}`, url, events: ['DOSSIER.QUALIFIED', 'STEP.ACTIVATED'] }).expect(201);
+      const dead = await as('admin').post('/integrations/webhooks').send({ name: `Hors ligne ${tag}`, url: 'http://127.0.0.1:1/hook', events: ['DOSSIER.QUALIFIED'] }).expect(201);
+      const d = (await as('chef.topo').get(`/dossiers/${dossierId}`).expect(200)).body;
+      for (const item of d.checklist) await as('chef.topo').patch(`/dossiers/${dossierId}/checklist/${item.id}`).send({ checked: true }).expect(200);
+      const q = await as('chef.topo').post(`/dossiers/${dossierId}/qualify`).send({ executantId: ctx.agent1Id }).expect(201);
+      await as('admin').post('/integrations/webhooks/run').expect(200);
+      const qualified = received.find((r) => r.headers['x-sigtaf-event'] === 'DOSSIER.QUALIFIED');
+      expect(qualified).toBeDefined();
+      expect(verifyWebhook(qualified!.body, String(qualified!.headers['x-sigtaf-signature']), hook.body.secret)).toBe(true);
+      expect(verifyWebhook(qualified!.body, String(qualified!.headers['x-sigtaf-signature']), 'mauvais-secret')).toBe(false);
+      expect(JSON.parse(qualified!.body)).toMatchObject({ type: 'DOSSIER.QUALIFIED', cabinet: TENANT, dossier: { reference: ref } });
+      expect(received.some((r) => r.headers['x-sigtaf-event'] === 'STEP.ACTIVATED')).toBe(true);
+      const failed = (await as('admin').get('/integrations/webhook-deliveries').query({ endpointId: dead.body.id }).expect(200)).body.items[0];
+      expect(failed).toMatchObject({ status: 'FAILED', attempts: 1 });
+      expect(new Date(failed.nextAttemptAt).getTime()).toBeGreaterThan(Date.now());
+      const ping = await as('admin').post(`/integrations/webhooks/${hook.body.id}/test`).expect(200);
+      expect(ping.body).toMatchObject({ status: 'SUCCESS', eventType: 'PING' });
+      const rotated = await as('admin').post(`/integrations/webhooks/${hook.body.id}/rotate-secret`).expect(200);
+      expect(rotated.body.secret).not.toBe(hook.body.secret);
+      await as('admin').delete(`/integrations/webhooks/${dead.body.id}`).expect(204);
+      await as('admin').delete(`/integrations/webhooks/${hook.body.id}`).expect(204);
+
+      // Terrain : tâche avec position du dossier ; transition rejouable ; photo géolocalisée.
+      const exec = q.body.steps[0].assignments[0];
+      const field = await as('agent1').get('/me/field').expect(200);
+      const task = field.body.tasks.find((t: { id: string }) => t.id === exec.id);
+      expect(task.dossier.position).toEqual({ lat: 5.37, lng: -3.96 });
+      expect(task.dossier.client.phone).toBe('+225 07 12 34 56 78');
+      const idem = `sync-${tag}`;
+      await as('agent1').post(`/assignments/${exec.id}/transition`).set('Idempotency-Key', idem).send({ action: 'RECEIVE' }).expect(201);
+      const replay = await as('agent1').post(`/assignments/${exec.id}/transition`).set('Idempotency-Key', idem).send({ action: 'RECEIVE' }).expect(201);
+      expect(replay.headers['idempotent-replayed']).toBe('true');
+      await as('agent1').post(`/assignments/${exec.id}/transition`).send({ action: 'RECEIVE' }).expect(409); // sans clé : transition déjà faite
+      const photo = await as('agent1').post(`/dossiers/${dossierId}/documents`).field('title', 'Borne B1').field('classCode', 'PHOTO_TERRAIN').field('captureLat', '5.3701').field('captureLng', '-3.9602').field('captureAccuracyM', '4.5').field('capturedAt', new Date().toISOString()).attach('file', Buffer.from('jpeg'), 'b1.jpg').expect(201);
+      expect(Number(photo.body.versions[0].captureLat)).toBeCloseTo(5.3701);
+      expect(Number(photo.body.versions[0].captureAccuracyM)).toBe(4.5);
+    } finally {
+      server.close();
+    }
+
+    // Journal comptable SYSCOHADA (API et écran), équilibré pièce par pièce.
+    const journal = await api(key).get('/v1/accounting/journal').query({ from: '2025-01-01', to: '2026-12-31' }).expect(200);
+    expect(journal.body.lines.length).toBeGreaterThan(0);
+    const byPiece = new Map<string, number>();
+    for (const l of journal.body.lines as { piece: string; debit: number; credit: number }[]) byPiece.set(l.piece, Math.round(((byPiece.get(l.piece) ?? 0) + l.debit - l.credit) * 100) / 100);
+    expect([...byPiece.values()].every((v) => v === 0)).toBe(true);
+    const csv = await api(key).get('/v1/accounting/journal').query({ from: '2026-01-01', to: '2026-12-31', format: 'csv' }).expect(200);
+    expect(csv.headers['content-type']).toContain('text/csv');
+    expect(csv.text).toContain('journal;date;piece;compte');
+    await api(readOnly).get('/v1/accounting/journal').query({ from: '2026-01-01', to: '2026-12-31' }).expect(403);
+    await login('compta');
+    expect((await as('compta').get('/integrations/accounting/journal.csv').query({ from: '2026-01-01', to: '2026-12-31' }).expect(200)).text).toContain('411100');
+    await as('agent1').get('/integrations/accounting/journal.csv').query({ from: '2026-01-01', to: '2026-12-31' }).expect(403);
+
+    // Agenda personnel (ICS) : lien secret révocable.
+    const cal = await as('agent1').post('/me/calendar').expect(201);
+    const path = new URL(cal.body.url).pathname;
+    const ics = await http.get(path).expect(200);
+    expect(ics.headers['content-type']).toContain('text/calendar');
+    expect(ics.text).toContain('BEGIN:VCALENDAR');
+    expect(ics.text).toContain(ref);
+    await as('agent1').delete('/me/calendar').expect(204);
+    await http.get(path).expect(404);
+
+    // Notifications push : abonnement d'un appareil, préférences par canal.
+    const push = await as('agent1').get('/me/push').expect(200);
+    expect(push.body).toHaveProperty('configured');
+    if (push.body.configured) {
+      const ua = createECDH('prime256v1');
+      ua.generateKeys();
+      const endpoint = `https://push.sigtaf.invalid/${tag}`;
+      await as('agent1').post('/me/push/subscriptions').send({ endpoint, keys: { p256dh: ua.getPublicKey('base64url'), auth: randomBytes(16).toString('base64url') } }).expect(201);
+      expect((await as('agent1').get('/me/push').expect(200)).body.devices.some((x: { endpointHost: string }) => x.endpointHost === 'push.sigtaf.invalid')).toBe(true);
+      const t = await as('agent1').post('/me/push/test').expect(200);
+      expect(t.body.failed).toBeGreaterThanOrEqual(1); // service push fictif injoignable : échec consigné, sans erreur
+      await as('agent1').post('/me/push/subscriptions/remove').send({ endpoint }).expect(200);
+    }
+    await as('agent1').post('/me/push/subscriptions').send({ endpoint: 'http://insecure.example/x', keys: { p256dh: 'x'.repeat(87), auth: 'y'.repeat(22) } }).expect(400);
+    const prefs = (await as('agent1').get('/me/notification-preferences').expect(200)).body;
+    expect(prefs[0]).toMatchObject({ push: true, sms: false });
+    await as('agent1').put('/me/notification-preferences').send([{ category: 'WORKFLOW', internal: true, email: true, push: false, sms: true }]).expect(200);
+    expect((await as('agent1').get('/me/notification-preferences').expect(200)).body.find((p: { category: string }) => p.category === 'WORKFLOW')).toMatchObject({ push: false, sms: true });
+    await as('agent1').put('/me/notification-preferences').send([{ category: 'WORKFLOW', internal: true, email: true, push: true, sms: false }]).expect(200);
+
+    // Révocation : la clé cesse immédiatement de fonctionner.
+    await as('admin').post(`/integrations/api-clients/${created.body.id}/revoke`).send({ reason: 'Fin du partenariat' }).expect(200);
+    await api(key).get('/v1/ping').expect(401);
     expect((await as('auditeur').get('/audit/verify').expect(200)).body.ok).toBe(true);
   });
 });

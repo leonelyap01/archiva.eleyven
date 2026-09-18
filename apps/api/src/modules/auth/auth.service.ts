@@ -75,7 +75,8 @@ export class AuthService {
     RequestContextStore.assign({ tenant });
     const user = await this.prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
     const invalid = new UnauthorizedException({ error: 'BAD_CREDENTIALS', message: 'Identifiants incorrects' });
-    if (!user || user.deactivatedAt) {
+    // Les comptes de service (intégrations) n'ont pas de connexion interactive.
+    if (!user || user.deactivatedAt || user.serviceAccount) {
       await this.events.appendNow({
         eventType: EventTypes.AUTH_LOGIN_FAILED,
         entityType: 'USER',

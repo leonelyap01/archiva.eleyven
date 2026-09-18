@@ -10,7 +10,7 @@ const listSchema = pagination.extend({
   unread: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
   category: z.nativeEnum(NotificationCategory).optional(),
 });
-const prefsSchema = z.array(z.object({ category: z.nativeEnum(NotificationCategory), internal: z.boolean(), email: z.boolean() })).min(1);
+const prefsSchema = z.array(z.object({ category: z.nativeEnum(NotificationCategory), internal: z.boolean(), email: z.boolean(), push: z.boolean().optional(), sms: z.boolean().optional() })).min(1);
 
 @Controller('me')
 export class NotificationsController {

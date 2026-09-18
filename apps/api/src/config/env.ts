@@ -51,6 +51,24 @@ const schema = z.object({
   AI_API_KEY: z.string().optional().transform((v) => v || undefined),
   AI_MODEL: z.string().default('claude-sonnet-5'),
   AI_BASE_URL: z.string().url().default('https://api.anthropic.com'),
+  /** URL publique de l'API (liens d'agenda, documentation de l'API d'intégration). */
+  PUBLIC_API_URL: z.string().url().default('http://localhost:4100'),
+  /** Web Push (VAPID) : clés générées par « npm run push:keys ». Sans clés, pas de push. */
+  WEB_PUSH_PUBLIC_KEY: optionalString,
+  WEB_PUSH_PRIVATE_KEY: optionalString,
+  WEB_PUSH_SUBJECT: z.string().default('mailto:exploitation@sigtaf.ci'),
+  /** Passerelle SMS (none = désactivé). */
+  SMS_PROVIDER: z.enum(['none', 'http']).default('none'),
+  SMS_API_URL: optionalString,
+  SMS_API_TOKEN: optionalString,
+  SMS_SENDER: z.string().default('SIGTAF'),
+  /** Clé de chiffrement des secrets d'intégration ; à défaut dérivée de JWT_ACCESS_SECRET. */
+  DATA_ENCRYPTION_KEY: optionalString,
+  INTEGRATIONS_CRON: z.string().default('* * * * *'),
+  WEBHOOKS_ALLOW_PRIVATE: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
   /** Répertoire de stockage des fichiers GED (relatif au cwd de l'API ou absolu) ; un sous-dossier par cabinet. */
   STORAGE_DIR: z.string().default('../../storage'),
   /** Cookies « Secure » (HTTPS obligatoire) — activé automatiquement en production. */

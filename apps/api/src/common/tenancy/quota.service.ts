@@ -10,7 +10,8 @@ export class QuotaService {
   constructor(private readonly prisma: PrismaService) {}
 
   activeUsers(db: Tx | PrismaService = this.prisma): Promise<number> {
-    return db.user.count({ where: { deactivatedAt: null } });
+    // Les comptes techniques des intégrations ne consomment pas de licence utilisateur.
+    return db.user.count({ where: { deactivatedAt: null, serviceAccount: false } });
   }
 
   async storageBytes(db: Tx | PrismaService = this.prisma): Promise<number> {

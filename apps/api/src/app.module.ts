@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { MonitoringModule } from './modules/monitoring/monitoring.module';
@@ -22,6 +22,9 @@ import { PlatformModule } from './modules/platform/platform.module';
 import { ReferentialsModule } from './modules/referentials/referentials.module';
 import { ReportingModule } from './modules/reporting/reporting.module';
 import { AiModule } from './modules/ai/ai.module';
+import { IdempotencyInterceptor } from './common/idempotency/idempotency.interceptor';
+import { IntegrationsModule, PublicApiModule } from './modules/integrations/integrations.module';
+import { MobileModule } from './modules/mobile/mobile.module';
 import { ScopeModule } from './modules/scope/scope.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { SupervisionModule } from './modules/supervision/supervision.module';
@@ -47,6 +50,9 @@ import { WorkflowModule } from './modules/workflow/workflow.module';
     SupervisionModule,
     ReportingModule,
     AiModule,
+    MobileModule,
+    IntegrationsModule,
+    PublicApiModule,
     AuditModule,
     StorageModule,
     DocumentsModule,
@@ -60,6 +66,7 @@ import { WorkflowModule } from './modules/workflow/workflow.module';
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
+    { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
   ],
 })
 export class AppModule {}

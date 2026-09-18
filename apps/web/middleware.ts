@@ -8,7 +8,7 @@ import { tenantFromHost } from '@/lib/tenant';
  * - Console plateforme (/plateforme) : session opérateur requise, sinon /plateforme/login.
  */
 const API = (process.env.API_INTERNAL_URL ?? 'http://localhost:4100').replace(/\/$/, '');
-const PUBLIC = ['/login', '/inscription', '/plateforme/login', '/api', '/_next', '/favicon.ico'];
+const PUBLIC = ['/login', '/inscription', '/plateforme/login', '/api', '/_next', '/favicon.ico', '/sw.js', '/manifest.webmanifest', '/offline.html', '/icons'];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -43,4 +43,4 @@ export async function middleware(req: NextRequest) {
   return NextResponse.redirect(login);
 }
 
-export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|sw.js|manifest.webmanifest|offline.html|icons/).*)'] };

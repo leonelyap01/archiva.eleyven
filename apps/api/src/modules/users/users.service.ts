@@ -48,6 +48,8 @@ export class UsersService {
 
   async list(q: UserListQuery) {
     const where: Prisma.UserWhereInput = {
+      // Les comptes techniques des intégrations sont gérés depuis l'onglet Intégrations.
+      serviceAccount: false,
       ...(q.orgUnitId ? { orgUnitId: q.orgUnitId } : {}),
       ...(q.branchId ? { branchId: q.branchId } : {}),
       ...(q.managerId ? { managerId: q.managerId } : {}),

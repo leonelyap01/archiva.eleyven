@@ -198,8 +198,26 @@ DG/DGG/PDG et la permission `dossier.read_all` donnent la vision consolidée.
 - `LlmService` : fournisseur externe facultatif (API Messages d'Anthropic), double verrou plateforme + cabinet,
   pseudonymisation, délai maximal, journalisation sans contenu, repli silencieux sur la réponse locale.
 
-## Prochains lots
+## Mobile et intégrations (L9)
 
-- **L9** : mobile et intégrations.
+- **Idempotence** : intercepteur global (`common/idempotency`) — pour toute écriture portant `Idempotency-Key`, la réponse
+  est mémorisée par acteur (7 jours) et rejouée à l'identique ; une clé réutilisée pour une autre requête est refusée (422).
+  Sert à la file hors ligne de l'application Terrain et aux intégrations.
+- **Canaux mobiles** (`modules/mobile`) : `NotificationsService` alimente `channel_outbox` dans la transaction de la
+  notification ; `ChannelsService` (job `INTEGRATIONS_CRON`, par cabinet) chiffre et envoie les push (`web-push.ts`, sans
+  dépendance) et les SMS ; abonnements disparus révoqués automatiquement.
+- **API publique** (`modules/integrations`, module `PublicApiModule` documenté séparément) : `ApiKeyGuard` résout le
+  cabinet depuis la clé, vérifie l'empreinte et les portées, puis exécute la requête avec le compte de service de la clé
+  (rôle `INTEGRATION`, exclu des licences et des listes d'utilisateurs, sans connexion interactive).
+- **Webhooks** : curseur par point de réception sur la séquence du journal d'événements (`events.seq`), charge utile en
+  liste blanche, signature `t=…,v1=HMAC`, relances espacées, secrets chiffrés AES-256-GCM, purge automatique.
+- **PWA** : `public/sw.js` — réseau d'abord pour les pages et les données Terrain (repli hors ligne), cache des fichiers
+  statiques versionnés en production, affichage des notifications push ; cache effacé à la déconnexion.
+
+## Suite
+
+- Le backlog du CDC (L0 → L9) est couvert. Pistes : paiement des abonnements (mobile money), MFA des opérateurs,
+  sauvegarde / export complet par cabinet, OCR des pièces scannées, application native si des usages hors ligne plus
+  lourds (cartographie hors connexion) le justifient.
 - Plateforme : facturation automatisée des abonnements (paiement mobile), MFA des opérateurs, sauvegarde et
   restauration par cabinet, export complet des données d'un cabinet résilié.

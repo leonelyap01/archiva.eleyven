@@ -12,7 +12,7 @@ import type { Assignment, AssignmentStatus, Paged, UserPublic } from '@/lib/type
 type Action = 'RECEIVE' | 'START' | 'WAIT' | 'BLOCK' | 'SUBMIT' | 'CANCEL';
 type Dialog = { kind: 'transition'; action: Action } | { kind: 'control' } | { kind: 'validate' } | { kind: 'reassign' } | { kind: 'attention' };
 
-const HOLDER_ACTIONS: Record<AssignmentStatus, { action: Action; label: string; reason?: boolean; primary?: boolean }[]> = {
+export const HOLDER_ACTIONS: Record<AssignmentStatus, { action: Action; label: string; reason?: boolean; primary?: boolean }[]> = {
   OUVERT: [{ action: 'RECEIVE', label: 'Accuser réception', primary: true }],
   RECU: [{ action: 'START', label: 'Démarrer', primary: true }, { action: 'BLOCK', label: 'Bloquer', reason: true }],
   EN_COURS: [{ action: 'SUBMIT', label: 'Soumettre', primary: true }, { action: 'WAIT', label: 'Mettre en attente', reason: true }, { action: 'BLOCK', label: 'Bloquer', reason: true }],
