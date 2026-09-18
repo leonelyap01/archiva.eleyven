@@ -8,6 +8,7 @@ import { FormEvent, Suspense, useState } from 'react';
 import { BranchesAdmin } from '@/components/branches-admin';
 import { IntegrationsAdmin } from '@/components/integrations-admin';
 import { TempPassword } from '@/components/temp-password';
+import { ThirdPartiesAdmin } from '@/components/third-parties-admin';
 import { useToast } from '@/components/toast';
 import { useMe } from '@/lib/auth';
 import { Card, Empty, ErrorBox, Field, Modal, PageHeader, Skeleton, Tabs, Toggle, UserChip } from '@/components/ui';
@@ -36,7 +37,7 @@ function Admin() {
       <Tabs current={tab} onChange={(k) => setTab(k as Tab)} tabs={[{ key: 'users', label: 'Utilisateurs & rôles' }, { key: 'agences', label: 'Agences' }, { key: 'clients', label: 'Clients, partenaires, apporteurs' }, { key: 'referentials', label: 'Prestations & workflows' }, { key: 'settings', label: 'Paramètres' }, { key: 'monitoring', label: 'Surveillance & e-mails' }, { key: 'integrations', label: 'Intégrations' }, { key: 'abonnement', label: 'Abonnement & quotas' }]} />
       {tab === 'users' && <Users />}
       {tab === 'agences' && <BranchesAdmin />}
-      {tab === 'clients' && <Clients />}
+      {tab === 'clients' && <ThirdPartiesAdmin />}
       {tab === 'referentials' && <Referentials />}
       {tab === 'settings' && <Settings />}
       {tab === 'monitoring' && <Monitoring />}
@@ -134,48 +135,6 @@ function Users() {
           <Field label="Rôles"><div className="flex flex-wrap gap-2">{roles.data?.map((r) => <label key={r.code} className={clsx('badge cursor-pointer', roleCodes.includes(r.code) ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 bg-white text-slate-600')}><input type="checkbox" className="hidden" checked={roleCodes.includes(r.code)} onChange={(e) => setRoleCodes(e.target.checked ? [...roleCodes, r.code] : roleCodes.filter((c) => c !== r.code))} />{r.code}</label>)}</div></Field>
         </form>
       </Modal>
-    </div>
-  );
-}
-
-function Clients() {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [q, setQ] = useState('');
-  const [f, setF] = useState<Record<string, string>>({ type: 'PERSONNE_PHYSIQUE' });
-  const clients = useQuery({ queryKey: ['clients', q], queryFn: () => api<Paged<{ id: string; code: string; type: string; name: string; firstName?: string | null; phone?: string | null; city?: string | null; _count: { dossiers: number } }>>(`/clients${qs({ q, pageSize: 50 })}`) });
-  const partners = useQuery({ queryKey: ['partners'], queryFn: () => api<Paged<Ref & { conventionRef?: string | null }>>('/partners?pageSize=100') });
-  const referrers = useQuery({ queryKey: ['referrers'], queryFn: () => api<Paged<Ref & { remunerationRules?: string | null }>>('/referrers?pageSize=100') });
-  const create = useMutation({ mutationFn: () => api('/clients', { method: 'POST', json: { ...f, email: f.email || null } }), onSuccess: () => { setF({ type: 'PERSONNE_PHYSIQUE' }); qc.invalidateQueries({ queryKey: ['clients'] }); toast.success('Client créé'); } });
-  const set = (k: string) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
-  return (
-    <div className="grid gap-6 lg:grid-cols-3">
-      <Card title="Clients" className="lg:col-span-2" padded={false} actions={<input className="input w-56" placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher un client" />}>
-        {clients.isLoading ? <Skeleton rows={5} className="p-5" /> : !clients.data?.items.length ? <Empty>Aucun client.</Empty> : (
-          <table className="w-full">
-            <thead><tr><th className="th">Code</th><th className="th">Nom</th><th className="th">Type</th><th className="th">Téléphone</th><th className="th">Ville</th><th className="th text-right">Dossiers</th></tr></thead>
-            <tbody className="divide-y divide-slate-100">
-              {clients.data.items.map((c) => <tr key={c.id} className="tr-hover"><td className="td font-mono text-xs">{c.code}</td><td className="td font-medium text-slate-900">{c.name} {c.firstName}</td><td className="td text-xs">{c.type.replace('_', ' ')}</td><td className="td text-xs">{c.phone ?? '—'}</td><td className="td text-xs">{c.city ?? '—'}</td><td className="td text-right">{c._count.dossiers}</td></tr>)}
-            </tbody>
-          </table>
-        )}
-      </Card>
-      <div className="space-y-6">
-        <Card title="Nouveau client">
-          <form onSubmit={(e) => { e.preventDefault(); create.mutate(); }} className="space-y-3">
-            <ErrorBox error={create.error} />
-            <select className="input" value={f.type} onChange={set('type')} aria-label="Type"><option value="PERSONNE_PHYSIQUE">Personne physique</option><option value="PERSONNE_MORALE">Personne morale</option><option value="ADMINISTRATION">Administration</option></select>
-            <input className="input" placeholder="Nom / raison sociale *" required value={f.name ?? ''} onChange={set('name')} />
-            <input className="input" placeholder="Prénom" value={f.firstName ?? ''} onChange={set('firstName')} />
-            <input className="input" placeholder="Téléphone" value={f.phone ?? ''} onChange={set('phone')} />
-            <input className="input" placeholder="E-mail" type="email" value={f.email ?? ''} onChange={set('email')} />
-            <input className="input" placeholder="Ville" value={f.city ?? ''} onChange={set('city')} />
-            <button className="btn-primary w-full" disabled={create.isPending}><Plus className="h-4 w-4" /> Créer</button>
-          </form>
-        </Card>
-        <Card title="Partenaires"><ul className="space-y-1 text-sm">{partners.data?.items.map((p) => <li key={p.id}>{p.name} <span className="text-xs text-slate-400">{p.conventionRef}</span></li>)}</ul></Card>
-        <Card title="Apporteurs / prescripteurs"><ul className="space-y-1 text-sm">{referrers.data?.items.map((p) => <li key={p.id}>{p.name} <span className="block text-xs text-slate-400">{p.remunerationRules}</span></li>)}</ul></Card>
-      </div>
     </div>
   );
 }
