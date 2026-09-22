@@ -129,7 +129,7 @@ const ADMIN = `gerant@${SLUG}.ci`;
 
     // Référentiels prêts à l'emploi : prestations, rôles, siège.
     const services = await http.get('/service-types').set(bearer(tenantToken)).expect(200);
-    expect(services.body.map((s: { code: string }) => s.code)).toEqual(expect.arrayContaining(['BORNAGE', 'LEVE_TOPO']));
+    expect(services.body.map((s: { code: string }) => s.code)).toEqual(expect.arrayContaining(['MORCELLEMENT', 'FUSION', 'IMMATRICULATION', 'COPROPRIETE', 'CERT_LOCALISATION']));
     const branches = await http.get('/branches').set(bearer(tenantToken)).expect(200);
     expect(branches.body.map((b: { code: string }) => b.code)).toEqual(['SG']);
 

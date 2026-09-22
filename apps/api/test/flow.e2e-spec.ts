@@ -82,7 +82,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     await login('admin');
     const client = (await as('admin').post('/clients').send({ type: 'PERSONNE_PHYSIQUE', name: 'E2E', firstName: `Run-${Date.now()}` }).expect(201)).body;
     expect(clients.body.total).toBeGreaterThan(0);
-    const service = services.body.find((s: { code: string }) => s.code === 'LEVE_TOPO');
+    const service = services.body.find((s: { code: string }) => s.code === 'CERT_LOCALISATION');
     const branch = branches.body.find((b: { code: string }) => b.code === 'SG');
     const unit = units.body.find((u: { code: string }) => u.code === 'SRV-TOPO');
     ctx.unitId = unit.id;
@@ -95,7 +95,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     const res = await as('chef.topo')
       .post('/dossiers')
       .send({
-        title: 'E2E — Levé topographique parcelle test',
+        title: 'E2E — Certificat de localisation parcelle test',
         clientId: client.id,
         serviceTypeId: service.id,
         branchId: branch.id,
@@ -361,9 +361,9 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
   });
 
   it('L4 / CA-05 / RM-007 / RM-012 — contrôle structuré, observation, correction rattachée, contre-contrôle, prérequis de clôture', async () => {
-    // Nouveau dossier LEVE_TOPO (étape 1 : contrôle + validation requis) avec un client dédié.
+    // Nouveau dossier CERT_LOCALISATION (étape 1 : contrôle + validation requis) avec un client dédié.
     const client = (await as('admin').post('/clients').send({ type: 'PERSONNE_PHYSIQUE', name: 'E2E-L4', firstName: `Run-${Date.now()}` }).expect(201)).body;
-    const service = (await as('chef.topo').get('/service-types').expect(200)).body.find((s: { code: string }) => s.code === 'LEVE_TOPO');
+    const service = (await as('chef.topo').get('/service-types').expect(200)).body.find((s: { code: string }) => s.code === 'CERT_LOCALISATION');
     const branch = (await as('chef.topo').get('/branches').expect(200)).body.find((b: { code: string }) => b.code === 'SG');
     const created = await as('chef.topo').post('/dossiers').send({ title: 'E2E L4 — contrôle qualité', clientId: client.id, serviceTypeId: service.id, branchId: branch.id, orgUnitId: ctx.unitId, origin: { code: 'CLIENT', channel: 'E-mail' } }).expect(201);
     const dossierId = (ctx.l4DossierId = created.body.id);
@@ -426,19 +426,21 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     expect((await as('agent1').get(`/assignments/${execA.id}`).expect(200)).body.status).toBe('EN_VALIDATION');
     await as('expert').post(`/assignments/${execA.id}/validate`).send({ result: 'VALIDE' }).expect(201);
 
-    // RM-012 : la dernière étape ne peut pas clore le dossier sans le plan topographique exigé par la prestation.
+    // RM-012 : la dernière étape ne peut pas clore le dossier sans le plan et le certificat exigés par le type de dossier.
     const d = await as('chef.topo').get(`/dossiers/${dossierId}`).expect(200);
     const step2 = d.body.steps[1];
     expect(step2.status).toBe('ACTIVE');
     const check = await as('chef.topo').get(`/dossiers/${dossierId}/closure-check`).expect(200);
     expect(check.body.ready).toBe(false);
-    expect(check.body.missingDocuments.map((m: { code: string }) => m.code)).toEqual(['PLAN_TOPO']);
+    expect(check.body.missingDocuments.map((m: { code: string }) => m.code).sort()).toEqual(['CERTIFICAT', 'PLAN_TOPO']);
     const exec2 = await as('chef.topo').post(`/dossiers/${dossierId}/steps/${step2.id}/assignments`).send({ userId: ctx.agent1Id, role: 'EXECUTANT' }).expect(201);
     for (const action of ['RECEIVE', 'START']) await as('agent1').post(`/assignments/${exec2.body.id}/transition`).send({ action }).expect(201);
     const refused = await as('agent1').post(`/assignments/${exec2.body.id}/transition`).send({ action: 'SUBMIT' }).expect(409);
     expect(refused.body.error).toBe('CLOSURE_PREREQUISITES');
     expect((await as('agent1').get(`/assignments/${exec2.body.id}`).expect(200)).body.status).toBe('EN_COURS'); // rien n'a été enregistré
-    await as('agent1').post(`/dossiers/${dossierId}/documents`).field('title', 'Plan topographique définitif').field('classCode', 'PLAN_TOPO').attach('file', Buffer.from('plan final'), 'plan.txt').expect(201);
+    await as('agent1').post(`/dossiers/${dossierId}/documents`).field('title', 'Plan de localisation définitif').field('classCode', 'PLAN_TOPO').attach('file', Buffer.from('plan final'), 'plan.txt').expect(201);
+    expect((await as('chef.topo').get(`/dossiers/${dossierId}/closure-check`).expect(200)).body.missingDocuments.map((m: { code: string }) => m.code)).toEqual(['CERTIFICAT']);
+    await as('agent1').post(`/dossiers/${dossierId}/documents`).field('title', 'Certificat de localisation signé').field('classCode', 'CERTIFICAT').attach('file', Buffer.from('certificat'), 'certificat.txt').expect(201);
     expect((await as('chef.topo').get(`/dossiers/${dossierId}/closure-check`).expect(200)).body.ready).toBe(true);
     await as('agent1').post(`/assignments/${exec2.body.id}/transition`).send({ action: 'SUBMIT' }).expect(201);
     expect((await as('chef.topo').get(`/dossiers/${dossierId}`).expect(200)).body.status).toBe('TERMINE');
@@ -486,7 +488,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     expect(dirNotif.body.items.some((n: { type: string; dossierId: string }) => n.type === 'BUDGET.WARNING' && n.dossierId === dossierId)).toBe(true);
 
     // Facturation (CDC §15) : brouillon → émission numérotée → règlements → soldée ; marge (CA-08).
-    const inv = await as('compta').post(`/dossiers/${dossierId}/invoices`).send({ lines: [{ label: 'Levé topographique — forfait', quantity: 1, unitPrice: 400000 }], taxRate: 18 }).expect(201);
+    const inv = await as('compta').post(`/dossiers/${dossierId}/invoices`).send({ lines: [{ label: 'Certificat de localisation — forfait', quantity: 1, unitPrice: 400000 }], taxRate: 18 }).expect(201);
     expect(inv.body.status).toBe('BROUILLON');
     expect(Number(inv.body.total)).toBe(472000);
     expect(inv.body.currency).toBe('XOF');
@@ -514,7 +516,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     expect(ov.body.invoiced).toBeGreaterThanOrEqual(472000);
     expect(ov.body.averageCollectionDays).not.toBeNull();
     const rep = await as('compta').get('/finance/report?groupBy=serviceType').expect(200);
-    const leve = rep.body.find((r: { label: string }) => r.label === 'Levé topographique');
+    const leve = rep.body.find((r: { label: string }) => r.label === 'Certificat de localisation');
     expect(leve.invoiced).toBeGreaterThanOrEqual(472000);
     expect(leve.marginRate).not.toBeNull();
     const csv = await as('compta').get('/finance/export/invoices.csv').expect(200);
@@ -676,7 +678,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     const tag = `IA-${Date.now()}`;
     type Anomaly = { key: string; code: string; dossiers: { id: string }[] };
     const client = (await as('admin').post('/clients').send({ type: 'PERSONNE_PHYSIQUE', name: 'E2E-IA', firstName: tag }).expect(201)).body;
-    const service = (await as('chef.topo').get('/service-types').expect(200)).body.find((s: { code: string }) => s.code === 'LEVE_TOPO');
+    const service = (await as('chef.topo').get('/service-types').expect(200)).body.find((s: { code: string }) => s.code === 'CERT_LOCALISATION');
     const branch = (await as('chef.topo').get('/branches').expect(200)).body.find((b: { code: string }) => b.code === 'SG');
     const create = async (ignoreDuplicates = false) => {
       const d = await as('chef.topo').post('/dossiers').send({ title: `Levé ${tag}`, clientId: client.id, serviceTypeId: service.id, branchId: branch.id, orgUnitId: ctx.unitId, origin: { code: 'CLIENT', channel: 'E-mail' }, ignoreDuplicates }).expect(201);
@@ -801,7 +803,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     await http.get('/v1/ping').expect(401);
 
     // Demande de dossier (canal intégré) : idempotente, portée contrôlée.
-    const demand = { externalReference: `WEB-${tag}`, title: `Bornage demandé en ligne ${tag}`, serviceCode: 'BORNAGE', client: { name: 'Diallo', firstName: tag, phone: '+225 07 12 34 56 78', email: `${tag.toLowerCase()}@exemple.ci` }, land: { landReference: `TF ${tag}`, locality: 'Riviera 3', latitude: 5.37, longitude: -3.96 } };
+    const demand = { externalReference: `WEB-${tag}`, title: `Morcellement demandé en ligne ${tag}`, serviceCode: 'MORCELLEMENT', client: { name: 'Diallo', firstName: tag, phone: '+225 07 12 34 56 78', email: `${tag.toLowerCase()}@exemple.ci` }, land: { landReference: `TF ${tag}`, locality: 'Riviera 3', latitude: 5.37, longitude: -3.96 } };
     await api(readOnly).post('/v1/dossier-requests').set('Idempotency-Key', `req-${tag}-ro`).send(demand).expect(403);
     await api(key).post('/v1/dossier-requests').send(demand).expect(400);
     const first = await api(key).post('/v1/dossier-requests').set('Idempotency-Key', `req-${tag}`).send(demand).expect(201);
@@ -812,7 +814,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     await api(key).post('/v1/dossier-requests').set('Idempotency-Key', `req-${tag}-bad`).send({ ...demand, serviceCode: 'INCONNU' }).expect(422);
     const ref = first.body.reference as string;
     const tracked = await api(readOnly).get(`/v1/dossiers/${ref}`).expect(200);
-    expect(tracked.body).toMatchObject({ reference: ref, status: 'EN_QUALIFICATION', externalReference: `WEB-${tag}`, service: { code: 'BORNAGE' } });
+    expect(tracked.body).toMatchObject({ reference: ref, status: 'EN_QUALIFICATION', externalReference: `WEB-${tag}`, service: { code: 'MORCELLEMENT' } });
     expect(JSON.stringify(tracked.body)).not.toContain('Kouamé'); // aucun nom de collaborateur
     expect((await api(readOnly).get('/v1/dossiers').query({ updatedSince: new Date(Date.now() - 60_000).toISOString() }).expect(200)).body.items.map((d: { reference: string }) => d.reference)).toContain(ref);
     const inside = (await as('chef.topo').get('/dossiers').query({ q: ref }).expect(200)).body.items[0];
@@ -940,8 +942,8 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
 
     // Dossier créé dans la nouvelle agence : référence préfixée par son code.
     const client = (await as('admin').post('/clients').send({ type: 'PERSONNE_PHYSIQUE', name: 'Agence', firstName: code }).expect(201)).body;
-    const service = (await as('admin').get('/service-types').expect(200)).body.find((s: { code: string }) => s.code === 'BORNAGE');
-    const dossier = await as('admin').post('/dossiers').send({ title: `Bornage ${code}`, clientId: client.id, serviceTypeId: service.id, branchId: created.body.id, orgUnitId: branch.orgUnits[0].id, ownerId: managerId, origin: { code: 'CLIENT', channel: 'Visite à l’agence' } }).expect(201);
+    const service = (await as('admin').get('/service-types').expect(200)).body.find((s: { code: string }) => s.code === 'MORCELLEMENT');
+    const dossier = await as('admin').post('/dossiers').send({ title: `Morcellement ${code}`, clientId: client.id, serviceTypeId: service.id, branchId: created.body.id, orgUnitId: branch.orgUnits[0].id, ownerId: managerId, origin: { code: 'CLIENT', channel: 'Visite à l’agence' } }).expect(201);
     expect(dossier.body.reference).toMatch(new RegExp(`^SIG-${code}-\\d{4}-00001$`));
 
     // Agence fermée : plus de nouveaux dossiers.

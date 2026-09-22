@@ -23,7 +23,7 @@ export default function NewDossierPage() {
   const set = (k: string) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   const clients = useQuery({ queryKey: ['clients', f.clientQ], queryFn: () => api<Paged<{ id: string; code: string; name: string; firstName?: string | null }>>(`/clients${qs({ q: f.clientQ, pageSize: 20, active: 'true' })}`) });
-  const services = useQuery({ queryKey: ['service-types'], queryFn: () => api<(Ref & { defaultSlaDays?: number | null })[]>('/service-types') });
+  const services = useQuery({ queryKey: ['service-types'], queryFn: () => api<(Ref & { defaultSlaDays?: number | null; active?: boolean })[]>('/service-types') });
   const branches = useQuery({ queryKey: ['branches'], queryFn: () => api<Ref[]>('/branches') });
   const units = useQuery({ queryKey: ['org-units'], queryFn: () => api<OrgUnit[]>('/org-units') });
   const partners = useQuery({ queryKey: ['partners'], queryFn: () => api<Paged<Ref>>('/partners?pageSize=100&active=true'), enabled: f.originCode === 'PARTENAIRE' });
@@ -74,11 +74,11 @@ export default function NewDossierPage() {
       <div className="space-y-5">
         <Card title="Identification" subtitle="Objet, prestation, client et unité responsable">
           <div className="grid gap-4 md:grid-cols-2">
-            <Field label="Titre du dossier" required className="md:col-span-2"><input className="input" required value={f.title ?? ''} onChange={set('title')} placeholder="Ex. : Bornage parcelle Bonamoussadi — M. Mballa" /></Field>
-            <Field label="Prestation" required>
+            <Field label="Titre du dossier" required className="md:col-span-2"><input className="input" required value={f.title ?? ''} onChange={set('title')} placeholder="Ex. : Morcellement parcelle Cocody Angré — M. Kouakou" /></Field>
+            <Field label="Type de dossier" required>
               <select className="input" required value={f.serviceTypeId ?? ''} onChange={set('serviceTypeId')}>
                 <option value="">Sélectionner…</option>
-                {services.data?.map((s) => <option key={s.id} value={s.id}>{s.name}{s.defaultSlaDays ? ` (SLA ${s.defaultSlaDays} j)` : ''}</option>)}
+                {services.data?.filter((s) => s.active !== false).map((s) => <option key={s.id} value={s.id}>{s.name}{s.defaultSlaDays ? ` (SLA ${s.defaultSlaDays} j)` : ''}</option>)}
               </select>
             </Field>
             <Field label="Client" required hint="Tapez pour rechercher ; créez le client dans Administration s’il n’existe pas.">

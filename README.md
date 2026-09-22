@@ -42,7 +42,7 @@ d’intégration versionnée par clé, webhooks signés, export comptable SYSCOH
 | Fuseau horaire | Africa/Abidjan |
 | Découpage administratif | région ou district autonome, département, sous-préfecture ou commune, localité |
 | Pièces foncières | TF, ACD, ACP, lettre d’attribution, certificat foncier, attestation villageoise |
-| Prestations prêtes à l’emploi | bornage, morcellement, lotissement, levé topographique, immatriculation, dossier technique ACD, délimitation pour certificat foncier |
+| Types de dossiers prêts à l’emploi | dossiers techniques de morcellement, de fusion, d’immatriculation et de copropriété ; certificat de localisation (pièces à fournir, workflow et documents de clôture adaptables par cabinet) |
 | Inscription d’un cabinet | n° au tableau de l’Ordre des Géomètres-Experts de Côte d’Ivoire, NCC, RCCM |
 | Carte | centrée sur la ville du cabinet (Abidjan par défaut) |
 

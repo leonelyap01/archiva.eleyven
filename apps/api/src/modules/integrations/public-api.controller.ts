@@ -155,9 +155,9 @@ export class PublicApiController {
       required: ['title', 'serviceCode', 'client'],
       properties: {
         externalReference: { type: 'string', example: 'WEB-2026-0042' },
-        title: { type: 'string', example: 'Bornage terrain Riviera 3' },
+        title: { type: 'string', example: 'Morcellement terrain Riviera 3' },
         description: { type: 'string' },
-        serviceCode: { type: 'string', example: 'BORNAGE', description: 'Code de prestation du cabinet' },
+        serviceCode: { type: 'string', example: 'MORCELLEMENT', description: 'Code du type de dossier du cabinet (MORCELLEMENT, FUSION, IMMATRICULATION, COPROPRIETE, CERT_LOCALISATION…)' },
         branchCode: { type: 'string', example: 'SG', description: 'Par défaut : agence de la clé' },
         priority: { type: 'string', enum: Object.values(Priority) },
         dueAt: { type: 'string', format: 'date-time' },

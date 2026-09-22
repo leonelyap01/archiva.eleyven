@@ -178,23 +178,36 @@ export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?
   });
 
   const services: ReferenceData['services'] = {};
-  const service = async (code: string, name: string, defaultSlaDays: number, wf: string, checklist: [string, boolean][], requiredDocumentClassCodes: string[]) => {
+  const service = async (code: string, name: string, defaultSlaDays: number, wf: string, checklist: [string, boolean][], requiredDocumentClassCodes: string[], previousNames: string[] = []) => {
     const existing = await prisma.serviceType.findUnique({ where: { code } });
     const st = existing ?? (await prisma.serviceType.create({ data: { code, name, defaultSlaDays, workflowTemplateId: wf, requiredDocumentClassCodes } }));
     // Un cabinet peut avoir adapté sa checklist : on ne l'écrase que lors de la création.
     if (!existing) await prisma.serviceChecklistItem.createMany({ data: checklist.map(([label, mandatory], i) => ({ serviceTypeId: st.id, label, mandatory, position: i + 1 })) });
+    // Libellé renommé dans le catalogue : suivi seulement si le cabinet ne l'avait pas personnalisé.
+    else if (existing.name !== name && previousNames.includes(existing.name)) await prisma.serviceType.update({ where: { id: st.id }, data: { name } });
     services[code] = { id: st.id, defaultSlaDays: st.defaultSlaDays };
   };
+  // Types de dossiers : dossiers techniques (déposés au Cadastre / à la Conservation foncière) et certificat de localisation.
   // Pièces usuelles en Côte d'Ivoire ; chaque cabinet adapte ces listes dans l'administration.
   const identity: [string, boolean] = ['Pièce d’identité du demandeur (CNI, passeport) ou statuts et RCCM', true];
-  const common: [string, boolean][] = [identity, ['Titre de propriété (TF, ACD, lettre d’attribution, certificat foncier) ou acte de vente', true], ['Extrait topographique / plan de situation', false]];
-  await service('BORNAGE', 'Bornage', 30, standard.id, [...common, ['Convocation et accord des riverains', true]], ['PV_BORNAGE', 'PLAN_TOPO']);
-  await service('MORCELLEMENT', 'Morcellement', 45, standard.id, [...common, ['Autorisation de morcellement', true], ['État foncier récent', true]], ['PLAN_TOPO', 'CALCULS']);
-  await service('LOTISSEMENT', 'Lotissement', 90, standard.id, [...common, ['Dossier d’approbation du lotissement (ministère en charge de la construction)', true], ['Étude d’impact environnemental (si requise)', false]], ['PLAN_TOPO']);
-  await service('LEVE_TOPO', 'Levé topographique', 15, simple.id, [identity, ['Localisation du site', true]], ['PLAN_TOPO']);
-  await service('IMMATRICULATION', 'Immatriculation foncière (titre foncier)', 120, standard.id, [...common, ['État foncier / certificat de non-litige', true], ['Quittances des droits et frais', true]], ['PLAN_TOPO', 'PV_BORNAGE']);
-  await service('ACD', 'Dossier technique ACD (arrêté de concession définitive)', 90, standard.id, [identity, ['Lettre d’attribution ou ACP', true], ['Attestation villageoise ou pièce d’origine du droit (si terrain coutumier)', false], ['Extrait topographique', true]], ['PLAN_TOPO', 'PV_BORNAGE']);
-  await service('CERTIFICAT_FONCIER', 'Délimitation — certificat foncier (domaine rural)', 120, standard.id, [identity, ['Attestation de l’autorité villageoise', true], ['Accord et présence des voisins lors de la délimitation', true], ['Pièces de l’enquête officielle', false]], ['PLAN_TOPO', 'PV_BORNAGE']);
+  const title: [string, boolean] = ['Titre de propriété (TF, ACD, lettre d’attribution, certificat foncier) ou acte de vente', true];
+  const extract: [string, boolean] = ['Extrait topographique / plan de situation', false];
+  const technical = ['PLAN_TOPO', 'PV_BORNAGE', 'CALCULS'];
+  await service('MORCELLEMENT', 'Dossier technique de morcellement', 45, standard.id, [identity, title, ['Autorisation de morcellement (ministère en charge de la construction / Domaine urbain)', true], ['État foncier récent', true], ['Projet de morcellement du demandeur (plan de masse)', false], extract], technical, ['Morcellement']);
+  await service('FUSION', 'Dossier technique de fusion', 45, standard.id, [identity, ['Titres de propriété de toutes les parcelles à fusionner', true], ['État foncier récent de chaque parcelle', true], ['Accord de tous les titulaires (si titulaires différents)', true], extract], technical);
+  await service('IMMATRICULATION', 'Dossier technique d’immatriculation', 120, standard.id, [identity, ['Pièce d’origine du droit (ACD, lettre d’attribution, certificat foncier, attestation villageoise…)', true], ['État foncier / certificat de non-litige', true], ['Quittances des droits et frais', true], extract], technical, ['Immatriculation foncière (titre foncier)']);
+  await service('COPROPRIETE', 'Dossier technique de copropriété', 60, standard.id, [identity, title, ['Permis de construire et plans architecturaux (niveaux, façades)', true], ['Projet d’état descriptif de division et de règlement de copropriété', false], extract], ['PLAN_TOPO', 'TABLEAU_LOTS', 'CALCULS']);
+  await service('CERT_LOCALISATION', 'Certificat de localisation', 10, simple.id, [identity, ['Référence foncière ou titre de la parcelle', true], ['Localisation du site (plan de situation, coordonnées, repères)', true]], ['PLAN_TOPO', 'CERTIFICAT']);
+
+  // Catalogue v2 (2026-09) : les prestations du catalogue initial absentes des types de dossiers sont désactivées une
+  // seule fois — les dossiers existants les conservent et l'administration peut les réactiver.
+  const CATALOGUE_KEY = 'referentiels.catalogue_version';
+  const CATALOGUE_VERSION = 2;
+  const catalogue = await prisma.setting.findUnique({ where: { key: CATALOGUE_KEY } });
+  if (Number(catalogue?.value ?? 1) < CATALOGUE_VERSION) {
+    await prisma.serviceType.updateMany({ where: { code: { in: ['BORNAGE', 'LOTISSEMENT', 'LEVE_TOPO', 'ACD', 'CERTIFICAT_FONCIER'] } }, data: { active: false } });
+    await prisma.setting.upsert({ where: { key: CATALOGUE_KEY }, create: { key: CATALOGUE_KEY, value: CATALOGUE_VERSION, description: 'Référentiels : version du catalogue de prestations appliquée par la plateforme (interne)' }, update: { value: CATALOGUE_VERSION } });
+  }
 
   log('Classes documentaires & checklists de contrôle');
   const DOC_CLASSES: [string, string, number | null, boolean][] = [
@@ -204,6 +217,8 @@ export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?
     ['PV_BORNAGE', 'Procès-verbal de bornage', null, false],
     ['PLAN_TOPO', 'Plan topographique / de bornage', null, false],
     ['CALCULS', 'Notes de calcul et coordonnées', null, false],
+    ['TABLEAU_LOTS', 'Tableau des lots et quotes-parts (copropriété)', null, false],
+    ['CERTIFICAT', 'Certificat de localisation / attestation délivrée', null, false],
     ['RAPPORT_CONTROLE', 'Rapport de contrôle qualité', null, false],
     ['PHOTO_TERRAIN', 'Photo de terrain (géolocalisée)', null, false],
     ['CORRESPONDANCE', 'Correspondance', 5, false],
@@ -223,7 +238,7 @@ export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?
     ['Numérotation des bornes conforme au procès-verbal', true, 'MAJEURE'],
     ['Cartouche et mentions légales complets', false, 'MINEURE'],
   ]);
-  await checklist('CTRL-REALISATION', 'Contrôle du levé topographique', 'REALISATION', [
+  await checklist('CTRL-REALISATION', 'Contrôle de la réalisation (levé, certificat de localisation)', 'REALISATION', [
     ['Emprise levée en totalité', true, 'CRITIQUE'],
     ['Rattachement au système de référence géodésique', true, 'MAJEURE'],
     ['Plan lisible, daté et signé', false, 'MINEURE'],

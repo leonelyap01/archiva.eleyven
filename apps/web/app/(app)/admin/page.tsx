@@ -10,7 +10,7 @@ import { IntegrationsAdmin } from '@/components/integrations-admin';
 import { TempPassword } from '@/components/temp-password';
 import { ThirdPartiesAdmin } from '@/components/third-parties-admin';
 import { useToast } from '@/components/toast';
-import { useMe } from '@/lib/auth';
+import { useCan, useMe } from '@/lib/auth';
 import { Card, Empty, ErrorBox, Field, Modal, PageHeader, Skeleton, Tabs, Toggle, UserChip } from '@/components/ui';
 import { api, qs } from '@/lib/api';
 import { costKindLabel, fmtDateTime, relativeTime, severityClass, severityLabel } from '@/lib/labels';
@@ -142,7 +142,9 @@ function Users() {
 function Referentials() {
   const qc = useQueryClient();
   const toast = useToast();
-  const services = useQuery({ queryKey: ['service-types'], queryFn: () => api<(Ref & { defaultSlaDays?: number | null; workflowTemplate?: Ref | null; requiredDocumentClassCodes?: string[]; checklistItems: { id: string; label: string; mandatory: boolean }[] })[]>('/service-types') });
+  const can = useCan();
+  const services = useQuery({ queryKey: ['service-types'], queryFn: () => api<(Ref & { defaultSlaDays?: number | null; workflowTemplate?: Ref | null; requiredDocumentClassCodes?: string[]; active?: boolean; checklistItems: { id: string; label: string; mandatory: boolean }[] })[]>('/service-types') });
+  const toggleService = useMutation({ mutationFn: ({ id, active }: { id: string; active: boolean }) => api(`/service-types/${id}`, { method: 'PATCH', json: { active } }), onSuccess: (_, v) => { qc.invalidateQueries({ queryKey: ['service-types'] }); toast.success(v.active ? 'Type de dossier réactivé' : 'Type de dossier désactivé'); }, onError: (e) => toast.error(e) });
   const workflows = useQuery({ queryKey: ['workflow-templates'], queryFn: () => api<(Ref & { steps: { id: string; position: number; name: string; slaHours?: number | null; requiresControl: boolean; requiresValidation: boolean }[] })[]>('/workflow-templates') });
   const classes = useQuery({ queryKey: ['document-classes', 'all'], queryFn: () => api<DocumentClass[]>('/document-classes?includeInactive=true') });
   const costCats = useQuery({ queryKey: ['cost-categories', 'all'], queryFn: () => api<CostCategory[]>('/cost-categories?includeInactive=true') });
@@ -163,10 +165,10 @@ function Referentials() {
   });
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <Card title="Types de prestation" subtitle="Checklist de qualification, workflow et documents exigés pour la clôture" padded={false}>
+      <Card title="Types de dossiers" subtitle="Dossiers techniques et certificat de localisation : pièces à fournir, workflow et documents exigés pour la clôture. Un type désactivé n’est plus proposé à la création ; ses dossiers restent consultables." padded={false}>
         {services.data?.map((s) => (
-          <div key={s.id} className="border-b border-slate-100 px-5 py-3 text-sm last:border-0">
-            <div className="flex flex-wrap items-center gap-2"><span className="font-medium text-slate-900">{s.name}</span><span className="badge border-slate-200 bg-slate-50 text-slate-500">{s.code}</span><span className="text-xs text-slate-500">SLA {s.defaultSlaDays ?? '—'} j · workflow {s.workflowTemplate?.code ?? '—'}</span></div>
+          <div key={s.id} className={clsx('border-b border-slate-100 px-5 py-3 text-sm last:border-0', s.active === false && 'bg-slate-50/60 opacity-70')}>
+            <div className="flex flex-wrap items-center gap-2"><span className="font-medium text-slate-900">{s.name}</span><span className="badge border-slate-200 bg-slate-50 text-slate-500">{s.code}</span><span className="text-xs text-slate-500">SLA {s.defaultSlaDays ?? '—'} j · workflow {s.workflowTemplate?.code ?? '—'}</span>{s.active === false && <span className="badge border-slate-200 bg-slate-100 text-slate-500">Désactivé</span>}{can('referential.manage') && <button type="button" className="btn-ghost btn-xs ml-auto" disabled={toggleService.isPending} onClick={() => toggleService.mutate({ id: s.id, active: s.active === false })}>{s.active === false ? 'Réactiver' : 'Désactiver'}</button>}</div>
             <ul className="mt-1.5 grid gap-0.5 text-xs text-slate-600 sm:grid-cols-2">{s.checklistItems.map((c) => <li key={c.id}>• {c.label}{c.mandatory && <span className="text-red-600"> *</span>}</li>)}</ul>
             {s.requiredDocumentClassCodes?.length ? <div className="mt-1.5 flex flex-wrap items-center gap-1 text-xs text-slate-500">Clôture : {s.requiredDocumentClassCodes.map((c) => <span key={c} className="badge border-slate-200 bg-slate-50 font-mono text-slate-600">{c}</span>)}</div> : null}
           </div>

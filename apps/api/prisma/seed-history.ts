@@ -47,22 +47,18 @@ function prng(seed: number) {
 }
 
 const PRICES: Record<string, [number, number]> = {
-  LEVE_TOPO: [250_000, 450_000],
-  BORNAGE: [350_000, 700_000],
+  CERT_LOCALISATION: [150_000, 300_000],
   MORCELLEMENT: [900_000, 1_800_000],
-  LOTISSEMENT: [4_000_000, 9_000_000],
+  FUSION: [800_000, 1_500_000],
   IMMATRICULATION: [1_200_000, 2_500_000],
-  ACD: [800_000, 1_500_000],
-  CERTIFICAT_FONCIER: [600_000, 1_200_000],
+  COPROPRIETE: [1_500_000, 3_500_000],
 };
 const TITLES: Record<string, string> = {
-  LEVE_TOPO: 'Levé topographique',
-  BORNAGE: 'Bornage',
+  CERT_LOCALISATION: 'Certificat de localisation',
   MORCELLEMENT: 'Morcellement',
-  LOTISSEMENT: 'Lotissement',
-  IMMATRICULATION: 'Immatriculation foncière',
-  ACD: 'Dossier technique ACD',
-  CERTIFICAT_FONCIER: 'Délimitation pour certificat foncier',
+  FUSION: 'Fusion de parcelles',
+  IMMATRICULATION: 'Immatriculation',
+  COPROPRIETE: 'Copropriété',
 };
 const PLACES: Record<'SG' | 'YAM' | 'BKE', [string, string, string, string, number, number][]> = {
   SG: [
@@ -112,10 +108,10 @@ export async function seedHistory(prisma: PrismaClient, ctx: HistoryContext): Pr
 
   // Équipes : propriétaire du dossier, exécutants possibles, biais de délai (1 = dans les temps en moyenne).
   const TEAMS = {
-    SG_TOPO: { branch: 'SG' as const, unit: ctx.units.TOPO, owner: u('chef.topo'), agents: [u('agent1'), u('agent2')], services: ['LEVE_TOPO', 'BORNAGE', 'MORCELLEMENT', 'LOTISSEMENT'], pace: 0.85 },
-    SG_FONC: { branch: 'SG' as const, unit: ctx.units.FONC, owner: u('chef.foncier'), agents: [u('agent3')], services: ['IMMATRICULATION', 'ACD', 'CERTIFICAT_FONCIER', 'MORCELLEMENT'], pace: 0.95 },
-    YAM: { branch: 'YAM' as const, unit: ctx.units.YAM, owner: u('resp.yam'), agents: [u('agent.yam')], services: ['BORNAGE', 'LEVE_TOPO', 'CERTIFICAT_FONCIER', 'ACD'], pace: 1.12 },
-    BKE: { branch: 'BKE' as const, unit: ctx.units.BKE, owner: u('resp.bke'), agents: [u('agent2')], services: ['BORNAGE', 'CERTIFICAT_FONCIER', 'LEVE_TOPO'], pace: 1.05 },
+    SG_TOPO: { branch: 'SG' as const, unit: ctx.units.TOPO, owner: u('chef.topo'), agents: [u('agent1'), u('agent2')], services: ['CERT_LOCALISATION', 'MORCELLEMENT', 'FUSION', 'COPROPRIETE'], pace: 0.85 },
+    SG_FONC: { branch: 'SG' as const, unit: ctx.units.FONC, owner: u('chef.foncier'), agents: [u('agent3')], services: ['IMMATRICULATION', 'MORCELLEMENT', 'FUSION'], pace: 0.95 },
+    YAM: { branch: 'YAM' as const, unit: ctx.units.YAM, owner: u('resp.yam'), agents: [u('agent.yam')], services: ['CERT_LOCALISATION', 'MORCELLEMENT', 'IMMATRICULATION'], pace: 1.12 },
+    BKE: { branch: 'BKE' as const, unit: ctx.units.BKE, owner: u('resp.bke'), agents: [u('agent2')], services: ['CERT_LOCALISATION', 'IMMATRICULATION', 'MORCELLEMENT'], pace: 1.05 },
   };
   type TeamKey = keyof typeof TEAMS;
 
@@ -197,7 +193,7 @@ export async function seedHistory(prisma: PrismaClient, ctx: HistoryContext): Pr
           locality: place[3],
           latitude: place[4] + r.between(-0.02, 0.02),
           longitude: place[5] + r.between(-0.02, 0.02),
-          areaSqm: Math.round(r.between(400, svc.code === 'LOTISSEMENT' ? 80_000 : 6_000)),
+          areaSqm: Math.round(r.between(400, svc.code === 'MORCELLEMENT' ? 30_000 : svc.code === 'COPROPRIETE' ? 2_500 : 6_000)),
           quotedPrice: price,
           estimatedDelayDays: svc.defaultSlaDays,
           dueAt: new Date(createdAt.getTime() + (svc.defaultSlaDays ?? 30) * D),
@@ -379,12 +375,12 @@ export async function seedHistoryDocuments(prisma: PrismaClient, ctx: HistoryCon
         body: `NOTE DE CALCUL\nLevé GNSS en mode RTK, rattachement au réseau géodésique national.\nFermeture planimétrique : ${r.int(1, 9)} cm (tolérance 10 cm).\nSuperficie calculée : ${area} m² ; périmètre : ${r.int(80, 400)} m.\nRéférence foncière : ${tf}.\n${bornes}`,
       },
     ];
-    if (d.serviceType.code === 'ACD' || d.serviceType.code === 'CERTIFICAT_FONCIER') {
+    if (d.serviceType.code === 'IMMATRICULATION' || d.serviceType.code === 'CERT_LOCALISATION') {
       docs.push({
         cls: 'PLAN_SITUATION',
         title: `Extrait topographique — ${d.locality ?? d.reference}`,
         file: 'extrait-topographique.txt',
-        body: `EXTRAIT TOPOGRAPHIQUE\nDossier technique ${d.serviceType.code === 'ACD' ? 'd’arrêté de concession définitive (ACD), lettre d’attribution jointe' : 'de délimitation pour certificat foncier, attestation villageoise jointe'}.\nParcelle située à ${d.locality ?? ''} (${d.district ?? ''}), contenance ${area} m².`,
+        body: `EXTRAIT TOPOGRAPHIQUE\n${d.serviceType.code === 'IMMATRICULATION' ? 'Dossier technique d’immatriculation, pièce d’origine du droit et état foncier joints' : 'Certificat de localisation, plan de situation et repères de la parcelle'}.\nParcelle située à ${d.locality ?? ''} (${d.district ?? ''}), contenance ${area} m².`,
       });
     }
     for (const doc of docs) {
