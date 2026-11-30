@@ -8,6 +8,7 @@ import { api, ApiError } from '@/lib/api';
 import { CITIES, COUNTRY } from '@/lib/country';
 import { ROOT_DOMAIN } from '@/lib/tenant';
 import type { Plan } from '@/lib/types';
+import { BrandLogo } from '@/components/brand-logo';
 
 interface PlanDef { code: Plan; label: string; description: string; maxUsers: number | null; storageQuotaMb: number | null; trialDays?: number }
 interface SlugCheck { slug: string; available: boolean; reason: string | null; suggestion: string | null }
@@ -110,11 +111,9 @@ export default function SignupPage() {
     <main className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex h-16 max-w-5xl items-center gap-3 px-4">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-base font-bold text-white">S</span>
-          <div className="leading-tight">
-            <div className="text-[15px] font-semibold tracking-tight">SIGTAF</div>
-            <div className="text-[10px] font-medium tracking-[0.14em] text-slate-500 uppercase">Plateforme des Géomètres-Experts</div>
-          </div>
+          <Link href="/login" className="flex items-center gap-2" aria-label="Accueil ARCHIVA">
+            <BrandLogo variant="mark" className="h-8 w-auto max-w-[150px]" />
+          </Link>
           <Link href="/login" className="btn-ghost btn-sm ml-auto">Déjà inscrit ? Se connecter</Link>
         </div>
       </header>

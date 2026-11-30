@@ -1,6 +1,15 @@
 /* SIGTAF — service worker (L9) : application installable, consultation hors ligne, notifications push. */
-const VERSION = 'sigtaf-v1';
-const SHELL = ['/offline.html', '/icons/icon-192.png', '/icons/badge-72.png', '/manifest.webmanifest'];
+// Changer la version purge l'ancien cache (ici : nouveau logo et icônes ARCHIVA).
+const VERSION = 'archiva-v2';
+const SHELL = [
+  '/offline.html',
+  '/icons/icon-192.png',
+  '/icons/badge-72.png',
+  '/manifest.webmanifest',
+  '/brand/archiva-mark.png',
+  '/brand/archiva-mark-dark.png',
+  '/brand/archiva-icon.png',
+];
 // Données relues hors ligne par la page Terrain (dernière réponse reçue).
 const OFFLINE_API = ['/api/me/field', '/api/auth/me', '/api/me/push'];
 // Fichiers statiques versionnés de Next : mis en cache uniquement en production (URL fournie à l'enregistrement).

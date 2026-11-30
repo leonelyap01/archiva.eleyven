@@ -4,17 +4,23 @@ import './globals.css';
 import { Providers } from './providers';
 
 export const metadata: Metadata = {
-  title: { default: 'SIGTAF', template: '%s · SIGTAF' },
-  description: 'Système Intégré de Gestion, Traçabilité, Administration et Foncier',
+  title: { default: 'ARCHIVA', template: '%s · ARCHIVA' },
+  description: "Système de Gestion Intégré, de Traçabilité et d'Archivage de Dossiers de tous types",
   manifest: '/manifest.webmanifest',
-  applicationName: 'SIGTAF',
-  appleWebApp: { capable: true, title: 'SIGTAF', statusBarStyle: 'default' },
-  icons: { icon: [{ url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }], apple: '/icons/apple-touch-icon.png' },
+  applicationName: 'ARCHIVA',
+  appleWebApp: { capable: true, title: 'ARCHIVA', statusBarStyle: 'default' },
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: '/icons/apple-touch-icon.png',
+  },
   formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#156d53',
+  themeColor: '#0a2558',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',

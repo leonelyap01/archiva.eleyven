@@ -1,7 +1,7 @@
 {
-  "name": "SIGTAF — Géomètre-Expert",
-  "short_name": "SIGTAF",
-  "description": "Dossiers, terrain et suivi des cabinets de Géomètres-Experts",
+  "name": "ARCHIVA — Gestion, Traçabilité & Archivage",
+  "short_name": "ARCHIVA",
+  "description": "Système de Gestion Intégré, de Traçabilité et d'Archivage de Dossiers de tous types",
   "lang": "fr",
   "dir": "ltr",
   "start_url": "/terrain?source=app",
@@ -9,7 +9,7 @@
   "display": "standalone",
   "orientation": "any",
   "background_color": "#f8fafc",
-  "theme_color": "#156d53",
+  "theme_color": "#0a2558",
   "categories": ["business", "productivity"],
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

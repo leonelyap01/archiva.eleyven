@@ -9,6 +9,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import { api } from '@/lib/api';
 import type { Operator } from '@/lib/platform';
 import { Avatar } from './ui';
+import { BrandLogo } from './brand-logo';
 
 const Ctx = createContext<Operator | null>(null);
 
@@ -47,9 +48,9 @@ export function PlatformShell({ children }: { children: ReactNode }) {
         <aside className="hidden w-64 shrink-0 md:block">
           <div className="sticky top-0 flex h-screen flex-col bg-ink-950 text-slate-200">
             <div className="flex h-16 items-center gap-3 px-5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-600 text-white"><ShieldCheck className="h-5 w-5" /></span>
+              <BrandLogo variant="icon" className="h-9 w-9 shrink-0" />
               <div className="leading-tight">
-                <div className="text-[15px] font-semibold tracking-tight text-white">SIGTAF</div>
+                <div className="text-[15px] font-semibold tracking-tight text-white">ARCHIVA</div>
                 <div className="text-[10px] font-medium tracking-[0.14em] text-violet-300 uppercase">Console plateforme</div>
               </div>
             </div>

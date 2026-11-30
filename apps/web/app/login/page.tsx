@@ -7,6 +7,7 @@ import { FormEvent, Suspense, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { readCookie, TENANT_COOKIE, TENANT_ERRORS, tenantFromHost } from '@/lib/tenant';
 import type { AuthUser } from '@/lib/types';
+import { BrandLogo } from '@/components/brand-logo';
 
 function LoginForm() {
   const router = useRouter();
@@ -61,9 +62,12 @@ function LoginForm() {
 
   return (
     <form onSubmit={submit} className="w-full max-w-sm space-y-5">
+      <div className="mb-4 flex justify-center lg:hidden">
+        <BrandLogo variant="full" theme="light" className="h-14 w-auto" />
+      </div>
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Connexion</h1>
-        <p className="mt-1 text-sm text-slate-500">{hostTenant ? <>Espace du cabinet <strong className="text-slate-700">{hostName ?? hostTenant}</strong>.</> : 'Accédez à l’espace SIGTAF de votre cabinet.'}</p>
+        <p className="mt-1 text-sm text-slate-500">{hostTenant ? <>Espace du cabinet <strong className="text-slate-700">{hostName ?? hostTenant}</strong>.</> : 'Accédez à l’espace ARCHIVA de votre cabinet.'}</p>
       </div>
       {reason && !error && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status">{TENANT_ERRORS[reason] ?? 'Votre session a été fermée.'}</p>}
       <div className="space-y-4">
@@ -108,20 +112,19 @@ export default function LoginPage() {
       <section className="relative hidden overflow-hidden bg-ink-950 p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="absolute -top-40 -right-40 h-[520px] w-[520px] rounded-full bg-brand-600/30 blur-3xl" aria-hidden />
         <div className="absolute -bottom-48 -left-24 h-[420px] w-[420px] rounded-full bg-brand-400/20 blur-3xl" aria-hidden />
-        <div className="relative flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-500 text-lg font-bold">S</span>
-          <div className="leading-tight"><div className="text-lg font-semibold">SIGTAF</div><div className="text-[11px] tracking-[0.16em] text-slate-400 uppercase">Plateforme des Géomètres-Experts</div></div>
+        <div className="relative">
+          <BrandLogo variant="full" theme="dark" className="h-16 w-auto max-w-md" />
         </div>
         <div className="relative max-w-lg">
           <h2 className="text-4xl leading-tight font-semibold tracking-tight">Chaque dossier, chaque décision, chaque minute — tracés.</h2>
-          <p className="mt-4 text-slate-300">Système Intégré de Gestion, Traçabilité, Administration et Foncier : chaque cabinet dispose de son espace sécurisé et de sa propre base de données, du siège aux agences.</p>
+          <p className="mt-4 text-slate-300">Système de Gestion Intégré, de Traçabilité et d’Archivage de Dossiers de tous types : chaque cabinet dispose de son espace sécurisé et de sa propre base de données, du siège aux agences.</p>
           <ul className="mt-8 space-y-3 text-sm text-slate-200">
             {['Traçabilité horodatée et journal d’audit infalsifiable', 'Workflow, contrôle qualité et séparation des fonctions', 'Control Tower : SLA, alertes, relances et escalades', 'Données de chaque cabinet strictement cloisonnées'].map((t) => (
               <li key={t} className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-brand-300" aria-hidden /> {t}</li>
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-slate-500">© {new Date().getFullYear()} SIGTAF · Plateforme de gouvernance opérationnelle</p>
+        <p className="relative text-xs text-slate-500">© {new Date().getFullYear()} ARCHIVA · Système Intégré de Gestion, Traçabilité et Archivage</p>
       </section>
       <section className="flex items-center justify-center bg-white p-6 sm:p-12">
         <Suspense>

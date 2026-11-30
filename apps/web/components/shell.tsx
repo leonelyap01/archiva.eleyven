@@ -11,6 +11,7 @@ import { fullName } from '@/lib/labels';
 import { clearOfflineData } from '@/lib/pwa';
 import { NotificationBell } from './notification-bell';
 import { Avatar } from './ui';
+import { BrandLogo } from './brand-logo';
 
 const NAV = [
   { href: '/', label: 'Tableau de bord', icon: LayoutDashboard },
@@ -56,11 +57,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const sidebar = (
     <div className="flex h-full flex-col bg-ink-950 text-slate-200">
       <div className="flex h-16 items-center gap-3 px-5">
-        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-500 text-base font-bold text-white shadow-inner">S</span>
-        <div className="leading-tight">
-          <div className="text-[15px] font-semibold tracking-tight text-white">SIGTAF</div>
-          <div className="text-[10px] font-medium tracking-[0.14em] text-slate-400 uppercase">Géomètre-Expert</div>
-        </div>
+        <Link href="/" className="flex items-center gap-2">
+          <BrandLogo variant="mark" theme="dark" className="h-8 w-auto max-w-[145px]" />
+        </Link>
         <button type="button" className="ml-auto rounded-md p-1 text-slate-400 hover:text-white md:hidden" onClick={() => setDrawer(false)} aria-label="Fermer le menu"><X className="h-5 w-5" /></button>
       </div>
       <div className="mx-3 mb-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5">
@@ -106,6 +105,9 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur md:px-6">
           <button type="button" className="btn-ghost btn-icon md:hidden" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
+          <Link href="/" className="flex items-center md:hidden" aria-label="Accueil ARCHIVA">
+            <BrandLogo variant="mark" theme="light" className="h-7 w-auto max-w-[130px]" />
+          </Link>
           <form className="relative hidden max-w-md flex-1 sm:block" onSubmit={(e) => { e.preventDefault(); const q = (e.currentTarget.elements.namedItem('q') as HTMLInputElement).value.trim(); router.push(q ? `/dossiers?q=${encodeURIComponent(q)}` : '/dossiers'); }}>
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
             <input name="q" className="input pl-9" placeholder="Rechercher un dossier, une référence, un client…" aria-label="Recherche" />

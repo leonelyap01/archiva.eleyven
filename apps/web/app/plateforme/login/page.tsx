@@ -1,9 +1,10 @@
 'use client';
 
-import { Lock, Mail, ShieldCheck } from 'lucide-react';
+import { Lock, Mail } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { BrandLogo } from '@/components/brand-logo';
 
 function Form() {
   const router = useRouter();
@@ -33,10 +34,10 @@ function Form() {
   return (
     <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-2xl border border-white/10 bg-white p-8 shadow-pop">
       <div className="flex items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-ink-950 text-white"><ShieldCheck className="h-5 w-5" /></span>
+        <BrandLogo variant="icon" className="h-10 w-10 shrink-0" />
         <div className="leading-tight">
           <h1 className="text-lg font-semibold tracking-tight">Console plateforme</h1>
-          <p className="text-xs text-slate-500">Équipe SIGTAF — accès réservé</p>
+          <p className="text-xs text-slate-500">Équipe ARCHIVA — accès réservé</p>
         </div>
       </div>
       <label className="block">
