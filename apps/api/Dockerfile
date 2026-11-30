@@ -8,7 +8,12 @@ COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 RUN npm ci --no-audit --no-fund
 COPY apps/api apps/api
-RUN npm run build -w apps/api && npm prune --omit=dev
+# Après « npm prune », les clients Prisma générés (node_modules/.prisma) sont régénérés par sécurité ;
+# apps/api/node_modules n'existe que si npm n'a pas tout remonté à la racine : il est créé pour la copie.
+RUN npm run build -w apps/api && npm prune --omit=dev \
+  && cd apps/api && node ../../node_modules/prisma/build/index.js generate \
+  && node ../../node_modules/prisma/build/index.js generate --schema prisma/platform/schema.prisma \
+  && mkdir -p node_modules
 
 # --- Runtime -----------------------------------------------------------------
 FROM node:24-alpine
