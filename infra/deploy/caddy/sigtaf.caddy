@@ -1,0 +1,13 @@
+# Site SIGTAF servi par le Caddy de VALORIS (monté dans /etc/caddy/sites/, voir valoris-override.yml).
+# Caddy obtient et renouvelle seul le certificat dès que le DNS de archiva.eleyven.com pointe vers le VPS.
+archiva.eleyven.com {
+	encode zstd gzip
+	# Le front relaie lui-même /api/* vers l'API (même origine, cookies httpOnly) : une seule cible.
+	reverse_proxy sigtaf-web:3000
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}

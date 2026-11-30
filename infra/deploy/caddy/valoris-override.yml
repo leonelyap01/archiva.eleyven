@@ -1,0 +1,16 @@
+# Copié en /opt/valoris/app/docker-compose.override.yml (chargé automatiquement par « docker compose »).
+# Le déploiement de VALORIS réécrit docker-compose.yml et deploy/Caddyfile, jamais ce fichier : le Caddy
+# continue donc de servir SIGTAF après chaque mise à jour de VALORIS.
+services:
+  caddy:
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.hub", "--adapter", "caddyfile"]
+    volumes:
+      - /opt/sigtaf/caddy/Caddyfile.hub:/etc/caddy/Caddyfile.hub:ro
+      - /opt/sigtaf/caddy/sites:/etc/caddy/sites:ro
+    networks:
+      - default
+      - sigtaf_edge
+
+networks:
+  sigtaf_edge:
+    external: true

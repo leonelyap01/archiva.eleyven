@@ -1,0 +1,4 @@
+# Configuration d'entrée du Caddy partagé : le Caddyfile de VALORIS, inchangé (il est réécrit à chaque
+# déploiement de VALORIS), puis les sites ajoutés à côté (SIGTAF).
+import /etc/caddy/Caddyfile
+import /etc/caddy/sites/*.caddy

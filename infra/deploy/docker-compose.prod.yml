@@ -1,0 +1,123 @@
+# SIGTAF en production sur le VPS partagé avec VALORIS (https://archiva.eleyven.com).
+# Sur le serveur, ce fichier devient /opt/sigtaf/app/docker-compose.yml (copié par infra/deploy/deploy.sh).
+# Secrets dans /opt/sigtaf/app/.env (créé par server-setup.sh, jamais commité).
+#
+# Le HTTPS est assuré par le Caddy de VALORIS : il rejoint le réseau externe « sigtaf_edge » et sert
+# archiva.eleyven.com vers sigtaf-web:3000 (voir caddy/). Seul le front est sur ce réseau ; l'API, la base
+# et le serveur de courrier restent sur le réseau interne de SIGTAF. Les noms de services sont préfixés
+# « sigtaf- » : Caddy résout aussi les services « web » et « api » de VALORIS, il ne doit pas y avoir d'ambiguïté.
+name: sigtaf
+
+services:
+  sigtaf-db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 1g
+
+  # Courrier sortant : tant qu'aucun SMTP réel n'est configuré (SMTP_HOST dans .env), les e-mails sont
+  # capturés ici. Consultation par tunnel SSH : ssh -L 8026:127.0.0.1:8026 root@<serveur> → http://localhost:8026
+  sigtaf-mail:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+      MP_MAX_MESSAGES: 5000
+    ports:
+      - "127.0.0.1:8026:8025"
+    mem_limit: 128m
+
+  sigtaf-api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    image: sigtaf-api
+    restart: unless-stopped
+    depends_on:
+      sigtaf-db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@sigtaf-db:5432/${POSTGRES_DB}?schema=public
+      PLATFORM_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@sigtaf-db:5432/sigtaf_platform?schema=public
+      TENANT_DATABASE_URL_TEMPLATE: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@sigtaf-db:5432/{db}?schema=public&connection_limit=5
+      TENANT_CLIENT_CACHE_SIZE: ${TENANT_CLIENT_CACHE_SIZE:-50}
+      ROOT_DOMAIN: ${ROOT_DOMAIN}
+      PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL}
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD}
+      DEMO_TENANT_SLUG: ${DEMO_TENANT_SLUG:-}
+      DEMO_TENANT_DB: ${DEMO_TENANT_DB:-}
+      API_PORT: 4100
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-900}
+      REFRESH_TTL_DAYS: ${REFRESH_TTL_DAYS:-7}
+      CORS_ORIGIN: ${CORS_ORIGIN}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Africa/Abidjan}
+      APP_BASE_URL: ${APP_BASE_URL}
+      PUBLIC_API_URL: ${PUBLIC_API_URL}
+      SMTP_HOST: ${SMTP_HOST:-sigtaf-mail}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      MONITORING_CRON: ${MONITORING_CRON:-*/10 * * * *}
+      AI_CRON: ${AI_CRON:-5 * * * *}
+      AI_PROVIDER: ${AI_PROVIDER:-none}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-claude-sonnet-5}
+      WEB_PUSH_PUBLIC_KEY: ${WEB_PUSH_PUBLIC_KEY:-}
+      WEB_PUSH_PRIVATE_KEY: ${WEB_PUSH_PRIVATE_KEY:-}
+      WEB_PUSH_SUBJECT: ${WEB_PUSH_SUBJECT:-mailto:exploitation@sigtaf.ci}
+      SMS_PROVIDER: ${SMS_PROVIDER:-none}
+      SMS_API_URL: ${SMS_API_URL:-}
+      SMS_API_TOKEN: ${SMS_API_TOKEN:-}
+      SMS_SENDER: ${SMS_SENDER:-SIGTAF}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY}
+      INTEGRATIONS_CRON: ${INTEGRATIONS_CRON:-* * * * *}
+      STORAGE_DIR: /repo/storage
+    volumes:
+      - storage:/repo/storage
+    mem_limit: 1g
+
+  sigtaf-web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_INTERNAL_URL: http://sigtaf-api:4100
+        NEXT_PUBLIC_ROOT_DOMAIN: ${ROOT_DOMAIN}
+    image: sigtaf-web
+    restart: unless-stopped
+    depends_on:
+      - sigtaf-api
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_URL: http://sigtaf-api:4100
+    networks:
+      - default
+      - edge
+    mem_limit: 768m
+
+networks:
+  edge:
+    external: true
+    name: sigtaf_edge
+
+volumes:
+  db:
+  storage:

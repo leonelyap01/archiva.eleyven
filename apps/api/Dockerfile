@@ -1,5 +1,7 @@
 # --- Build -------------------------------------------------------------------
 FROM node:24-alpine AS build
+# Le moteur Prisma requiert OpenSSL (absent de l'image Alpine).
+RUN apk add --no-cache openssl
 WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
@@ -10,6 +12,7 @@ RUN npm run build -w apps/api && npm prune --omit=dev
 
 # --- Runtime -----------------------------------------------------------------
 FROM node:24-alpine
+RUN apk add --no-cache openssl
 ENV NODE_ENV=production TZ=UTC
 WORKDIR /repo
 COPY --from=build /repo/node_modules node_modules
