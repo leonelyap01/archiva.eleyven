@@ -4,21 +4,26 @@
   --font-sans: ui-sans-serif, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
 
-  --color-brand-50: #ecf8f3;
-  --color-brand-100: #d0eee1;
-  --color-brand-200: #a3dcc5;
-  --color-brand-300: #6cc3a3;
-  --color-brand-400: #3ba381;
-  --color-brand-500: #1f8767;
-  --color-brand-600: #156d53;
-  --color-brand-700: #115744;
-  --color-brand-800: #0f4637;
-  --color-brand-900: #0b3a2d;
-  --color-brand-950: #06231b;
+  /* Palette ARCHIVA, tirée du logo : bleu roi (actions), bleu marine (fonds sombres), or (accent). */
+  --color-brand-50: #eef3ff;
+  --color-brand-100: #dce6fe;
+  --color-brand-200: #c0d2fd;
+  --color-brand-300: #94b3fa;
+  --color-brand-400: #628cf5;
+  --color-brand-500: #3d68ec;
+  --color-brand-600: #2450d6;
+  --color-brand-700: #1d40b0;
+  --color-brand-800: #1c368c;
+  --color-brand-900: #1b2f6e;
+  --color-brand-950: #0a2558;
 
-  --color-ink-950: #0a1512;
-  --color-ink-900: #10201b;
-  --color-ink-800: #172b25;
+  --color-ink-950: #071634;
+  --color-ink-900: #0c1f45;
+  --color-ink-800: #13295a;
+
+  --color-gold-400: #f5b83d;
+  --color-gold-500: #e8a317;
+  --color-gold-600: #c78410;
 
   --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.05), 0 1px 3px 0 rgb(15 23 42 / 0.06);
   --shadow-pop: 0 10px 30px -10px rgb(15 23 42 / 0.25), 0 2px 6px -2px rgb(15 23 42 / 0.1);

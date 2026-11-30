@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sauvegarde quotidienne de SIGTAF (timer systemd sigtaf-backup.timer, 03:00), sur le modèle de VALORIS.
+# Sauvegarde quotidienne d’ARCHIVA (timer systemd sigtaf-backup.timer, 03:00), sur le modèle de VALORIS.
 # Toutes les bases (plateforme et une base par cabinet) via pg_dumpall, et les fichiers GED (volume storage),
 # chiffrés aussitôt avec age pour la clé publique /opt/sigtaf/backup.pub : le serveur sait chiffrer, pas
 # déchiffrer. Aucun fichier en clair n'est écrit sur le disque. Conservation 14 jours dans /opt/sigtaf/backups ;

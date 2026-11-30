@@ -141,7 +141,7 @@ export class WebhooksService implements OnModuleInit {
   async test(id: string) {
     const ep = await this.find(id);
     const eventId = randomUUID();
-    const d = await this.prisma.webhookDelivery.create({ data: { endpointId: ep.id, eventId, eventType: 'PING', payload: { id: eventId, type: 'PING', occurredAt: new Date().toISOString(), cabinet: currentTenant().slug, dossier: null, data: { message: 'Test de réception SIGTAF' } } } });
+    const d = await this.prisma.webhookDelivery.create({ data: { endpointId: ep.id, eventId, eventType: 'PING', payload: { id: eventId, type: 'PING', occurredAt: new Date().toISOString(), cabinet: currentTenant().slug, dossier: null, data: { message: 'Test de réception ARCHIVA' } } } });
     await this.deliver({ ids: [d.id] });
     return this.prisma.webhookDelivery.findUniqueOrThrow({ where: { id: d.id } });
   }
@@ -193,7 +193,7 @@ export class WebhooksService implements OnModuleInit {
           signal: AbortSignal.timeout(10_000),
           headers: {
             'content-type': 'application/json',
-            'user-agent': 'SIGTAF-Webhooks/1.0',
+            'user-agent': 'ARCHIVA-Webhooks/1.0',
             'x-sigtaf-event': d.eventType,
             'x-sigtaf-delivery': d.id,
             'x-sigtaf-signature': signWebhook(body, openSecret(d.endpoint.secretEnc, this.masterKey)),

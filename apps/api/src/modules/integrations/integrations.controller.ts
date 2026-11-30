@@ -94,7 +94,7 @@ export class IntegrationsController {
 
   @Get('accounting/journal.csv') @RequirePermission('finance.export')
   @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="journal-syscohada-sigtaf.csv"')
+  @Header('Content-Disposition', 'attachment; filename="journal-syscohada-archiva.csv"')
   journal(@Query(new ZodPipe(periodSchema)) q: z.infer<typeof periodSchema>) {
     const to = new Date(q.to.getTime() + (q.to.getUTCHours() === 0 && q.to.getUTCMinutes() === 0 ? 86_399_999 : 0));
     if (q.from > to) throw new BadRequestException({ error: 'PERIOD_INVERTED', message: 'La date de début doit précéder la date de fin' });

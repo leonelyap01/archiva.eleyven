@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { tenantFromHost } from '@/lib/tenant';
 
 /**
- * Proxy même-origine vers l'API SIGTAF : relaye méthode, corps, cookies httpOnly et
+ * Proxy même-origine vers l'API ARCHIVA : relaye méthode, corps, cookies httpOnly et
  * identifiants de corrélation ; indique le cabinet déduit du sous-domaine (x-tenant) ;
  * renvoie les Set-Cookie de l'API au navigateur.
  */
@@ -22,7 +22,7 @@ async function proxy(req: NextRequest, { params }: { params: Promise<{ path: str
   if (tenant) headers.set('x-tenant', tenant);
   const fwd = req.headers.get('x-forwarded-for') ?? req.headers.get('x-real-ip');
   if (fwd) headers.set('x-forwarded-for', fwd);
-  headers.set('user-agent', req.headers.get('user-agent') ?? 'sigtaf-web');
+  headers.set('user-agent', req.headers.get('user-agent') ?? 'archiva-web');
 
   const hasBody = !['GET', 'HEAD'].includes(req.method);
   const upstream = await fetch(url, {

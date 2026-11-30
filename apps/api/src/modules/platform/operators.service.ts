@@ -7,7 +7,7 @@ import { PlatformEventsService, PlatformEventTypes } from './platform-events.ser
 
 const operatorSelect = { id: true, email: true, firstName: true, lastName: true, active: true, lastLoginAt: true, createdAt: true } as const;
 
-/** Opérateurs de la plateforme (équipe SIGTAF). */
+/** Opérateurs de la plateforme (équipe ARCHIVA). */
 @Injectable()
 export class OperatorsService {
   constructor(

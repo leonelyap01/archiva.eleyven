@@ -92,6 +92,6 @@ export class FinanceController {
 
   @Get('finance/export/invoices.csv') @RequirePermission('finance.export')
   @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="factures-sigtaf.csv"')
+  @Header('Content-Disposition', 'attachment; filename="factures-archiva.csv"')
   exportInvoices(@CurrentUser() user: AuthUser, @Query(new ZodPipe(rangeSchema)) q: z.infer<typeof rangeSchema>) { return this.finance.exportInvoicesCsv(user, q.from, q.to); }
 }

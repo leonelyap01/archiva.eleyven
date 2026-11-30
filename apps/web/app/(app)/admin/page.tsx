@@ -328,7 +328,7 @@ function Subscription() {
           <div><dt className="eyebrow">{t.plan === 'ESSAI' ? 'Fin de l’essai' : 'Abonnement réglé jusqu’au'}</dt><dd className="mt-0.5 font-medium">{due ? new Date(due).toLocaleDateString('fr-FR', { dateStyle: 'long' }) : 'Sans échéance'}</dd></div>
           <div><dt className="eyebrow">Jours restants</dt><dd className={clsx('mt-0.5 font-medium', left !== null && left <= 7 && 'text-red-700')}>{left ?? '—'}</dd></div>
         </dl>
-        <p className="mt-5 text-sm text-slate-600">Pour changer de formule, prolonger l’abonnement ou augmenter vos quotas, contactez l’équipe SIGTAF en indiquant votre code cabinet <span className="font-mono">{t.slug}</span>.</p>
+        <p className="mt-5 text-sm text-slate-600">Pour changer de formule, prolonger l’abonnement ou augmenter vos quotas, contactez l’équipe ARCHIVA en indiquant votre code cabinet <span className="font-mono">{t.slug}</span>.</p>
       </Card>
       <Card title="Consommation" subtitle="Quotas de la formule">
         <div className="space-y-5">

@@ -6,7 +6,7 @@ export const COUNTRY = {
   vatRate: 18,
   phonePlaceholder: '+225 07 00 00 00 00',
   emailDomainExample: 'cabinet.ci',
-  publicDomain: 'sigtaf.ci',
+  publicDomain: 'archiva.ci',
   orderName: 'Ordre des Géomètres-Experts de Côte d’Ivoire (OGECI)',
   taxIdLabel: 'N° de compte contribuable (NCC)',
   tradeRegisterLabel: 'RCCM',

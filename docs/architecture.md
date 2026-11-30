@@ -1,4 +1,4 @@
-# Architecture SIGTAF
+# Architecture ARCHIVA
 
 ## Vue d'ensemble
 

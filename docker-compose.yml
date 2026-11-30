@@ -74,11 +74,11 @@ services:
       PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:4100}
       WEB_PUSH_PUBLIC_KEY: ${WEB_PUSH_PUBLIC_KEY:-}
       WEB_PUSH_PRIVATE_KEY: ${WEB_PUSH_PRIVATE_KEY:-}
-      WEB_PUSH_SUBJECT: ${WEB_PUSH_SUBJECT:-mailto:exploitation@sigtaf.ci}
+      WEB_PUSH_SUBJECT: ${WEB_PUSH_SUBJECT:-mailto:exploitation@archiva.ci}
       SMS_PROVIDER: ${SMS_PROVIDER:-none}
       SMS_API_URL: ${SMS_API_URL:-}
       SMS_API_TOKEN: ${SMS_API_TOKEN:-}
-      SMS_SENDER: ${SMS_SENDER:-SIGTAF}
+      SMS_SENDER: ${SMS_SENDER:-ARCHIVA}
       DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:-}
       INTEGRATIONS_CRON: ${INTEGRATIONS_CRON:-* * * * *}
       STORAGE_DIR: /repo/storage

@@ -226,7 +226,7 @@ export class PublicApiController {
     if (q.from > to) throw new BadRequestException({ error: 'PERIOD_INVERTED', message: 'La date de début doit précéder la date de fin' });
     if (q.format === 'csv') {
       req.res?.setHeader('content-type', 'text/csv; charset=utf-8');
-      req.res?.setHeader('content-disposition', 'attachment; filename="journal-sigtaf.csv"');
+      req.res?.setHeader('content-disposition', 'attachment; filename="journal-archiva.csv"');
       return this.accounting.journalCsv(q.from, to, 'API');
     }
     return { from: q.from, to, lines: await this.accounting.journal(q.from, to, 'API') };
@@ -249,7 +249,7 @@ export class PublicApiController {
       this.prisma.dossier.findMany({ where: { ownerId: user.id, status: { in: ['EN_QUALIFICATION', 'EN_COURS'] }, dueAt: { not: null } }, select: { id: true, reference: true, title: true, dueAt: true }, take: 300 }),
     ]);
     const link = (id: string) => appUrl(this.env, `/dossiers/${id}`, tenant.slug);
-    return buildIcs(`SIGTAF — ${user.firstName} ${user.lastName}`, [
+    return buildIcs(`ARCHIVA — ${user.firstName} ${user.lastName}`, [
       ...tasks.map((t) => ({ uid: `task-${t.id}`, title: `${t.dossier.reference} — ${t.step.name}`, description: `${t.dossier.title}${t.dossier.locality ? `\nLieu : ${t.dossier.locality}` : ''}\nRôle : ${t.role.toLowerCase()}`, due: t.dueAt!, url: link(t.dossier.id) })),
       ...owned.map((d) => ({ uid: `dossier-${d.id}`, title: `Échéance dossier ${d.reference}`, description: d.title, due: d.dueAt!, url: link(d.id) })),
     ]);

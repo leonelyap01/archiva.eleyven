@@ -203,7 +203,7 @@ function Webhooks({ status }: { status: Status }) {
         </div>
       )}
       {deliveries.data && <Pagination page={deliveries.data.page} pageCount={deliveries.data.pageCount} total={deliveries.data.total} onChange={setPage} />}
-      <Modal open={open} onClose={() => setOpen(false)} title="Nouveau webhook" description="SIGTAF enverra une requête POST signée à cette adresse (HTTPS) pour chaque événement choisi."
+      <Modal open={open} onClose={() => setOpen(false)} title="Nouveau webhook" description="ARCHIVA enverra une requête POST signée à cette adresse (HTTPS) pour chaque événement choisi."
         footer={<><button type="button" className="btn-secondary" onClick={() => setOpen(false)}>Annuler</button><button type="button" className="btn-primary" disabled={!f.name.trim() || !f.url.startsWith('http') || !f.events.length || create.isPending} onClick={() => create.mutate()}>Créer</button></>}>
         <div className="space-y-3">
           <Field label="Nom" required><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Ex. : ERP du cabinet" /></Field>

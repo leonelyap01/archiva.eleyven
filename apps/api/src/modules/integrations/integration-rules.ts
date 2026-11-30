@@ -249,7 +249,7 @@ function fold(line: string): string {
 
 /** Calendrier des échéances (une heure avant l'échéance, rappel 24 h avant). */
 export function buildIcs(name: string, items: CalendarItem[], now = new Date()): string {
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SIGTAF//Échéances//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${icsText(name)}`, 'X-WR-TIMEZONE:Africa/Abidjan'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ARCHIVA//Échéances//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${icsText(name)}`, 'X-WR-TIMEZONE:Africa/Abidjan'];
   for (const i of items) {
     lines.push(
       'BEGIN:VEVENT',

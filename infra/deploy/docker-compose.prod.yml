@@ -1,10 +1,10 @@
-# SIGTAF en production sur le VPS partagé avec VALORIS (https://archiva.eleyven.com).
+# ARCHIVA en production sur le VPS partagé avec VALORIS (https://archiva.eleyven.com).
 # Sur le serveur, ce fichier devient /opt/sigtaf/app/docker-compose.yml (copié par infra/deploy/deploy.sh).
 # Secrets dans /opt/sigtaf/app/.env (créé par server-setup.sh, jamais commité).
 #
 # Le HTTPS est assuré par le Caddy de VALORIS : il rejoint le réseau externe « sigtaf_edge » et sert
 # archiva.eleyven.com vers sigtaf-web:3000 (voir caddy/). Seul le front est sur ce réseau ; l'API, la base
-# et le serveur de courrier restent sur le réseau interne de SIGTAF. Les noms de services sont préfixés
+# et le serveur de courrier restent sur le réseau interne d’ARCHIVA. Les noms de services sont préfixés
 # « sigtaf- » : Caddy résout aussi les services « web » et « api » de VALORIS, il ne doit pas y avoir d'ambiguïté.
 name: sigtaf
 
@@ -82,11 +82,11 @@ services:
       AI_MODEL: ${AI_MODEL:-claude-sonnet-5}
       WEB_PUSH_PUBLIC_KEY: ${WEB_PUSH_PUBLIC_KEY:-}
       WEB_PUSH_PRIVATE_KEY: ${WEB_PUSH_PRIVATE_KEY:-}
-      WEB_PUSH_SUBJECT: ${WEB_PUSH_SUBJECT:-mailto:exploitation@sigtaf.ci}
+      WEB_PUSH_SUBJECT: ${WEB_PUSH_SUBJECT:-mailto:exploitation@archiva.ci}
       SMS_PROVIDER: ${SMS_PROVIDER:-none}
       SMS_API_URL: ${SMS_API_URL:-}
       SMS_API_TOKEN: ${SMS_API_TOKEN:-}
-      SMS_SENDER: ${SMS_SENDER:-SIGTAF}
+      SMS_SENDER: ${SMS_SENDER:-ARCHIVA}
       DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY}
       INTEGRATIONS_CRON: ${INTEGRATIONS_CRON:-* * * * *}
       STORAGE_DIR: /repo/storage

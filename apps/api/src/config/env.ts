@@ -20,7 +20,7 @@ const schema = z.object({
   /** Schéma Prisma des bases cabinet (migrations appliquées au provisionnement). */
   TENANT_SCHEMA_PATH: z.string().default('prisma/schema.prisma'),
   PLATFORM_SCHEMA_PATH: z.string().default('prisma/platform/schema.prisma'),
-  /** Domaine racine des sous-domaines cabinet (ex. sigtaf.ci → cabinet-x.sigtaf.ci). */
+  /** Domaine racine des sous-domaines cabinet (ex. archiva.ci → cabinet-x.archiva.ci). */
   ROOT_DOMAIN: z.string().default('localhost'),
   PLATFORM_ADMIN_EMAIL: optionalString,
   PLATFORM_ADMIN_PASSWORD: optionalString,
@@ -41,7 +41,7 @@ const schema = z.object({
     .string()
     .optional()
     .transform((v) => v === 'true'),
-  SMTP_FROM: z.string().default('SIGTAF <no-reply@sigtaf.local>'),
+  SMTP_FROM: z.string().default('ARCHIVA <no-reply@archiva.local>'),
   /** Expression cron (5 champs) du job de surveillance SLA / escalades. */
   MONITORING_CRON: z.string().default('*/10 * * * *'),
   /** Expression cron du job IA (signaux, indexation documentaire, synthèse quotidienne). */
@@ -56,12 +56,12 @@ const schema = z.object({
   /** Web Push (VAPID) : clés générées par « npm run push:keys ». Sans clés, pas de push. */
   WEB_PUSH_PUBLIC_KEY: optionalString,
   WEB_PUSH_PRIVATE_KEY: optionalString,
-  WEB_PUSH_SUBJECT: z.string().default('mailto:exploitation@sigtaf.ci'),
+  WEB_PUSH_SUBJECT: z.string().default('mailto:exploitation@archiva.ci'),
   /** Passerelle SMS (none = désactivé). */
   SMS_PROVIDER: z.enum(['none', 'http']).default('none'),
   SMS_API_URL: optionalString,
   SMS_API_TOKEN: optionalString,
-  SMS_SENDER: z.string().default('SIGTAF'),
+  SMS_SENDER: z.string().default('ARCHIVA'),
   /** Clé de chiffrement des secrets d'intégration ; à défaut dérivée de JWT_ACCESS_SECRET. */
   DATA_ENCRYPTION_KEY: optionalString,
   INTEGRATIONS_CRON: z.string().default('* * * * *'),

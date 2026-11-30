@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Préparation du VPS pour SIGTAF (à exécuter en root sur le serveur ; idempotent, ne touche pas à VALORIS).
+# Préparation du VPS pour ARCHIVA (à exécuter en root sur le serveur ; idempotent, ne touche pas à VALORIS).
 #   - dossiers /opt/sigtaf/{app,caddy/sites,backups}, réseau Docker « sigtaf_edge » partagé avec le Caddy ;
 #   - /opt/sigtaf/app/.env : secrets générés ici, jamais transmis (n'est jamais réécrit s'il existe) ;
 #   - identifiants de l'opérateur plateforme dans /root/sigtaf-acces.txt (lecture root uniquement) ;
 #   - sauvegarde quotidienne chiffrée (timer systemd sigtaf-backup.timer, 03:00).
 set -euo pipefail
-DOMAIN="${SIGTAF_DOMAIN:-archiva.eleyven.com}"
+DOMAIN="${ARCHIVA_DOMAIN:-archiva.eleyven.com}"
 BASE=/opt/sigtaf
 APP="$BASE/app"
 
@@ -17,7 +17,7 @@ if [ ! -f "$APP/.env" ]; then
   umask 077
   admin_pw="$(openssl rand -base64 18 | tr '+/' '-_')"
   cat > "$APP/.env" <<EOF
-# Secrets SIGTAF (production). Généré par server-setup.sh le $(date -u +%F). Ne pas commiter.
+# Secrets ARCHIVA (production). Généré par server-setup.sh le $(date -u +%F). Ne pas commiter.
 POSTGRES_USER=sigtaf
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 POSTGRES_DB=sigtaf
@@ -31,12 +31,12 @@ JWT_ACCESS_SECRET=$(openssl rand -base64 48 | tr '+/' '-_' | tr -d '=\n')
 DATA_ENCRYPTION_KEY=$(openssl rand -base64 48 | tr '+/' '-_' | tr -d '=\n')
 APP_TIMEZONE=Africa/Abidjan
 # Courrier : sans SMTP_HOST, les e-mails sont capturés par le conteneur sigtaf-mail (voir docker-compose.yml).
-SMTP_FROM="SIGTAF <no-reply@$DOMAIN>"
+SMTP_FROM="ARCHIVA <no-reply@$DOMAIN>"
 # IA : désactivée (aucune donnée ne quitte le serveur). Pour l'activer : AI_PROVIDER=anthropic et AI_API_KEY.
 AI_PROVIDER=none
 EOF
   cat > /root/sigtaf-acces.txt <<EOF
-SIGTAF — console plateforme : https://$DOMAIN/plateforme/login
+ARCHIVA — console plateforme : https://$DOMAIN/plateforme/login
 Opérateur : admin@$DOMAIN
 Mot de passe initial : $admin_pw
 (À changer après la première connexion. Fichier lisible par root uniquement.)
@@ -52,7 +52,7 @@ if [ ! -s "$BASE/backup.pub" ] && [ -s /opt/valoris/backup.pub ]; then cp /opt/v
 
 cat > /etc/systemd/system/sigtaf-backup.service <<'EOF'
 [Unit]
-Description=Sauvegarde chiffrée de SIGTAF (bases et fichiers GED)
+Description=Sauvegarde chiffrée d’ARCHIVA (bases et fichiers GED)
 After=docker.service
 
 [Service]
@@ -61,7 +61,7 @@ ExecStart=/opt/sigtaf/app/infra/deploy/backup.sh
 EOF
 cat > /etc/systemd/system/sigtaf-backup.timer <<'EOF'
 [Unit]
-Description=Sauvegarde quotidienne de SIGTAF
+Description=Sauvegarde quotidienne d’ARCHIVA
 
 [Timer]
 OnCalendar=*-*-* 03:00:00

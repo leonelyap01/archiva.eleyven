@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Branche SIGTAF sur le Caddy de VALORIS (en root sur le serveur ; idempotent).
+# Branche ARCHIVA sur le Caddy de VALORIS (en root sur le serveur ; idempotent).
 #   1re fois : installe /opt/valoris/app/docker-compose.override.yml puis recrée le conteneur Caddy
 #              (coupure de quelques secondes pour VALORIS) ;
 #   ensuite  : simple rechargement de la configuration, sans coupure.

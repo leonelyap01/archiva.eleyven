@@ -241,7 +241,7 @@ export default function SignupPage() {
                   </dl>
                   <label className="flex items-start gap-3 text-sm text-slate-700">
                     <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-brand-600" checked={accept} onChange={(e) => setAccept(e.target.checked)} required />
-                    <span>J’accepte les conditions d’utilisation de SIGTAF et certifie l’exactitude des informations fournies. Les données de mon cabinet sont hébergées dans une base dédiée et ne sont accessibles qu’à ses collaborateurs habilités.</span>
+                    <span>J’accepte les conditions d’utilisation d’ARCHIVA et certifie l’exactitude des informations fournies. Les données de mon cabinet sont hébergées dans une base dédiée et ne sont accessibles qu’à ses collaborateurs habilités.</span>
                   </label>
                   {error && (
                     <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">

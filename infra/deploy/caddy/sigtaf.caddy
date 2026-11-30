@@ -1,4 +1,4 @@
-# Site SIGTAF servi par le Caddy de VALORIS (monté dans /etc/caddy/sites/, voir valoris-override.yml).
+# Site ARCHIVA servi par le Caddy de VALORIS (monté dans /etc/caddy/sites/, voir valoris-override.yml).
 # Caddy obtient et renouvelle seul le certificat dès que le DNS de archiva.eleyven.com pointe vers le VPS.
 archiva.eleyven.com {
 	encode zstd gzip

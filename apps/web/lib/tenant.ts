@@ -22,8 +22,8 @@ export function readCookie(name: string): string | null {
 }
 
 export const TENANT_ERRORS: Record<string, string> = {
-  TENANT_PENDING: 'L’inscription de votre cabinet est en cours de validation par l’équipe SIGTAF. Vous recevrez un e-mail dès son activation.',
-  TENANT_SUSPENDED: 'L’accès de votre cabinet est suspendu. Contactez le support SIGTAF.',
+  TENANT_PENDING: 'L’inscription de votre cabinet est en cours de validation par l’équipe ARCHIVA. Vous recevrez un e-mail dès son activation.',
+  TENANT_SUSPENDED: 'L’accès de votre cabinet est suspendu. Contactez le support ARCHIVA.',
   TENANT_REJECTED: 'L’inscription de ce cabinet n’a pas été acceptée.',
   TENANT_ARCHIVED: 'Ce cabinet a été résilié.',
   TENANT_NOT_PROVISIONED: 'L’espace de votre cabinet est en cours de préparation. Réessayez dans quelques minutes.',

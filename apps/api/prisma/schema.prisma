@@ -1,4 +1,4 @@
-// SIGTAF — Modèle de données logique (CDC §20), lots L0 → L2.
+// ARCHIVA — Modèle de données logique (CDC §20), lots L0 → L2.
 // Conventions :
 //  - identifiants UUID, horodatages timestamptz(3) produits côté serveur (PN-01, ENF-05) ;
 //  - aucune suppression physique des objets métier (RM-013) : champs deactivatedAt / cancelledAt ;

@@ -29,7 +29,7 @@ export default function OperatorsPage() {
 
   return (
     <>
-      <PageHeader title="Opérateurs" subtitle="Membres de l’équipe SIGTAF habilités à la console plateforme" actions={<button type="button" className="btn-primary" onClick={() => setOpen(true)}><UserPlus className="h-4 w-4" /> Nouvel opérateur</button>} />
+      <PageHeader title="Opérateurs" subtitle="Membres de l’équipe ARCHIVA habilités à la console plateforme" actions={<button type="button" className="btn-primary" onClick={() => setOpen(true)}><UserPlus className="h-4 w-4" /> Nouvel opérateur</button>} />
       <Card padded={false}>
         {list.isLoading ? <div className="p-4"><Skeleton rows={3} /></div> : list.error ? <div className="p-4"><ErrorBox error={list.error} /></div> : (
           <table className="w-full">

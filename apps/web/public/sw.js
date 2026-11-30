@@ -1,4 +1,4 @@
-/* SIGTAF — service worker (L9) : application installable, consultation hors ligne, notifications push. */
+/* ARCHIVA — service worker (L9) : application installable, consultation hors ligne, notifications push. */
 // Changer la version purge l'ancien cache (ici : nouveau logo et icônes ARCHIVA).
 const VERSION = 'archiva-v2';
 const SHELL = [
@@ -85,9 +85,9 @@ self.addEventListener('push', (event) => {
   try {
     data = event.data ? event.data.json() : {};
   } catch {
-    data = { title: 'SIGTAF', body: event.data ? event.data.text() : '' };
+    data = { title: 'ARCHIVA', body: event.data ? event.data.text() : '' };
   }
-  const title = data.title || 'SIGTAF';
+  const title = data.title || 'ARCHIVA';
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || '',

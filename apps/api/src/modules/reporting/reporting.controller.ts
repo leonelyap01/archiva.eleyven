@@ -48,7 +48,7 @@ export class ReportingController {
   @Get('export.csv')
   @RequirePermission('reporting.export')
   @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="reporting-sigtaf.csv"')
+  @Header('Content-Disposition', 'attachment; filename="reporting-archiva.csv"')
   exportCsv(@CurrentUser() user: AuthUser, @Query(new ZodPipe(breakdownSchema)) q: z.infer<typeof breakdownSchema>) {
     return this.reporting.exportCsv(user, q, q.dimension);
   }

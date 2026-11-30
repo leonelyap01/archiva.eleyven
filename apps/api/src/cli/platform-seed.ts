@@ -25,7 +25,7 @@ async function main() {
       const existing = await prisma.platformUser.findUnique({ where: { email } });
       if (!existing) {
         await prisma.platformUser.create({
-          data: { email, firstName: 'Équipe', lastName: 'SIGTAF', passwordHash: await hash(env.PLATFORM_ADMIN_PASSWORD, { memoryCost: 19_456, timeCost: 2, parallelism: 1 }) },
+          data: { email, firstName: 'Équipe', lastName: 'ARCHIVA', passwordHash: await hash(env.PLATFORM_ADMIN_PASSWORD, { memoryCost: 19_456, timeCost: 2, parallelism: 1 }) },
         });
         console.log(`→ Opérateur plateforme créé : ${email}`);
       } else {

@@ -98,7 +98,7 @@ export class MobileController {
   @Post('push/test')
   @HttpCode(200)
   async test(@CurrentUser() user: AuthUser) {
-    await this.prisma.$transaction((tx) => this.notifications.notify(tx, { userIds: [user.id], category: 'SYSTEME', type: 'PUSH.TEST', title: 'Notifications activées sur cet appareil', body: 'Vous recevrez ici vos affectations, relances et alertes SIGTAF.', link: '/terrain' }));
+    await this.prisma.$transaction((tx) => this.notifications.notify(tx, { userIds: [user.id], category: 'SYSTEME', type: 'PUSH.TEST', title: 'Notifications activées sur cet appareil', body: 'Vous recevrez ici vos affectations, relances et alertes ARCHIVA.', link: '/terrain' }));
     return this.channels.flush({ userId: user.id });
   }
 

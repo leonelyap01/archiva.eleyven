@@ -6,7 +6,7 @@ import type { PlanCode, TenantStatusCode } from '../../common/tenancy/tenant-con
 
 export const RESERVED_SLUGS = new Set([
   'www', 'api', 'app', 'admin', 'administration', 'plateforme', 'platform', 'static', 'assets', 'cdn', 'mail', 'smtp', 'imap',
-  'support', 'aide', 'help', 'status', 'docs', 'doc', 'blog', 'sigtaf', 'inscription', 'signup', 'login', 'connexion', 'test', 'dev', 'staging',
+  'support', 'aide', 'help', 'status', 'docs', 'doc', 'blog', 'sigtaf', 'archiva', 'inscription', 'signup', 'login', 'connexion', 'test', 'dev', 'staging',
 ]);
 
 const SLUG_RE = /^[a-z][a-z0-9-]{2,38}[a-z0-9]$/;
@@ -79,8 +79,8 @@ export function accessState(t: TenantAccessInput, now: Date): AccessState {
 }
 
 export const ACCESS_MESSAGES: Record<Exclude<AccessState, 'OK'>, { status: number; message: string }> = {
-  PENDING: { status: 403, message: 'L’inscription de ce cabinet est en cours de validation par l’équipe SIGTAF.' },
-  SUSPENDED: { status: 403, message: 'L’accès de ce cabinet est suspendu. Contactez le support SIGTAF.' },
+  PENDING: { status: 403, message: 'L’inscription de ce cabinet est en cours de validation par l’équipe ARCHIVA.' },
+  SUSPENDED: { status: 403, message: 'L’accès de ce cabinet est suspendu. Contactez le support ARCHIVA.' },
   REJECTED: { status: 403, message: 'L’inscription de ce cabinet n’a pas été acceptée.' },
   ARCHIVED: { status: 403, message: 'Ce cabinet a été résilié.' },
   NOT_PROVISIONED: { status: 503, message: 'L’espace de ce cabinet est en cours de préparation.' },

@@ -124,7 +124,7 @@ export default function LoginPage() {
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-slate-500">© {new Date().getFullYear()} ARCHIVA · Système Intégré de Gestion, Traçabilité et Archivage</p>
+        <p className="relative text-xs text-slate-500">© {new Date().getFullYear()} ARCHIVA · Système de Gestion Intégré, de Traçabilité et d’Archivage</p>
       </section>
       <section className="flex items-center justify-center bg-white p-6 sm:p-12">
         <Suspense>

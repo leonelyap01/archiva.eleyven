@@ -25,7 +25,7 @@ const NAV = [
   { href: '/plateforme/operateurs', label: 'Opérateurs', icon: Users },
 ];
 
-/** Coque de la console plateforme (équipe SIGTAF), distincte de l'espace cabinet. */
+/** Coque de la console plateforme (équipe ARCHIVA), distincte de l'espace cabinet. */
 export function PlatformShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();

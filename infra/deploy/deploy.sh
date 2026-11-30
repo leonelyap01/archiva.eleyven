@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Déploie SIGTAF sur le VPS (https://archiva.eleyven.com) depuis ce poste, dans Git Bash :
+# Déploie ARCHIVA sur le VPS (https://archiva.eleyven.com) depuis ce poste, dans Git Bash :
 #   bash infra/deploy/deploy.sh
 # Envoie le code du dernier commit (HEAD : les modifications non commitées ne partent pas), prépare le
 # serveur si besoin (server-setup.sh, idempotent), reconstruit et relance les conteneurs (détaché de SSH,
 # journal : /opt/sigtaf/build.log), puis branche le site sur le Caddy partagé avec VALORIS.
 # Les secrets restent sur le serveur (/opt/sigtaf/app/.env) ; les données dans les volumes Docker.
 set -euo pipefail
-HOST="${SIGTAF_HOST:-root@78.24.248.105}"
+HOST="${ARCHIVA_HOST:-root@78.24.248.105}"
 cd "$(git rev-parse --show-toplevel)"
 REV="$(git rev-parse --short HEAD)"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || echo "Attention : modifications non commitées ignorées, seul $REV est déployé."

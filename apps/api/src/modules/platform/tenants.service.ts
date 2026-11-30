@@ -134,12 +134,12 @@ export class TenantsService {
     void this.mailer.send(
       operators.map((o) => o.email),
       `Nouvelle inscription : ${tenant.name}`,
-      `Le cabinet « ${tenant.name} » (${tenant.city}) demande l’ouverture d’un espace SIGTAF.\nN° Ordre : ${orderNumber}\nCode demandé : ${slug}\nFormule : ${PLANS[input.plan].label}\n\nÀ vérifier puis valider dans la console : ${appUrl(this.env, `/plateforme/cabinets/${tenant.id}`)}`,
+      `Le cabinet « ${tenant.name} » (${tenant.city}) demande l’ouverture d’un espace ARCHIVA.\nN° Ordre : ${orderNumber}\nCode demandé : ${slug}\nFormule : ${PLANS[input.plan].label}\n\nÀ vérifier puis valider dans la console : ${appUrl(this.env, `/plateforme/cabinets/${tenant.id}`)}`,
     );
     void this.mailer.send(
       [tenant.contactEmail, signup.admin.email],
       'Demande d’inscription reçue',
-      `Bonjour ${signup.admin.firstName},\n\nNous avons bien reçu la demande d’ouverture de l’espace SIGTAF du cabinet « ${tenant.name} ».\nNotre équipe vérifie votre inscription au tableau de l’${COUNTRY.orderName} (n° ${orderNumber}) ; vous recevrez un e-mail dès l’activation de votre espace.`,
+      `Bonjour ${signup.admin.firstName},\n\nNous avons bien reçu la demande d’ouverture de l’espace ARCHIVA du cabinet « ${tenant.name} ».\nNotre équipe vérifie votre inscription au tableau de l’${COUNTRY.orderName} (n° ${orderNumber}) ; vous recevrez un e-mail dès l’activation de votre espace.`,
     );
     return { id: tenant.id, slug: tenant.slug, status: tenant.status, message: 'Inscription enregistrée : elle sera activée après vérification de votre inscription à l’Ordre.' };
   }
@@ -230,8 +230,8 @@ export class TenantsService {
     const loginUrl = appUrl(this.env, `/login?cabinet=${tenant.slug}`, tenant.slug);
     void this.mailer.send(
       [tenant.contactEmail, admin?.email ?? ''],
-      'Votre espace SIGTAF est ouvert',
-      `Bonjour${admin ? ` ${admin.firstName}` : ''},\n\nL’espace SIGTAF du cabinet « ${tenant.name} » est activé (formule ${PLANS[tenant.plan].label}${tenant.trialEndsAt ? `, essai jusqu’au ${tenant.trialEndsAt.toISOString().slice(0, 10)}` : ''}).\n\nCode cabinet : ${tenant.slug}\nIdentifiant : ${admin?.email ?? tenant.contactEmail}\nConnexion : ${loginUrl}\n\nDepuis l’Administration, créez les comptes de vos collaborateurs, vos agences et vos services.`,
+      'Votre espace ARCHIVA est ouvert',
+      `Bonjour${admin ? ` ${admin.firstName}` : ''},\n\nL’espace ARCHIVA du cabinet « ${tenant.name} » est activé (formule ${PLANS[tenant.plan].label}${tenant.trialEndsAt ? `, essai jusqu’au ${tenant.trialEndsAt.toISOString().slice(0, 10)}` : ''}).\n\nCode cabinet : ${tenant.slug}\nIdentifiant : ${admin?.email ?? tenant.contactEmail}\nConnexion : ${loginUrl}\n\nDepuis l’Administration, créez les comptes de vos collaborateurs, vos agences et vos services.`,
     );
     return this.get(id);
   }
@@ -257,7 +257,7 @@ export class TenantsService {
       await this.events.append(tx, { eventType: PlatformEventTypes.TENANT_REJECTED, entityType: 'TENANT', entityId: id, oldState: { status: before.status }, newState: { status: 'REJECTED' }, reason });
     });
     this.registry.invalidate(before.slug);
-    void this.mailer.send([before.contactEmail, signup?.admin.email ?? ''], 'Demande d’inscription non retenue', `Bonjour,\n\nLa demande d’ouverture d’un espace SIGTAF pour « ${before.name} » n’a pas pu être acceptée.\nMotif : ${reason}\n\nVous pouvez nous répondre pour compléter votre dossier.`);
+    void this.mailer.send([before.contactEmail, signup?.admin.email ?? ''], 'Demande d’inscription non retenue', `Bonjour,\n\nLa demande d’ouverture d’un espace ARCHIVA pour « ${before.name} » n’a pas pu être acceptée.\nMotif : ${reason}\n\nVous pouvez nous répondre pour compléter votre dossier.`);
     return this.get(id);
   }
 
@@ -269,7 +269,7 @@ export class TenantsService {
       await this.events.append(tx, { eventType: PlatformEventTypes.TENANT_SUSPENDED, entityType: 'TENANT', entityId: id, oldState: { status: before.status }, newState: { status: 'SUSPENDED' }, reason });
     });
     this.registry.invalidate(before.slug);
-    void this.mailer.send(before.contactEmail, 'Accès suspendu', `Bonjour,\n\nL’accès à l’espace SIGTAF du cabinet « ${before.name} » est suspendu.\nMotif : ${reason}\n\nVos données sont conservées. Contactez-nous pour rétablir l’accès.`);
+    void this.mailer.send(before.contactEmail, 'Accès suspendu', `Bonjour,\n\nL’accès à l’espace ARCHIVA du cabinet « ${before.name} » est suspendu.\nMotif : ${reason}\n\nVos données sont conservées. Contactez-nous pour rétablir l’accès.`);
     return this.get(id);
   }
 
@@ -281,7 +281,7 @@ export class TenantsService {
       await this.events.append(tx, { eventType: PlatformEventTypes.TENANT_REACTIVATED, entityType: 'TENANT', entityId: id, oldState: { status: before.status, suspendReason: before.suspendReason }, newState: { status: 'ACTIVE' }, reason });
     });
     this.registry.invalidate(before.slug);
-    void this.mailer.send(before.contactEmail, 'Accès rétabli', `Bonjour,\n\nL’accès à l’espace SIGTAF du cabinet « ${before.name} » est rétabli.`);
+    void this.mailer.send(before.contactEmail, 'Accès rétabli', `Bonjour,\n\nL’accès à l’espace ARCHIVA du cabinet « ${before.name} » est rétabli.`);
     return this.get(id);
   }
 
@@ -327,7 +327,7 @@ export class TenantsService {
     void this.mailer.send(
       admin.email,
       'Réinitialisation de votre accès',
-      `Bonjour ${admin.firstName},\n\nÀ votre demande, l’équipe SIGTAF a réinitialisé l’accès de votre compte dans l’espace « ${t.name} ».\nUn mot de passe provisoire vous est communiqué par l’équipe SIGTAF ; vous devrez le changer à la connexion.\n\nCode cabinet : ${t.slug}\nConnexion : ${appUrl(this.env, `/login?cabinet=${t.slug}`, t.slug)}\n\nSi vous n’êtes pas à l’origine de cette demande, contactez-nous immédiatement.`,
+      `Bonjour ${admin.firstName},\n\nÀ votre demande, l’équipe ARCHIVA a réinitialisé l’accès de votre compte dans l’espace « ${t.name} ».\nUn mot de passe provisoire vous est communiqué par l’équipe ARCHIVA ; vous devrez le changer à la connexion.\n\nCode cabinet : ${t.slug}\nConnexion : ${appUrl(this.env, `/login?cabinet=${t.slug}`, t.slug)}\n\nSi vous n’êtes pas à l’origine de cette demande, contactez-nous immédiatement.`,
     );
     return { email: admin.email, name: `${admin.firstName} ${admin.lastName}`, temporaryPassword: password };
   }

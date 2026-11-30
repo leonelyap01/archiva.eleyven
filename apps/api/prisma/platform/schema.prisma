@@ -1,4 +1,4 @@
-// SIGTAF — base « plateforme » (plan de contrôle SaaS).
+// ARCHIVA — base « plateforme » (plan de contrôle SaaS).
 // Registre des cabinets (une base de données PostgreSQL dédiée par cabinet), formules et quotas,
 // administrateurs de la plateforme et journal d'audit plateforme (append-only, chaîné SHA-256).
 
@@ -34,7 +34,7 @@ enum Plan {
 /// Cabinet de Géomètre-Expert abonné.
 model Tenant {
   id                String       @id @default(uuid()) @db.Uuid
-  /// Identifiant public : code de connexion et sous-domaine (ex. cabinet-kouassi.sigtaf.ci).
+  /// Identifiant public : code de connexion et sous-domaine (ex. cabinet-kouassi.archiva.ci).
   slug              String       @unique @db.VarChar(40)
   name              String
   legalName         String?

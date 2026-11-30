@@ -2,7 +2,7 @@
   "name": "sigtaf",
   "private": true,
   "version": "0.1.0",
-  "description": "SIGTAF — Système Intégré de Gestion, Traçabilité, Administration et Foncier",
+  "description": "ARCHIVA — Système de Gestion Intégré, de Traçabilité et d’Archivage de dossiers",
   "workspaces": ["apps/api", "apps/web"],
   "engines": { "node": ">=22" },
   "scripts": {

@@ -23,7 +23,7 @@ export class PlatformMailer {
     const recipients = (Array.isArray(to) ? to : [to]).filter(Boolean);
     if (!this.transporter || recipients.length === 0) return false;
     try {
-      await this.transporter.sendMail({ from: this.env.SMTP_FROM, to: recipients.join(', '), subject: `[SIGTAF] ${subject}`, text: `${text}\n\n— L’équipe SIGTAF` });
+      await this.transporter.sendMail({ from: this.env.SMTP_FROM, to: recipients.join(', '), subject: `[ARCHIVA] ${subject}`, text: `${text}\n\n— L’équipe ARCHIVA` });
       return true;
     } catch (err) {
       this.logger.warn(`Envoi « ${subject} » échoué : ${(err as Error).message}`);

@@ -39,8 +39,8 @@ async function bootstrap(): Promise<void> {
     const doc = SwaggerModule.createDocument(
       app,
       new DocumentBuilder()
-        .setTitle('SIGTAF API')
-        .setDescription('Système Intégré de Gestion, Traçabilité, Administration et Foncier — plateforme multi-cabinets')
+        .setTitle('ARCHIVA API')
+        .setDescription('Système de Gestion Intégré, de Traçabilité et d’Archivage de dossiers — plateforme multi-cabinets')
         .setVersion('0.1.0')
         .addBearerAuth()
         .build(),
@@ -52,7 +52,7 @@ async function bootstrap(): Promise<void> {
   const v1 = SwaggerModule.createDocument(
     app,
     new DocumentBuilder()
-      .setTitle('SIGTAF — API d’intégration')
+      .setTitle('ARCHIVA — API d’intégration')
       .setDescription(
         'API versionnée pour les sites web, partenaires et logiciels comptables des cabinets.\n\n' +
           '**Authentification** : `Authorization: Bearer sgt_<cabinet>.<secret>` (clé créée par l’administrateur du cabinet, affichée une seule fois).\n\n' +
@@ -68,7 +68,7 @@ async function bootstrap(): Promise<void> {
   SwaggerModule.setup('v1/docs', app, v1);
 
   await app.listen(env.API_PORT);
-  Logger.log(`SIGTAF API démarrée sur http://localhost:${env.API_PORT} (${env.NODE_ENV})`, 'Bootstrap');
+  Logger.log(`ARCHIVA API démarrée sur http://localhost:${env.API_PORT} (${env.NODE_ENV})`, 'Bootstrap');
 }
 
 void bootstrap();

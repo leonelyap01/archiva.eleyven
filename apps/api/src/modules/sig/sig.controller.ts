@@ -58,7 +58,7 @@ export class SigController {
 
   @Get('map/export.geojson') @RequirePermission('sig.read')
   @Header('Content-Type', 'application/geo+json; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="dossiers-sigtaf.geojson"')
+  @Header('Content-Disposition', 'attachment; filename="dossiers-archiva.geojson"')
   exportMap(@CurrentUser() user: AuthUser, @Query(new ZodPipe(mapSchema)) q: z.infer<typeof mapSchema>) { return this.sig.mapDossiers(user, q); }
 
   // --- Objets fonciers ---

@@ -120,7 +120,7 @@ export default function MapPage() {
 }
 
 function statusColor(s: DossierStatus) {
-  return { EN_QUALIFICATION: '#d97706', EN_COURS: '#0369a1', TERMINE: '#059669', ANNULE: '#64748b' }[s] ?? '#156d53';
+  return { EN_QUALIFICATION: '#d97706', EN_COURS: '#0369a1', TERMINE: '#059669', ANNULE: '#64748b' }[s] ?? '#2450d6';
 }
 
 /** Centre approximatif d'une entité GeoJSON (moyenne des sommets). */

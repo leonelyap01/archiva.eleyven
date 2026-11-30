@@ -72,7 +72,7 @@ export function LeafletMap({ center, zoom, layers, data, selectedId, onSelect, o
 
 function styleFor(f: GeoFeature | undefined, selectedId?: string | null): L.PathOptions {
   const p = f?.properties ?? {};
-  const color = dossierStatusColor[(p.status as DossierStatus) ?? 'EN_COURS'] ?? '#156d53';
+  const color = dossierStatusColor[(p.status as DossierStatus) ?? 'EN_COURS'] ?? '#2450d6';
   const selected = f?.id !== undefined && f.id === selectedId;
   return { color: selected ? '#dc2626' : color, weight: selected ? 3 : 2, fillColor: color, fillOpacity: selected ? 0.35 : 0.2, opacity: 0.9 };
 }

@@ -59,10 +59,10 @@ export default function NotificationPreferencesPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <PageHeader title="Préférences de notification" subtitle="Les notifications internes restent toujours visibles dans SIGTAF ; vous choisissez celles qui vous sont aussi envoyées par e-mail, sur votre téléphone (push) ou par SMS." crumbs={[{ label: 'Mon compte' }, { label: 'Notifications' }]} />
+      <PageHeader title="Préférences de notification" subtitle="Les notifications internes restent toujours visibles dans ARCHIVA ; vous choisissez celles qui vous sont aussi envoyées par e-mail, sur votre téléphone (push) ou par SMS." crumbs={[{ label: 'Mon compte' }, { label: 'Notifications' }]} />
 
-      <Card title={<span className="flex items-center gap-2"><Smartphone className="h-4 w-4 text-slate-400" /> Cet appareil</span>} subtitle="Notifications push : alertes affichées même lorsque SIGTAF est fermé (application installée ou navigateur)">
-        {device === null ? <Skeleton rows={1} /> : device === 'unsupported' ? <p className="text-sm text-slate-500">Ce navigateur ne prend pas en charge les notifications push. Sur iPhone, installez d’abord SIGTAF sur l’écran d’accueil (Partager → « Sur l’écran d’accueil »).</p> : device === 'unconfigured' ? <p className="text-sm text-slate-500">Les notifications push ne sont pas encore activées sur la plateforme.</p> : (
+      <Card title={<span className="flex items-center gap-2"><Smartphone className="h-4 w-4 text-slate-400" /> Cet appareil</span>} subtitle="Notifications push : alertes affichées même lorsque ARCHIVA est fermé (application installée ou navigateur)">
+        {device === null ? <Skeleton rows={1} /> : device === 'unsupported' ? <p className="text-sm text-slate-500">Ce navigateur ne prend pas en charge les notifications push. Sur iPhone, installez d’abord ARCHIVA sur l’écran d’accueil (Partager → « Sur l’écran d’accueil »).</p> : device === 'unconfigured' ? <p className="text-sm text-slate-500">Les notifications push ne sont pas encore activées sur la plateforme.</p> : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-slate-700">{device === 'on' ? 'Activées sur cet appareil.' : device === 'denied' ? 'Bloquées dans les réglages du navigateur pour ce site.' : 'Désactivées sur cet appareil.'}</p>
             <button type="button" className={device === 'on' ? 'btn-secondary' : 'btn-primary'} disabled={togglePush.isPending || device === 'denied'} onClick={() => togglePush.mutate()}><BellRing className="h-4 w-4" /> {device === 'on' ? 'Désactiver' : 'Activer les notifications'}</button>

@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 /**
- * Seed SIGTAF — référentiels, rôles/permissions, organisation de démonstration et jeu de
+ * Seed ARCHIVA — référentiels, rôles/permissions, organisation de démonstration et jeu de
  * dossiers représentatif (siège, agences, client direct, recommandation, partenaire, apporteur).
  * Idempotent : ré-exécutable sans doublon (upserts par code / email ; dossiers créés une seule fois).
  */
@@ -43,7 +43,7 @@ async function main() {
   const passwordHash = await hash(PASSWORD, { memoryCost: 19_456, timeCost: 2, parallelism: 1 });
   type U = { email: string; firstName: string; lastName: string; jobTitle: string; level: Prisma.UserCreateInput['hierarchyLevel']; unit: string; branch: string; manager?: string; roles: string[]; hourlyCost?: number };
   const USERS: U[] = [
-    { email: ADMIN_EMAIL, firstName: 'Admin', lastName: 'SIGTAF', jobTitle: 'Administrateur fonctionnel', level: 'DG', unit: uDG.id, branch: SG.id, roles: ['ADMIN'] },
+    { email: ADMIN_EMAIL, firstName: 'Admin', lastName: 'ARCHIVA', jobTitle: 'Administrateur fonctionnel', level: 'DG', unit: uDG.id, branch: SG.id, roles: ['ADMIN'] },
     { email: `pdg@${DOMAIN}`, firstName: 'Jean-Baptiste', lastName: 'Kouassi', jobTitle: 'Président-Directeur Général', level: 'PDG', unit: uDG.id, branch: SG.id, roles: ['DIRECTION'] },
     { email: `dg@${DOMAIN}`, firstName: 'Aminata', lastName: 'Koné', jobTitle: 'Directrice Générale', level: 'DG', unit: uDG.id, branch: SG.id, manager: `pdg@${DOMAIN}`, roles: ['DIRECTION'] },
     { email: `dir.technique@${DOMAIN}`, firstName: 'Serge', lastName: 'N’Guessan', jobTitle: 'Directeur Technique, Géomètre-Expert', level: 'DIRECTION', unit: uDT.id, branch: SG.id, manager: `dg@${DOMAIN}`, roles: ['DIRECTION', 'GEOMETRE_EXPERT'], hourlyCost: 25000 },

@@ -98,8 +98,8 @@ export class NotificationsService {
           toEmail: u.email,
           toUserId: u.id,
           notificationId: n.id,
-          subject: `[SIGTAF] ${input.title}`,
-          text: `Bonjour ${u.firstName},\n\n${input.title}\n${input.body ? `\n${input.body}\n` : ''}\nOuvrir dans SIGTAF : ${url}\n\n— Notification automatique, ne pas répondre.`,
+          subject: `[ARCHIVA] ${input.title}`,
+          text: `Bonjour ${u.firstName},\n\n${input.title}\n${input.body ? `\n${input.body}\n` : ''}\nOuvrir dans ARCHIVA : ${url}\n\n— Notification automatique, ne pas répondre.`,
           html: renderHtml(u.firstName, input.title, input.body ?? null, url, input.priority ?? 'NORMALE'),
         });
       }
@@ -185,17 +185,17 @@ export class NotificationsService {
 }
 
 function renderHtml(firstName: string, title: string, body: string | null, url: string, priority: Priority): string {
-  const color = priority === 'CRITIQUE' ? '#b91c1c' : priority === 'HAUTE' ? '#c2410c' : '#17624a';
+  const color = priority === 'CRITIQUE' ? '#b91c1c' : priority === 'HAUTE' ? '#c2410c' : '#0a2558';
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
   return `<!doctype html><html lang="fr"><body style="margin:0;background:#f1f5f9;font-family:Segoe UI,Arial,sans-serif;color:#0f172a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:#fff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0">
-<tr><td style="background:${color};color:#fff;padding:14px 24px;font-weight:600;font-size:14px;letter-spacing:.04em">SIGTAF</td></tr>
+<tr><td style="background:${color};color:#fff;padding:14px 24px;font-weight:600;font-size:14px;letter-spacing:.04em">ARCHIVA</td></tr>
 <tr><td style="padding:24px">
 <p style="margin:0 0 12px">Bonjour ${esc(firstName)},</p>
 <h1 style="font-size:17px;margin:0 0 12px">${esc(title)}</h1>
 ${body ? `<p style="margin:0 0 16px;white-space:pre-line;color:#334155">${esc(body)}</p>` : ''}
-<p style="margin:20px 0"><a href="${esc(url)}" style="background:${color};color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;display:inline-block">Ouvrir dans SIGTAF</a></p>
+<p style="margin:20px 0"><a href="${esc(url)}" style="background:${color};color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;display:inline-block">Ouvrir dans ARCHIVA</a></p>
 <p style="margin:0;color:#94a3b8;font-size:12px">Notification automatique — merci de ne pas répondre à ce message.</p>
 </td></tr></table></td></tr></table></body></html>`;
 }
