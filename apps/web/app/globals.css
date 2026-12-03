@@ -34,7 +34,13 @@
 }
 
 html {
-  font-size: 15px;
+  font-size: 16px;
+}
+
+@media (min-width: 768px) {
+  html {
+    font-size: 17px;
+  }
 }
 
 body {
@@ -53,33 +59,33 @@ body {
   .btn-secondary,
   .btn-ghost,
   .btn-danger {
-    @apply inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3.5 text-sm font-medium whitespace-nowrap transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg px-4 text-[0.9375rem] font-medium whitespace-nowrap transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50;
   }
   .btn-primary { @apply bg-brand-600 text-white shadow-xs hover:bg-brand-700 active:bg-brand-800; }
   .btn-secondary { @apply border border-slate-300 bg-white text-slate-800 shadow-xs hover:bg-slate-50 active:bg-slate-100; }
   .btn-ghost { @apply text-slate-700 hover:bg-slate-100 active:bg-slate-200; }
   .btn-danger { @apply border border-red-200 bg-white text-red-700 shadow-xs hover:bg-red-50; }
-  .btn-sm { @apply h-8 px-2.5 text-xs; }
-  .btn-xs { @apply h-7 px-2 text-xs; }
-  .btn-icon { @apply h-9 w-9 px-0; }
+  .btn-sm { @apply h-9 px-3 text-sm; }
+  .btn-xs { @apply h-8 px-2.5 text-xs; }
+  .btn-icon { @apply h-10 w-10 px-0; }
 
   .input {
-    @apply h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-xs placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 disabled:bg-slate-50 disabled:text-slate-500;
+    @apply h-10 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base text-slate-900 shadow-xs placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 disabled:bg-slate-50 disabled:text-slate-500;
   }
-  textarea.input { @apply h-auto py-2; }
+  textarea.input { @apply h-auto py-2.5; }
   select.input { @apply pr-8; }
-  .label { @apply mb-1 block text-xs font-medium text-slate-600; }
+  .label { @apply mb-1.5 block text-sm font-medium text-slate-700; }
 
   .card { @apply rounded-xl border border-slate-200 bg-white shadow-card; }
-  .card-header { @apply flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3; }
-  .card-title { @apply text-sm font-semibold text-slate-900; }
+  .card-header { @apply flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5; }
+  .card-title { @apply text-base font-semibold text-slate-900; }
   .card-body { @apply p-5; }
-  .eyebrow { @apply text-[11px] font-semibold uppercase tracking-wider text-slate-500; }
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-wider text-slate-500; }
 
-  .badge { @apply inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4 whitespace-nowrap; }
+  .badge { @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium leading-4 whitespace-nowrap; }
   .badge-dot { @apply h-1.5 w-1.5 rounded-full bg-current opacity-80; }
 
-  .th { @apply bg-slate-50 px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 first:rounded-tl-lg last:rounded-tr-lg; }
+  .th { @apply bg-slate-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-600 first:rounded-tl-lg last:rounded-tr-lg; }
   .td { @apply px-4 py-3 align-middle text-sm text-slate-700; }
   .tr-hover { @apply transition-colors hover:bg-slate-50; }
 
@@ -89,9 +95,9 @@ body {
   .kpi { @apply flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-card; }
   .kpi-icon { @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-xl; }
   .kpi-value { @apply text-2xl leading-none font-semibold tracking-tight text-slate-900; }
-  .kpi-label { @apply mt-1 text-xs text-slate-500; }
+  .kpi-label { @apply mt-1 text-sm text-slate-600; }
 
-  .nav-item { @apply flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-300 transition-colors hover:bg-white/5 hover:text-white; }
+  .nav-item { @apply flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-300 transition-colors hover:bg-white/5 hover:text-white; }
   .nav-item-active { @apply bg-brand-500/20 text-white; }
 }
 

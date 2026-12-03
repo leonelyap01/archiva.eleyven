@@ -83,13 +83,13 @@ function LoginForm() {
   }
 
   return (
-    <form onSubmit={submit} className="w-full max-w-sm space-y-5">
+    <form onSubmit={submit} className="w-full max-w-md space-y-5">
       <div className="mb-4 flex justify-center lg:hidden">
         <BrandLogo variant="full" theme="light" className="h-14 w-auto" />
       </div>
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Connexion</h1>
-        <p className="mt-1 text-sm text-slate-500">{hostTenant ? <>Espace <strong className="text-slate-700">{hostName ?? hostTenant}</strong>.</> : 'Accédez à l’espace ARCHIVA de votre organisation.'}</p>
+        <h1 className="text-3xl font-semibold tracking-tight text-slate-900">Connexion</h1>
+        <p className="mt-1.5 text-base text-slate-600">{hostTenant ? <>Espace <strong className="text-slate-800">{hostName ?? hostTenant}</strong>.</> : 'Accédez à l’espace ARCHIVA de votre organisation.'}</p>
       </div>
       {reason && !error && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status">{TENANT_ERRORS[reason] ?? 'Votre session a été fermée.'}</p>}
       <div className="space-y-4">
@@ -97,10 +97,10 @@ function LoginForm() {
           <label className="block">
             <span className="label">Code d’authentification forte (MFA)</span>
             <span className="relative block">
-              <KeyRound className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-              <input className="input pl-9 font-mono tracking-[0.2em]" required autoFocus autoComplete="one-time-code" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} placeholder="000000 ou XXXX-XXXX" />
+              <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+              <input className="input h-11 pl-10 font-mono tracking-[0.2em]" required autoFocus autoComplete="one-time-code" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} placeholder="000000 ou XXXX-XXXX" />
             </span>
-            <span className="mt-1 block text-[11px] text-slate-500">Saisissez le code à 6 chiffres de votre application d’authentification, ou un code de secours.</span>
+            <span className="mt-1.5 block text-xs text-slate-500">Saisissez le code à 6 chiffres de votre application d’authentification, ou un code de secours.</span>
           </label>
         ) : (
           <>
@@ -108,40 +108,40 @@ function LoginForm() {
               <label className="block">
                 <span className="label">Code espace (organisation / cabinet)</span>
                 <span className="relative block">
-                  <Building2 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-                  <input className="input pl-9 lowercase" required autoComplete="organization" autoCapitalize="none" spellCheck={false} value={tenant} onChange={(e) => setTenant(e.target.value)} placeholder="ex. kouassi-associes" pattern="[a-zA-Z][a-zA-Z0-9\-]{2,39}" title="Code fourni à l’ouverture de votre espace" />
+                  <Building2 className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+                  <input className="input h-11 pl-10 lowercase" required autoComplete="organization" autoCapitalize="none" spellCheck={false} value={tenant} onChange={(e) => setTenant(e.target.value)} placeholder="ex. kouassi-associes" pattern="[a-zA-Z][a-zA-Z0-9\-]{2,39}" title="Code fourni à l’ouverture de votre espace" />
                 </span>
-                <span className="mt-1 block text-[11px] text-slate-400">Communiqué dans l’e-mail d’ouverture de votre espace.</span>
+                <span className="mt-1.5 block text-xs text-slate-500">Communiqué dans l’e-mail d’ouverture de votre espace.</span>
               </label>
             )}
             <label className="block">
               <span className="label">Adresse e-mail</span>
               <span className="relative block">
-                <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-                <input className="input pl-9" type="email" autoComplete="username" required autoFocus={!!hostTenant || !!tenant} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="prenom.nom@cabinet.ci" />
+                <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+                <input className="input h-11 pl-10" type="email" autoComplete="username" required autoFocus={!!hostTenant || !!tenant} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="prenom.nom@cabinet.ci" />
               </span>
             </label>
             <label className="block">
               <span className="label">Mot de passe</span>
               <span className="relative block">
-                <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-                <input className="input pl-9" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••••" />
+                <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+                <input className="input h-11 pl-10" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••••" />
               </span>
             </label>
           </>
         )}
       </div>
       {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{error}</p>}
-      <button className="btn-primary h-10 w-full" disabled={busy}>{busy ? 'Vérification…' : mfaToken ? 'Valider le code' : 'Se connecter'}</button>
+      <button className="btn-primary h-11 w-full text-base" disabled={busy}>{busy ? 'Vérification…' : mfaToken ? 'Valider le code' : 'Se connecter'}</button>
       {mfaToken && (
-        <button type="button" className="btn-ghost h-9 w-full text-xs" onClick={() => { setMfaToken(null); setMfaCode(''); setError(null); }}>
+        <button type="button" className="btn-ghost h-10 w-full text-sm" onClick={() => { setMfaToken(null); setMfaCode(''); setError(null); }}>
           Revenir à l’écran d’identification
         </button>
       )}
-      <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm text-slate-600">
+      <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3.5 text-center text-sm text-slate-700">
         Votre organisation n’a pas encore d’espace ? <Link href="/inscription" className="link font-medium">Créer mon espace</Link>
       </div>
-      <p className="text-center text-xs text-slate-400">Accès réservé aux collaborateurs habilités. Toute connexion est journalisée.</p>
+      <p className="text-center text-xs text-slate-500">Accès réservé aux collaborateurs habilités. Toute connexion est journalisée.</p>
     </form>
   );
 }

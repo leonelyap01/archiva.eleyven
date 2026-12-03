@@ -375,23 +375,23 @@ export default function SignupPage() {
                             )}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <span className="flex items-center gap-2 font-semibold text-slate-900 text-sm">
+                              <span className="flex items-center gap-2 font-semibold text-slate-900 text-base">
                                 <Icon className={clsx('h-4 w-4 shrink-0', active ? 'text-brand-600' : 'text-slate-400')} aria-hidden />
                                 {s.label}
                               </span>
                               {active && <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-600" aria-hidden />}
                             </div>
-                            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{s.description}</p>
+                            <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{s.description}</p>
                             <div className="mt-2.5 flex flex-wrap gap-1.5">
-                              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-700">Socle GED & E01–E25</span>
+                              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">Socle GED & E01–E25</span>
                               {s.modules.sig && (
-                                <span className="rounded-full bg-brand-100/80 px-2 py-0.5 text-[10px] font-medium text-brand-800">SIG & Carte</span>
+                                <span className="rounded-full bg-brand-100/80 px-2.5 py-0.5 text-xs font-medium text-brand-800">SIG & Carte</span>
                               )}
                               {s.modules.boundary && (
-                                <span className="rounded-full bg-brand-100/80 px-2 py-0.5 text-[10px] font-medium text-brand-800">Bornage</span>
+                                <span className="rounded-full bg-brand-100/80 px-2.5 py-0.5 text-xs font-medium text-brand-800">Bornage</span>
                               )}
                               {s.modules.field && (
-                                <span className="rounded-full bg-brand-100/80 px-2 py-0.5 text-[10px] font-medium text-brand-800">Terrain</span>
+                                <span className="rounded-full bg-brand-100/80 px-2.5 py-0.5 text-xs font-medium text-brand-800">Terrain</span>
                               )}
                             </div>
                           </button>
@@ -753,7 +753,7 @@ function L({
         {required && <span className="ml-0.5 text-red-600">*</span>}
       </span>
       {children}
-      {hint && <span className="mt-1 block text-[11px] text-slate-400">{hint}</span>}
+      {hint && <span className="mt-1.5 block text-xs text-slate-500">{hint}</span>}
     </label>
   );
 }

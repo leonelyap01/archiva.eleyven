@@ -79,7 +79,7 @@ export function Kpi({ icon: Icon, value, label, hint, tone = 'slate', onClick, a
       <div className="min-w-0">
         <div className="kpi-value">{value}</div>
         <div className="kpi-label">{label}</div>
-        {hint && <div className="mt-0.5 text-[11px] text-slate-400">{hint}</div>}
+        {hint && <div className="mt-0.5 text-xs text-slate-500">{hint}</div>}
       </div>
     </>
   );
@@ -100,7 +100,7 @@ export function UserChip({ user, meta }: { user?: { firstName: string; lastName:
       <Avatar user={user} size="sm" />
       <span className="leading-tight">
         <span className="block text-sm text-slate-800">{user ? `${user.firstName} ${user.lastName}` : '—'}</span>
-        {meta && <span className="block text-[11px] text-slate-500">{meta}</span>}
+        {meta && <span className="block text-xs text-slate-500">{meta}</span>}
       </span>
     </span>
   );
@@ -136,7 +136,7 @@ export function DueDate({ value, done, compact }: { value?: string | null; done?
   return (
     <span className={clsx('inline-flex flex-col leading-tight', late && 'text-red-700')} title={fmtDateTime(value)}>
       <span className={clsx('text-sm', late && 'font-medium')}>{compact ? relativeTime(value) : fmtDateTime(value)}</span>
-      {!compact && <span className={clsx('text-[11px]', late ? 'text-red-500' : 'text-slate-400')}>{relativeTime(value)}</span>}
+      {!compact && <span className={clsx('text-xs', late ? 'text-red-500' : 'text-slate-500')}>{relativeTime(value)}</span>}
     </span>
   );
 }
@@ -195,7 +195,7 @@ export function Field({ label, children, hint, required, className }: { label: s
     <label className={clsx('block', className)}>
       <span className="label">{label}{required && <span className="ml-0.5 text-red-600">*</span>}</span>
       {children}
-      {hint && <span className="mt-1 block text-[11px] text-slate-400">{hint}</span>}
+      {hint && <span className="mt-1.5 block text-xs text-slate-500">{hint}</span>}
     </label>
   );
 }
@@ -249,7 +249,7 @@ export function Tabs({ tabs, current, hrefFor, onChange }: { tabs: { key: string
     <nav className="mb-5 flex gap-1 overflow-x-auto border-b border-slate-200" role="tablist">
       {tabs.map((t) => {
         const cls = clsx('-mb-px flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm whitespace-nowrap', current === t.key ? 'border-brand-600 font-medium text-brand-800' : 'border-transparent text-slate-500 hover:text-slate-800');
-        const inner = <>{t.label}{t.count !== undefined && <span className={clsx('rounded-full px-1.5 text-[11px]', current === t.key ? 'bg-brand-100 text-brand-800' : 'bg-slate-100 text-slate-600')}>{t.count}</span>}</>;
+        const inner = <>{t.label}{t.count !== undefined && <span className={clsx('rounded-full px-1.5 text-xs', current === t.key ? 'bg-brand-100 text-brand-800' : 'bg-slate-100 text-slate-600')}>{t.count}</span>}</>;
         return hrefFor ? <Link key={t.key} href={hrefFor(t.key)} className={cls} role="tab" aria-selected={current === t.key}>{inner}</Link> : <button key={t.key} type="button" className={cls} onClick={() => onChange?.(t.key)} role="tab" aria-selected={current === t.key}>{inner}</button>;
       })}
     </nav>
@@ -274,7 +274,7 @@ export function Stepper({ steps }: { steps: { id: string; position: number; name
                 </span>
                 <div className={clsx('h-0.5 flex-1', i === steps.length - 1 ? 'bg-transparent' : done ? 'bg-brand-500' : 'bg-slate-200')} />
               </div>
-              <span className={clsx('mt-1.5 px-1 text-[11px] leading-tight', active ? 'font-semibold text-brand-800' : done ? 'text-slate-700' : 'text-slate-400')}>{s.name}</span>
+              <span className={clsx('mt-1.5 px-1 text-xs leading-tight', active ? 'font-semibold text-brand-800' : done ? 'text-slate-700' : 'text-slate-400')}>{s.name}</span>
             </div>
           </li>
         );
