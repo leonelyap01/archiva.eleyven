@@ -38,7 +38,7 @@ function LoginForm() {
 
   const finishLogin = (user: AuthUser) => {
     const next = params.get('next');
-    router.replace(user.mustChangePassword ? '/account/password?forced=1' : next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
+    router.replace(user.mustChangePassword ? '/account/password?forced=1' : next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard');
     router.refresh();
   };
 
@@ -153,7 +153,9 @@ export default function LoginPage() {
         <div className="absolute -top-40 -right-40 h-[520px] w-[520px] rounded-full bg-brand-600/30 blur-3xl" aria-hidden />
         <div className="absolute -bottom-48 -left-24 h-[420px] w-[420px] rounded-full bg-brand-400/20 blur-3xl" aria-hidden />
         <div className="relative">
-          <BrandLogo variant="full" theme="dark" className="h-16 w-auto max-w-md" />
+          <Link href="/" className="inline-block" aria-label="Accueil ARCHIVA">
+            <BrandLogo variant="full" theme="dark" className="h-16 w-auto max-w-md" />
+          </Link>
         </div>
         <div className="relative max-w-lg">
           <h2 className="text-4xl leading-tight font-semibold tracking-tight">Chaque dossier, chaque décision, chaque minute — tracés.</h2>

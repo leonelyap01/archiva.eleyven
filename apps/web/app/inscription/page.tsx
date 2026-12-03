@@ -179,6 +179,8 @@ export default function SignupPage() {
   const [done, setDone] = useState<{ slug: string } | null>(null);
 
   useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('secteur');
+    if (q === 'FONCIER' || q === 'BTP_ARCHITECTURE' || q === 'NOTARIAT_JURIDIQUE' || q === 'GENERIQUE') setSector(q);
     api<PlanDef[]>('/platform/plans').then(setPlans).catch(() => setPlans([]));
     api<SectorProfileDef[]>('/platform/sectors')
       .then((list) => {
@@ -272,7 +274,7 @@ export default function SignupPage() {
     <main className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex h-16 max-w-5xl items-center gap-3 px-4">
-          <Link href="/login" className="flex items-center gap-2" aria-label="Accueil ARCHIVA">
+          <Link href="/" className="flex items-center gap-2" aria-label="Accueil ARCHIVA">
             <BrandLogo variant="mark" className="h-8 w-auto max-w-[150px]" />
           </Link>
           <Link href="/login" className="btn-ghost btn-sm ml-auto">

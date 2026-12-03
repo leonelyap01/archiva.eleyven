@@ -14,7 +14,7 @@ function Form() {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
-  const m = useMutation({ mutationFn: () => api('/auth/change-password', { method: 'POST', json: { currentPassword: current, newPassword: next } }), onSuccess: () => { toast.success('Mot de passe modifié'); router.replace('/'); router.refresh(); } });
+  const m = useMutation({ mutationFn: () => api('/auth/change-password', { method: 'POST', json: { currentPassword: current, newPassword: next } }), onSuccess: () => { toast.success('Mot de passe modifié'); router.replace('/dashboard'); router.refresh(); } });
   const submit = (e: FormEvent) => { e.preventDefault(); if (next === confirm) m.mutate(); };
   const strength = [next.length >= 10, /[A-Z]/.test(next), /[a-z]/.test(next), /\d/.test(next), /[^A-Za-z0-9]/.test(next)].filter(Boolean).length;
   return (

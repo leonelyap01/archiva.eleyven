@@ -12,6 +12,10 @@ const PUBLIC = ['/login', '/inscription', '/plateforme/login', '/api', '/_next',
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  if (pathname === '/') {
+    if (tenantFromHost(req.headers.get('host'))) return NextResponse.redirect(new URL('/dashboard', req.url));
+    return NextResponse.next();
+  }
   if (PUBLIC.some((p) => pathname === p || pathname.startsWith(`${p}/`) || (p.startsWith('/_') && pathname.startsWith(p)))) return NextResponse.next();
 
   if (pathname === '/plateforme' || pathname.startsWith('/plateforme/')) {
@@ -39,7 +43,7 @@ export async function middleware(req: NextRequest) {
     }
   }
   const login = new URL('/login', req.url);
-  if (pathname !== '/') login.searchParams.set('next', pathname);
+  if (pathname !== '/' && pathname !== '/dashboard') login.searchParams.set('next', pathname);
   return NextResponse.redirect(login);
 }
 

@@ -14,7 +14,7 @@ import { Avatar } from './ui';
 import { BrandLogo } from './brand-logo';
 
 const NAV: { href: string; label: string; icon: typeof LayoutDashboard; permission?: string; module?: 'sig' | 'field' }[] = [
-  { href: '/', label: 'Tableau de bord', icon: LayoutDashboard },
+  { href: '/dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
   { href: '/dossiers', label: 'Dossiers', icon: FolderKanban, permission: 'dossier.read' },
   { href: '/terrain', label: 'Terrain', icon: MapPinned, permission: 'workflow.execute', module: 'field' },
   { href: '/supervision', label: 'Control Tower', icon: Radar, permission: 'supervision.view' },
@@ -55,12 +55,12 @@ export function Shell({ children }: { children: ReactNode }) {
   }
 
   const items = NAV.filter((n) => (!n.permission || can(n.permission)) && (!n.module || tenant.modules?.[n.module] !== false));
-  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
+  const isActive = (href: string) => (href === '/dashboard' ? pathname === '/dashboard' : pathname.startsWith(href));
 
   const sidebar = (
     <div className="flex h-full flex-col bg-ink-950 text-slate-200">
       <div className="flex h-16 items-center gap-3 px-5">
-        <Link href="/" className="flex items-center gap-2">
+        <Link href="/dashboard" className="flex items-center gap-2">
           <BrandLogo variant="mark" theme="dark" className="h-8 w-auto max-w-[145px]" />
         </Link>
         <button type="button" className="ml-auto rounded-md p-1 text-slate-400 hover:text-white md:hidden" onClick={() => setDrawer(false)} aria-label="Fermer le menu"><X className="h-5 w-5" /></button>
@@ -108,7 +108,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur md:px-6">
           <button type="button" className="btn-ghost btn-icon md:hidden" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
-          <Link href="/" className="flex items-center md:hidden" aria-label="Accueil ARCHIVA">
+          <Link href="/dashboard" className="flex items-center md:hidden" aria-label="Tableau de bord ARCHIVA">
             <BrandLogo variant="mark" theme="light" className="h-7 w-auto max-w-[130px]" />
           </Link>
           <form className="relative hidden max-w-md flex-1 sm:block" onSubmit={(e) => { e.preventDefault(); const q = (e.currentTarget.elements.namedItem('q') as HTMLInputElement).value.trim(); router.push(q ? `/dossiers?q=${encodeURIComponent(q)}` : '/dossiers'); }}>
