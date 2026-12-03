@@ -1,4 +1,4 @@
-import { DossierStatus, OriginCode, Priority } from '@prisma/client';
+import { DossierState, DossierStatus, OriginCode, Priority } from '@prisma/client';
 import { z } from 'zod';
 import { isoDate, money, optionalText, pagination, requiredText, uuid } from '../../common/validation/zod';
 
@@ -73,6 +73,14 @@ const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
 export const listDossiersSchema = pagination.extend({
   q: z.string().trim().max(100).optional(),
   status: z.nativeEnum(DossierStatus).optional(),
+  /** États du CDC v2.2, séparés par des virgules (ex. « SUSPENDU,LITIGE »). */
+  state: z
+    .string()
+    .trim()
+    .max(400)
+    .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean))
+    .pipe(z.array(z.nativeEnum(DossierState)))
+    .optional(),
   branchId: uuid.optional(),
   orgUnitId: uuid.optional(),
   clientId: uuid.optional(),
@@ -101,3 +109,10 @@ export const qualifySchema = z.object({
 export const checklistItemSchema = z.object({ checked: z.boolean(), comment: optionalText });
 export const addChecklistItemSchema = z.object({ label: requiredText.max(200), mandatory: z.boolean().default(true) });
 export const reasonSchema = z.object({ reason: requiredText.max(2000) });
+
+export const stateActionSchema = z.object({
+  action: z.enum(['RECEIVE', 'MARK_INCOMPLETE', 'HOLD', 'SUSPEND', 'RESUME', 'WAIT_THIRD_PARTY', 'DISPUTE', 'REJECT', 'ACCOMPANY', 'WARRANTY', 'CLOSE', 'ARCHIVE']),
+  reason: optionalText,
+  reasonCode: z.string().trim().max(80).nullable().optional(),
+});
+export type StateActionInput = z.infer<typeof stateActionSchema>;

@@ -15,7 +15,13 @@ import { EventLogService, EventTypes } from '../../common/events/event-log.servi
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { loadEnv } from '../../config/env';
 import { SettingsService } from '../settings/settings.service';
+import { openSecret, sealSecret } from '../integrations/integration-rules';
 import { ALL_PERMISSIONS, AuthUser, JwtPayload } from './auth.types';
+import { buildOtpAuthUri, generateRecoveryCodes, generateTotpSecret, hashRecoveryCode, parseRequiredMfaRoles, verifyTotp } from './mfa';
+
+export type LoginResult =
+  | { mfaRequired: true; mfaToken: string }
+  | { mfaRequired: false; tokens: TokenPair; user: AuthUser };
 
 export interface TokenPair {
   accessToken: string;
@@ -69,7 +75,11 @@ export class AuthService {
     return `${currentTenant().dbName}:${sessionId}`;
   }
 
-  async login(tenantSlug: string | undefined, email: string, password: string): Promise<{ tokens: TokenPair; user: AuthUser }> {
+  private mfaKey(): string {
+    return this.env.DATA_ENCRYPTION_KEY || this.env.JWT_ACCESS_SECRET;
+  }
+
+  async login(tenantSlug: string | undefined, email: string, password: string, mfaCode?: string): Promise<LoginResult> {
     // Un cabinet expiré reste consultable (lecture seule) ; suspendu / en attente : connexion refusée.
     const { tenant } = await this.tenants.resolve(tenantSlug, { allowExpired: true });
     RequestContextStore.assign({ tenant });
@@ -95,46 +105,191 @@ export class AuthService {
 
     const ok = await argonVerify(user.passwordHash, password).catch(() => false);
     if (!ok) {
-      const max = await this.settings.getNumber('security.max_failed_logins');
-      const lockMinutes = await this.settings.getNumber('security.lock_minutes');
-      const failed = user.failedLogins + 1;
-      const locked = failed >= max;
-      await this.prisma.user.update({
-        where: { id: user.id },
-        data: {
-          failedLogins: locked ? 0 : failed,
-          lockedUntil: locked ? new Date(Date.now() + lockMinutes * 60_000) : null,
-        },
-      });
-      await this.events.appendNow({
-        eventType: locked ? EventTypes.AUTH_LOCKED : EventTypes.AUTH_LOGIN_FAILED,
-        entityType: 'USER',
-        entityId: user.id,
-        actorId: user.id,
-        newState: { failedLogins: failed, locked },
-      });
+      await this.recordFailedAttempt(user.id, user.failedLogins, EventTypes.AUTH_LOGIN_FAILED);
       throw invalid;
     }
 
-    const tokens = await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({
-        where: { id: user.id },
-        data: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() },
-      });
-      const pair = await this.issueSession(tx, user.id);
-      RequestContextStore.assign({ actorId: user.id, sessionId: pair.sessionId });
-      await this.events.append(tx, {
-        eventType: EventTypes.AUTH_LOGIN_SUCCESS,
+    // SEC-01 : double authentification TOTP active → défi MFA obligatoire avant émission de session.
+    if (user.mfaEnabled && user.mfaSecretEnc) {
+      if (!mfaCode) {
+        const mfaToken = await this.jwt.signAsync({ sub: user.id, tid: tenant.slug, purpose: 'mfa' }, { expiresIn: 300 });
+        return { mfaRequired: true, mfaToken };
+      }
+      await this.consumeMfaCode(user, mfaCode);
+    }
+
+    return this.completeLogin(user.id);
+  }
+
+  async verifyMfaLogin(mfaToken: string, code: string): Promise<{ mfaRequired: false; tokens: TokenPair; user: AuthUser }> {
+    let payload: { sub?: string; tid?: string; purpose?: string };
+    try {
+      payload = await this.jwt.verifyAsync(mfaToken);
+    } catch {
+      throw new UnauthorizedException({ error: 'MFA_TOKEN_EXPIRED', message: 'Délai de saisie expiré : reconnectez-vous' });
+    }
+    if (payload.purpose !== 'mfa' || !payload.sub || !payload.tid) {
+      throw new UnauthorizedException({ error: 'MFA_TOKEN_INVALID', message: 'Jeton MFA invalide' });
+    }
+    const { tenant } = await this.tenants.resolve(payload.tid, { allowExpired: true });
+    RequestContextStore.assign({ tenant });
+    const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
+    if (!user || user.deactivatedAt || !user.mfaEnabled || !user.mfaSecretEnc) {
+      throw new UnauthorizedException({ error: 'BAD_CREDENTIALS', message: 'Session MFA invalide' });
+    }
+    if (user.lockedUntil && user.lockedUntil > new Date()) {
+      throw new HttpException({ error: 'ACCOUNT_LOCKED', message: 'Compte temporairement verrouillé', lockedUntil: user.lockedUntil }, HttpStatus.LOCKED);
+    }
+    await this.consumeMfaCode(user, code);
+    return this.completeLogin(user.id);
+  }
+
+  private async recordFailedAttempt(userId: string, currentFailed: number, eventType: typeof EventTypes.AUTH_LOGIN_FAILED | typeof EventTypes.AUTH_MFA_FAILED) {
+    const max = await this.settings.getNumber('security.max_failed_logins');
+    const lockMinutes = await this.settings.getNumber('security.lock_minutes');
+    const failed = currentFailed + 1;
+    const locked = failed >= max;
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { failedLogins: locked ? 0 : failed, lockedUntil: locked ? new Date(Date.now() + lockMinutes * 60_000) : null },
+    });
+    await this.events.appendNow({
+      eventType: locked ? EventTypes.AUTH_LOCKED : eventType,
+      entityType: 'USER',
+      entityId: userId,
+      actorId: userId,
+      newState: { failedLogins: failed, locked },
+    });
+  }
+
+  private async consumeMfaCode(user: { id: string; failedLogins: number; mfaSecretEnc: string | null; mfaRecoveryHashes: string[] }, code: string): Promise<void> {
+    const secret = openSecret(user.mfaSecretEnc!, this.mfaKey());
+    if (verifyTotp(secret, code)) return;
+    const h = hashRecoveryCode(user.id, code);
+    const idx = user.mfaRecoveryHashes.indexOf(h);
+    if (idx >= 0) {
+      const remaining = user.mfaRecoveryHashes.filter((_, i) => i !== idx);
+      await this.prisma.user.update({ where: { id: user.id }, data: { mfaRecoveryHashes: remaining } });
+      await this.events.appendNow({
+        eventType: EventTypes.AUTH_MFA_RECOVERY_USED,
         entityType: 'USER',
         entityId: user.id,
         actorId: user.id,
+        newState: { remaining: remaining.length },
       });
+      return;
+    }
+    await this.recordFailedAttempt(user.id, user.failedLogins, EventTypes.AUTH_MFA_FAILED);
+    throw new UnauthorizedException({ error: 'INVALID_MFA_CODE', message: 'Code de vérification invalide' });
+  }
+
+  private async completeLogin(userId: string): Promise<{ mfaRequired: false; tokens: TokenPair; user: AuthUser }> {
+    const tokens = await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: userId }, data: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() } });
+      const pair = await this.issueSession(tx, userId);
+      RequestContextStore.assign({ actorId: userId, sessionId: pair.sessionId });
+      await this.events.append(tx, { eventType: EventTypes.AUTH_LOGIN_SUCCESS, entityType: 'USER', entityId: userId, actorId: userId });
       return pair;
     });
+    const authUser = await this.loadAuthUser(userId, tokens.sessionId);
+    if (!authUser) throw new UnauthorizedException({ error: 'BAD_CREDENTIALS', message: 'Identifiants incorrects' });
+    return { mfaRequired: false, tokens, user: authUser };
+  }
 
-    const authUser = await this.loadAuthUser(user.id, tokens.sessionId);
-    if (!authUser) throw invalid;
-    return { tokens, user: authUser };
+  // --- Gestion MFA du compte (SEC-01) -----------------------------------------------------------
+
+  async mfaStatus(user: AuthUser) {
+    const row = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { mfaEnabled: true, mfaEnabledAt: true, mfaRecoveryHashes: true } });
+    const requiredRoles = parseRequiredMfaRoles(await this.settings.get('security.mfa_required_roles'));
+    const required = user.roles.some((r) => requiredRoles.includes(r));
+    return { enabled: row.mfaEnabled, enabledAt: row.mfaEnabledAt, recoveryRemaining: row.mfaRecoveryHashes.length, required };
+  }
+
+  async setupMfa(user: AuthUser) {
+    const secret = generateTotpSecret();
+    const otpauthUrl = buildOtpAuthUri(secret, user.email, `ARCHIVA (${currentTenant().slug})`);
+    const setupToken = await this.jwt.signAsync({ sub: user.id, tid: currentTenant().slug, purpose: 'mfa-setup', enc: sealSecret(secret, this.mfaKey()) }, { expiresIn: 600 });
+    return { secret, otpauthUrl, setupToken };
+  }
+
+  async enableMfa(user: AuthUser, setupToken: string, code: string, currentPassword: string) {
+    const row = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    if (!(await argonVerify(row.passwordHash, currentPassword).catch(() => false))) {
+      throw new UnauthorizedException({ error: 'BAD_CREDENTIALS', message: 'Mot de passe actuel incorrect' });
+    }
+    let payload: { sub?: string; tid?: string; purpose?: string; enc?: string };
+    try {
+      payload = await this.jwt.verifyAsync(setupToken);
+    } catch {
+      throw new BadRequestException({ error: 'MFA_SETUP_EXPIRED', message: 'Configuration expirée : générez un nouveau QR code' });
+    }
+    if (payload.purpose !== 'mfa-setup' || payload.sub !== user.id || payload.tid !== currentTenant().slug || !payload.enc) {
+      throw new BadRequestException({ error: 'MFA_SETUP_INVALID', message: 'Jeton d’enrôlement invalide' });
+    }
+    const secret = openSecret(payload.enc, this.mfaKey());
+    if (!verifyTotp(secret, code)) {
+      throw new BadRequestException({ error: 'INVALID_MFA_CODE', message: 'Le code saisi ne correspond pas à la clé : vérifiez l’heure de votre téléphone' });
+    }
+    const recoveryCodes = generateRecoveryCodes(8);
+    const recoveryHashes = recoveryCodes.map((c) => hashRecoveryCode(user.id, c));
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { mfaEnabled: true, mfaSecretEnc: payload.enc, mfaRecoveryHashes: recoveryHashes, mfaEnabledAt: new Date() },
+      });
+      await this.events.append(tx, { eventType: EventTypes.AUTH_MFA_ENABLED, entityType: 'USER', entityId: user.id });
+    });
+    this.invalidateUser(user.id);
+    return { enabled: true, recoveryCodes };
+  }
+
+  async disableMfa(user: AuthUser, currentPassword: string, code: string) {
+    const row = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    if (!(await argonVerify(row.passwordHash, currentPassword).catch(() => false))) {
+      throw new UnauthorizedException({ error: 'BAD_CREDENTIALS', message: 'Mot de passe actuel incorrect' });
+    }
+    if (!row.mfaEnabled || !row.mfaSecretEnc) throw new BadRequestException({ error: 'MFA_NOT_ENABLED', message: 'La double authentification n’est pas activée' });
+    const requiredRoles = parseRequiredMfaRoles(await this.settings.get('security.mfa_required_roles'));
+    if (user.roles.some((r) => requiredRoles.includes(r))) {
+      throw new BadRequestException({ error: 'MFA_REQUIRED_BY_POLICY', message: 'La politique de sécurité du cabinet impose la double authentification pour votre rôle' });
+    }
+    const secret = openSecret(row.mfaSecretEnc, this.mfaKey());
+    const okTotp = verifyTotp(secret, code);
+    const okRecovery = row.mfaRecoveryHashes.includes(hashRecoveryCode(user.id, code));
+    if (!okTotp && !okRecovery) throw new UnauthorizedException({ error: 'INVALID_MFA_CODE', message: 'Code de vérification incorrect' });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: user.id }, data: { mfaEnabled: false, mfaSecretEnc: null, mfaRecoveryHashes: [], mfaEnabledAt: null } });
+      await this.events.append(tx, { eventType: EventTypes.AUTH_MFA_DISABLED, entityType: 'USER', entityId: user.id });
+    });
+    this.invalidateUser(user.id);
+    return { enabled: false };
+  }
+
+  async regenerateRecoveryCodes(user: AuthUser, currentPassword: string, code: string) {
+    const row = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    if (!(await argonVerify(row.passwordHash, currentPassword).catch(() => false))) {
+      throw new UnauthorizedException({ error: 'BAD_CREDENTIALS', message: 'Mot de passe actuel incorrect' });
+    }
+    if (!row.mfaEnabled || !row.mfaSecretEnc) throw new BadRequestException({ error: 'MFA_NOT_ENABLED', message: 'La double authentification n’est pas activée' });
+    if (!verifyTotp(openSecret(row.mfaSecretEnc, this.mfaKey()), code)) {
+      throw new UnauthorizedException({ error: 'INVALID_MFA_CODE', message: 'Code TOTP incorrect' });
+    }
+    const recoveryCodes = generateRecoveryCodes(8);
+    await this.prisma.user.update({ where: { id: user.id }, data: { mfaRecoveryHashes: recoveryCodes.map((c) => hashRecoveryCode(user.id, c)) } });
+    return { recoveryCodes };
+  }
+
+  /** Réinitialisation MFA par un administrateur (perte d'appareil) : révoque les sessions et journalise. */
+  async adminResetMfa(actor: AuthUser, targetUserId: string, reason: string) {
+    const target = await this.prisma.user.findUnique({ where: { id: targetUserId }, select: { id: true, email: true, mfaEnabled: true } });
+    if (!target) throw new BadRequestException({ error: 'USER_NOT_FOUND', message: 'Utilisateur introuvable' });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: targetUserId }, data: { mfaEnabled: false, mfaSecretEnc: null, mfaRecoveryHashes: [], mfaEnabledAt: null } });
+      await tx.session.updateMany({ where: { userId: targetUserId, revokedAt: null }, data: { revokedAt: new Date() } });
+      await this.events.append(tx, { eventType: EventTypes.AUTH_MFA_RESET, entityType: 'USER', entityId: targetUserId, reason: reason.trim(), newState: { resetBy: actor.id } });
+    });
+    this.invalidateUser(targetUserId);
+    return { reset: true };
   }
 
   async refresh(rawToken: string | undefined): Promise<TokenPair> {
@@ -232,6 +387,7 @@ export class AuthService {
       permissions: [...permissions],
       sessionId,
       mustChangePassword: user.mustChangePassword,
+      mfaEnabled: user.mfaEnabled,
       tenant: currentTenant().slug,
     };
     this.cache.set(key, { user: authUser, expires: Date.now() + AuthService.CACHE_TTL_MS });

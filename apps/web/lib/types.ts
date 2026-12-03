@@ -1,5 +1,11 @@
 export type HierarchyLevel = 'EMPLOYE' | 'N1' | 'N2' | 'DIRECTION' | 'DG' | 'DGG' | 'PDG';
 export type DossierStatus = 'EN_QUALIFICATION' | 'EN_COURS' | 'TERMINE' | 'ANNULE';
+/** États du dossier, CDC ARCHIVA v2.2 §6.2 (E01 à E25). */
+export type DossierState =
+  | 'CREE' | 'RECU' | 'INCOMPLET' | 'EN_AFFECTATION' | 'AFFECTE' | 'EN_TRAITEMENT' | 'EN_ATTENTE' | 'CONTROLE_QUALITE' | 'CORRECTION_DEMANDEE' | 'CORRIGE'
+  | 'VALIDE' | 'ATTENTE_SIGNATURE' | 'SIGNE' | 'PRET_A_LIVRER' | 'LIVRE' | 'ARCHIVE' | 'SUSPENDU' | 'REJETE' | 'ANNULE' | 'REOUVERT'
+  | 'ATTENTE_TIERS' | 'LITIGE' | 'ACCOMPAGNEMENT' | 'EN_GARANTIE' | 'CLOS';
+export type StateAction = 'RECEIVE' | 'MARK_INCOMPLETE' | 'HOLD' | 'SUSPEND' | 'RESUME' | 'WAIT_THIRD_PARTY' | 'DISPUTE' | 'REJECT' | 'ACCOMPANY' | 'WARRANTY' | 'CLOSE' | 'ARCHIVE';
 export type Priority = 'BASSE' | 'NORMALE' | 'HAUTE' | 'CRITIQUE';
 export type OriginCode = 'SIEGE' | 'SUCCURSALE' | 'CLIENT' | 'RECOMMANDATION' | 'PARTENAIRE' | 'APPORTEUR' | 'INTERNE';
 export type StepStatus = 'A_VENIR' | 'ACTIVE' | 'TERMINEE' | 'ANNULEE';
@@ -122,6 +128,9 @@ export interface DossierListItem {
   reference: string;
   title: string;
   status: DossierStatus;
+  state: DossierState;
+  resumeState?: DossierState | null;
+  stateChangedAt?: string;
   priority: Priority;
   urgent: boolean;
   dueAt?: string | null;
@@ -155,6 +164,12 @@ export interface Dossier360 extends Omit<DossierListItem, 'steps' | 'origin'> {
   cancelledAt?: string | null;
   cancelReason?: string | null;
   reopenCount: number;
+  stateReason?: string | null;
+  stateReasonCode?: string | null;
+  finalizedAt?: string | null;
+  archivedAt?: string | null;
+  reopenedFromId?: string | null;
+  reopenedFrom?: { id: string; reference: string } | null;
   createdBy: UserPublic;
   qualifiedBy?: UserPublic | null;
   origin: {
@@ -176,6 +191,129 @@ export interface Dossier360 extends Omit<DossierListItem, 'steps' | 'origin'> {
   checklist: { id: string; label: string; mandatory: boolean; checked: boolean; comment?: string | null; checkedAt?: string | null; checkedBy?: UserPublic | null }[];
   steps: Step[];
   decisions: { id: string; type: 'CONTROLE' | 'VALIDATION'; result: string; comment?: string | null; cycle: number; decidedAt: string; actor: UserPublic; stepId: string }[];
+}
+
+export interface DossierStateOverview {
+  id: string;
+  state: DossierState;
+  resumeState: DossierState | null;
+  status: DossierStatus;
+  code: string;
+  label: string;
+  stateChangedAt: string;
+  stateReason: string | null;
+  stateReasonCode: string | null;
+  finalizedAt: string | null;
+  archivedAt: string | null;
+  reopenedFrom: { id: string; reference: string } | null;
+  reopenings: { id: string; reference: string; createdAt: string }[];
+  history: {
+    id: string;
+    fromState: DossierState | null;
+    toState: DossierState;
+    fromCode: string | null;
+    toCode: string;
+    reason: string | null;
+    reasonCode: string | null;
+    automatic: boolean;
+    outOfTable: boolean;
+    occurredAt: string;
+    actor: UserPublic | null;
+  }[];
+  actions: { action: StateAction; label: string; tone: 'primary' | 'secondary' | 'danger'; target: DossierState; targetCode: string; reasonRequired: boolean; reasonList: boolean }[];
+  canCancel: boolean;
+  cancelVia: DossierState[] | null;
+  canReopen: boolean;
+  reopenCreatesInstance: boolean;
+  reasons: string[];
+  obligations: { code: string; label: string; count: number }[];
+  durations?: { internalMs: number; thirdPartyMs: number; disputeMs: number; suspendedMs: number };
+}
+
+export type MilestoneStatus = 'A_DEPOSER' | 'DEPOSE' | 'EN_INSTRUCTION' | 'COMPLEMENT_DEMANDE' | 'AVIS_FAVORABLE' | 'AVIS_DEFAVORABLE' | 'DELIVRE' | 'REJETE' | 'EN_RECOURS' | 'ABANDONNE';
+
+export interface MilestoneTemplate {
+  code: string;
+  label: string;
+  object: string;
+  organization: string;
+  track: 'URBAIN' | 'RURAL' | 'LOTISSEMENT' | 'CONSTRUCTION';
+  parcelField?: 'titleNumber' | 'acdNumber' | 'landCertificate' | 'allocationLetter';
+}
+
+export interface ExternalMilestone {
+  id: string;
+  dossierId: string;
+  code: string | null;
+  object: string;
+  organization: string;
+  service: string | null;
+  externalRef: string | null;
+  status: MilestoneStatus;
+  label: string;
+  next: MilestoneStatus[];
+  blocking: boolean;
+  depositedAt: string | null;
+  legalDelayDays: number | null;
+  dueAt: string | null;
+  decision: string | null;
+  decisionRef: string | null;
+  decisionAt: string | null;
+  notes: string | null;
+  closedAt: string | null;
+  createdAt: string;
+  createdBy: UserPublic;
+  landObject: { id: string; reference: string; archivaId: string | null } | null;
+  decisionVersion: { id: string; version: number; fileName: string; document: { id: string; title: string } } | null;
+  history: { id: string; fromStatus: MilestoneStatus | null; toStatus: MilestoneStatus; comment: string | null; occurredAt: string; actor: UserPublic | null }[];
+  transmittals: { id: string; number: string; status: TransmittalStatus; subject: string }[];
+  template: MilestoneTemplate | null;
+  atThirdParty: boolean;
+  overdue: boolean;
+  thirdPartyMs: number;
+}
+
+export type TransmittalStatus = 'PREPARE' | 'EMIS' | 'RECU' | 'EN_EXAMEN' | 'ACCEPTE' | 'ACCEPTE_RESERVES' | 'REFUSE' | 'CLOS' | 'ANNULE';
+export type TransmittalChannel = 'PLATEFORME' | 'LIEN_SECURISE' | 'DEPOT_PHYSIQUE' | 'COURRIER' | 'EMAIL';
+
+export interface Transmittal {
+  id: string;
+  number: string;
+  dossierId: string;
+  kind: string;
+  subject: string;
+  recipientName: string;
+  recipientOrg: string | null;
+  recipientEmail: string | null;
+  recipientUser: UserPublic | null;
+  channel: TransmittalChannel;
+  status: TransmittalStatus;
+  label: string;
+  responseDays: number | null;
+  dueAt: string | null;
+  issuedAt: string | null;
+  issuedBy: UserPublic | null;
+  receivedAt: string | null;
+  receiptRef: string | null;
+  receiptVersion: { id: string; version: number; fileName: string; document: { id: string; title: string } } | null;
+  decidedAt: string | null;
+  decisionComment: string | null;
+  closedAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  reminderCount: number;
+  lastReminderAt: string | null;
+  escalatedAt: string | null;
+  verificationCode: string;
+  createdAt: string;
+  createdBy: UserPublic;
+  milestone: { id: string; code: string | null; object: string; organization: string; status: MilestoneStatus } | null;
+  replaces: { id: string; number: string; status: TransmittalStatus } | null;
+  replacedBy: { id: string; number: string; status: TransmittalStatus } | null;
+  items: { id: string; label: string | null; sha256: string | null; documentVersion: { id: string; version: number; fileName: string; sha256: string; document: { id: string; title: string } } }[];
+  reserves: { id: string; number: number; description: string; status: 'OUVERTE' | 'CORRIGEE' | 'LEVEE'; correction: string | null; correctedAt: string | null; liftedAt: string | null; liftedBy: UserPublic | null }[];
+  overdue: boolean;
+  openReserves: number;
 }
 
 export interface TimelineEvent {
@@ -669,6 +807,115 @@ export interface LandObject {
   versions: LandGeometryVersion[];
   dossiers: { role: LandObjectRole; linkedAt: string; dossier: { id: string; reference: string; title: string; status: DossierStatus } }[];
   documents: { id: string; title: string; versionCount: number; class: Ref }[];
+  archivaId?: string | null;
+  titleNumber?: string | null;
+  acdNumber?: string | null;
+  landCertificate?: string | null;
+  allocationLetter?: string | null;
+  blockNumber?: string | null;
+  lotNumber?: string | null;
+  cadastralRef?: string | null;
+  nature?: ParcelNature | null;
+  legalStatus?: string | null;
+  sourceCrs?: string | null;
+  parentId?: string | null;
+  parent?: { id: string; reference: string; archivaId: string | null } | null;
+  children?: { id: string; reference: string; archivaId: string | null; type: LandObjectType }[];
+  alerts?: ParcelAlert[];
+}
+
+export type ParcelNature = 'URBAINE' | 'PERIURBAINE' | 'RURALE';
+export type ParcelAlertCode = 'DUPLICATE_REFERENCE' | 'CONCURRENT_PROCEDURE' | 'DISPUTE' | 'INVALID_FORMAT' | 'OVERLAP';
+
+export interface ParcelAlert {
+  code: ParcelAlertCode;
+  severity: 'INFO' | 'WARNING' | 'CRITICAL';
+  message: string;
+  dossiers?: { id: string; reference: string; title?: string; state?: string }[];
+  landObjects?: { id: string; reference: string; archivaId: string | null; overlapSqm?: number }[];
+}
+
+export interface LandTimelineEvent {
+  id: string;
+  seq: number;
+  eventType: string;
+  entityType: string;
+  occurredAt: string;
+  actor: UserPublic | null;
+  oldState: Record<string, unknown> | null;
+  newState: Record<string, unknown> | null;
+  reason: string | null;
+  dossier: { id: string; reference: string; title: string } | null;
+}
+
+export type PartyType = 'PERSONNE_PHYSIQUE' | 'PERSONNE_MORALE' | 'ADMINISTRATION';
+export type PartyRole = 'DEMANDEUR' | 'PROPRIETAIRE' | 'COINDIVISAIRE' | 'AYANT_DROIT' | 'USUFRUITIER' | 'VENDEUR' | 'ACQUEREUR' | 'MANDATAIRE' | 'OCCUPANT' | 'RIVERAIN';
+export type PartyProofKind = 'PIECE_IDENTITE' | 'ACTE_NOTORIETE' | 'JUGEMENT_HEREDITE' | 'PROCURATION' | 'STATUTS' | 'RCCM' | 'TITRE_PROPRIETE' | 'AUTRE';
+
+export interface PartySummary {
+  id: string;
+  code: string;
+  type: PartyType;
+  name: string;
+  firstName: string | null;
+  phone: string | null;
+  idType: string | null;
+  idNumber: string | null;
+  deactivatedAt: string | null;
+}
+
+export interface PartyProof {
+  id: string;
+  partyId: string;
+  dossierPartyId: string | null;
+  kind: PartyProofKind;
+  reference: string | null;
+  issuedAt: string | null;
+  validUntil: string | null;
+  verifiedAt: string | null;
+  verifiedBy: UserPublic | null;
+  comment: string | null;
+  createdAt: string;
+  createdBy: UserPublic;
+  documentVersion: { id: string; version: number; fileName: string; document: { id: string; title: string; dossierId: string } } | null;
+}
+
+export interface DossierPartyRow {
+  id: string;
+  dossierId: string;
+  role: PartyRole;
+  share: string | null;
+  notes: string | null;
+  addedAt: string;
+  addedBy: UserPublic;
+  removedAt: string | null;
+  removedBy: UserPublic | null;
+  removeReason: string | null;
+  party: PartySummary;
+  represents: PartySummary | null;
+  landObject: { id: string; reference: string; archivaId: string | null } | null;
+  proofs: PartyProof[];
+  missingProofs: { anyOf: PartyProofKind[]; label: string }[];
+  dossier?: { id: string; reference: string; title: string; state: DossierState };
+}
+
+export interface PartyListRow extends PartySummary {
+  email: string | null;
+  activeRoles: number;
+}
+
+export interface PartyDetail extends PartySummary {
+  email: string | null;
+  address: string | null;
+  birthDate: string | null;
+  birthPlace: string | null;
+  notes: string | null;
+  createdAt: string;
+  createdBy: UserPublic;
+  client: { id: string; name: string } | null;
+  proofs: PartyProof[];
+  roles: { id: string; role: PartyRole; addedAt: string; removedAt: string | null; party: PartySummary; represents: PartySummary | null; landObject: { id: string; reference: string; archivaId: string | null } | null; dossier: { id: string; reference: string; title: string; state: DossierState } }[];
+  hiddenRoles: number;
 }
 
 export interface DossierLandLink {
@@ -956,4 +1203,219 @@ export interface AiStatus {
   thresholds: { delayRiskPercent: number; costOverrunPercent: number };
   dailyBrief: { enabled: boolean; hour: number };
   lastRun: { startedAt: string; durationMs: number; indexed: number; signals: number; raised: number; resolved: number; briefs: number } | null;
+}
+
+export type PhysicalFileStatus = 'EN_PLACE' | 'PRETE' | 'EGAREE';
+export interface PhysicalLoan {
+  id: string;
+  borrowerId: string | null;
+  borrowerName: string | null;
+  borrower: UserPublic | null;
+  purpose: string | null;
+  lentAt: string;
+  dueAt: string;
+  lentBy: UserPublic;
+  returnedAt: string | null;
+  returnedBy: UserPublic | null;
+  reminderCount: number;
+  escalatedAt: string | null;
+}
+export interface PhysicalFile {
+  id: string;
+  code: string;
+  dossierId: string;
+  dossier: { id: string; reference: string; title: string };
+  label: string;
+  room: string | null;
+  cabinet: string | null;
+  shelf: string | null;
+  box: string | null;
+  status: PhysicalFileStatus;
+  statusLabel: string;
+  location: string;
+  notes: string | null;
+  lostAt: string | null;
+  createdAt: string;
+  createdBy: UserPublic;
+  loans: PhysicalLoan[];
+  currentLoan: (PhysicalLoan & { holder: string; overdue: boolean }) | null;
+  labelUrl: string;
+}
+
+export type MailDirection = 'ARRIVEE' | 'DEPART';
+export type MailChannel = 'POSTE' | 'RECOMMANDE' | 'MAIN_PROPRE' | 'COURSIER' | 'EMAIL' | 'DEPOT_GUICHET' | 'AUTRE';
+export type MailStatus = 'A_TRAITER' | 'EN_COURS' | 'REPONDU' | 'ENVOYE' | 'CLASSE';
+export interface MailAttachment { id: string; kind: 'SCAN' | 'PREUVE' | 'AUTRE'; fileName: string; mimeType: string; size: number; sha256: string; createdAt: string; uploadedBy: UserPublic }
+export interface MailItem {
+  id: string;
+  number: string;
+  direction: MailDirection;
+  date: string;
+  correspondent: string;
+  correspondentOrg: string | null;
+  subject: string;
+  channel: MailChannel;
+  externalRef: string | null;
+  dossier: { id: string; reference: string; title: string } | null;
+  assignee: UserPublic | null;
+  createdBy: UserPublic;
+  responseRequired: boolean;
+  responseDueAt: string | null;
+  status: MailStatus;
+  statusLabel: string;
+  next: MailStatus[];
+  overdue: boolean;
+  replyTo: { id: string; number: string; subject: string; correspondent: string } | null;
+  replies: { id: string; number: string; date: string; status: MailStatus }[];
+  transmittal: { id: string; number: string; status: TransmittalStatus } | null;
+  proofRef: string | null;
+  proofAt: string | null;
+  notes: string | null;
+  confidential: boolean;
+  reminderCount: number;
+  closedAt: string | null;
+  createdAt: string;
+  attachments: MailAttachment[];
+}
+export interface MailSummary { toProcess: number; mine: number; dueSoon: number; overdue: number }
+
+export type BoundaryStatus = 'PREPARATION' | 'CONVOQUE' | 'SEANCE_TENUE' | 'PV_EN_SIGNATURE' | 'PV_SIGNE' | 'CARENCE' | 'CONTESTE' | 'CLOS' | 'ANNULE';
+export type ConvocationChannel = 'COURRIER' | 'RECOMMANDE' | 'MAIN_PROPRE' | 'SMS' | 'EMAIL';
+export type Attendance = 'PRESENT' | 'REPRESENTE' | 'ABSENT';
+export type BoundarySignature = 'EN_ATTENTE' | 'SIGNE' | 'REFUS' | 'CONTESTE';
+
+export interface BoundaryInvitee {
+  id: string;
+  dossierPartyId: string;
+  convocationChannel: ConvocationChannel | null;
+  convokedAt: string | null;
+  convocationProof: string | null;
+  mailItemId: string | null;
+  mailItem: { id: string; number: string; status: MailStatus; date: string } | null;
+  attendance: Attendance | null;
+  representativeName: string | null;
+  identityChecked: boolean;
+  signature: BoundarySignature;
+  signMethod: string | null;
+  signedAt: string | null;
+  signatureImage: string | null;
+  signedMinutesSha256: string | null;
+  refusalReason: string | null;
+  otpExpiresAt: string | null;
+  otpAttempts: number;
+  otpActive: boolean;
+  maskedPhone: string | null;
+  dossierParty: {
+    id: string;
+    role: PartyRole;
+    share: string | null;
+    party: { id: string; code: string; type: PartyType; name: string; firstName: string | null; phone: string | null; email: string | null; idType: string | null; idNumber: string | null };
+  };
+}
+
+export interface BoundaryMarker {
+  id: string;
+  label: string;
+  kind: string;
+  lat: number | null;
+  lng: number | null;
+  notes: string | null;
+}
+
+export interface BoundaryAttachment {
+  id: string;
+  documentVersionId: string;
+  kind: string;
+  createdAt: string;
+  addedBy: UserPublic;
+  documentVersion: { id: string; version: number; fileName: string; sha256: string; document: { id: string; title: string } };
+}
+
+export type BoundaryOutcomePreview =
+  | { ok: true; status: 'PV_SIGNE' | 'CARENCE' | 'CONTESTE'; absent: string[]; refused: string[]; contested: string[] }
+  | { ok: false; error: 'SURVEYOR_SIGNATURE_REQUIRED' | 'SIGNATURES_PENDING'; pending: string[] };
+
+export interface BoundarySurvey {
+  id: string;
+  number: string;
+  dossierId: string;
+  landObjectId: string | null;
+  landObject: { id: string; reference: string; archivaId: string | null; locality: string | null; district: string | null; department: string | null } | null;
+  round: number;
+  previous: { id: string; number: string; round: number; status: BoundaryStatus } | null;
+  next: { id: string; number: string; round: number; status: BoundaryStatus } | null;
+  status: BoundaryStatus;
+  statusLabel: string;
+  scheduledAt: string | null;
+  place: string | null;
+  noticeDays: number;
+  noticeOk: boolean | null;
+  smsConfigured: boolean;
+  surveyor: UserPublic | null;
+  createdBy: UserPublic;
+  convokedAt: string | null;
+  heldAt: string | null;
+  sessionNotes: string | null;
+  minutes: string | null;
+  minutesAt: string | null;
+  surveyorSignedAt: string | null;
+  minutesSha256: string | null;
+  outcomeAt: string | null;
+  outcomeNote: string | null;
+  outcomePreview: BoundaryOutcomePreview | null;
+  closedAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  createdAt: string;
+  invitees: BoundaryInvitee[];
+  markers: BoundaryMarker[];
+  attachments: BoundaryAttachment[];
+}
+
+export interface HolidayRow {
+  id: string;
+  date: string;
+  name: string;
+  category: 'NATIONAL' | 'RELIGIEUX' | 'CABINET';
+  active: boolean;
+}
+
+export interface ArchiveReadiness {
+  requirePdfA: boolean;
+  retentionYears: number;
+  documentCount: number;
+  versionCount: number;
+  pdfCount: number;
+  pdfACompliantCount: number;
+  nonCompliant: { documentId: string; title: string; version: number; fileName: string }[];
+  ready: boolean;
+}
+
+export interface ArchivePackage {
+  id: string;
+  number: string;
+  dossierId: string;
+  sealedAt: string;
+  sealedBy: UserPublic | null;
+  retentionYears: number;
+  retentionUntil: string | null;
+  documentCount: number;
+  pdfCount: number;
+  pdfACompliantCount: number;
+  lastEventSeq: number | null;
+  lastEventHash: string | null;
+  manifest: Record<string, unknown>;
+  manifestSha256: string;
+  notes: string | null;
+}
+
+export interface ArchiveVerifyResult {
+  number: string;
+  ok: boolean;
+  manifestValid: boolean;
+  filesChecked: number;
+  filesValid: number;
+  mismatches: { title: string; version: number; fileName: string; reason: string }[];
+  eventChainOk: boolean;
+  verifiedAt: string;
 }

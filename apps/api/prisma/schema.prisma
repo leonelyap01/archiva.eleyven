@@ -40,22 +40,22 @@ enum OrgUnitType {
 }
 
 model Branch {
-  id           String    @id @default(uuid()) @db.Uuid
-  code         String    @unique @db.VarChar(10)
+  id           String   @id @default(uuid()) @db.Uuid
+  code         String   @unique @db.VarChar(10)
   name         String
   city         String?
   address      String?
   phone        String?
-  isHeadOffice Boolean   @default(false)
-  active       Boolean   @default(true)
-  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+  isHeadOffice Boolean  @default(false)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
-  orgUnits        OrgUnit[]
-  users           User[]
-  dossiers        Dossier[]
-  originDossiers  DossierOrigin[]
-  sequences       DossierSequence[]
+  orgUnits       OrgUnit[]
+  users          User[]
+  dossiers       Dossier[]
+  originDossiers DossierOrigin[]
+  sequences      DossierSequence[]
 
   @@map("branches")
 }
@@ -73,12 +73,12 @@ model OrgUnit {
   createdAt DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt DateTime    @updatedAt @db.Timestamptz(3)
 
-  parent   OrgUnit?  @relation("OrgTree", fields: [parentId], references: [id])
-  children OrgUnit[] @relation("OrgTree")
-  branch   Branch?   @relation(fields: [branchId], references: [id])
-  manager  User?     @relation("OrgUnitManager", fields: [managerId], references: [id])
-  members  User[]    @relation("OrgUnitMembers")
-  dossiers Dossier[]
+  parent         OrgUnit?        @relation("OrgTree", fields: [parentId], references: [id])
+  children       OrgUnit[]       @relation("OrgTree")
+  branch         Branch?         @relation(fields: [branchId], references: [id])
+  manager        User?           @relation("OrgUnitManager", fields: [managerId], references: [id])
+  members        User[]          @relation("OrgUnitMembers")
+  dossiers       Dossier[]
   originDossiers DossierOrigin[]
 
   @@index([parentId])
@@ -87,31 +87,36 @@ model OrgUnit {
 
 /// USER / EMPLOYEE : compte et identité métier.
 model User {
-  id             String         @id @default(uuid()) @db.Uuid
-  email          String         @unique
-  passwordHash   String
-  firstName      String
-  lastName       String
-  jobTitle       String?
-  phone          String?
-  matricule      String?        @unique
-  hierarchyLevel HierarchyLevel @default(EMPLOYE)
-  orgUnitId      String?        @db.Uuid
-  branchId       String?        @db.Uuid
+  id                 String         @id @default(uuid()) @db.Uuid
+  email              String         @unique
+  passwordHash       String
+  firstName          String
+  lastName           String
+  jobTitle           String?
+  phone              String?
+  matricule          String?        @unique
+  hierarchyLevel     HierarchyLevel @default(EMPLOYE)
+  orgUnitId          String?        @db.Uuid
+  branchId           String?        @db.Uuid
   /// N+1 direct. La chaîne N+1 → N+2 → … est obtenue récursivement.
-  managerId      String?        @db.Uuid
-  hourlyCost     Decimal?       @db.Decimal(12, 2)
-  mustChangePassword Boolean    @default(true)
-  failedLogins   Int            @default(0)
-  lockedUntil    DateTime?      @db.Timestamptz(3)
-  lastLoginAt    DateTime?      @db.Timestamptz(3)
-  deactivatedAt  DateTime?      @db.Timestamptz(3)
+  managerId          String?        @db.Uuid
+  hourlyCost         Decimal?       @db.Decimal(12, 2)
+  mustChangePassword Boolean        @default(true)
+  failedLogins       Int            @default(0)
+  lockedUntil        DateTime?      @db.Timestamptz(3)
+  lastLoginAt        DateTime?      @db.Timestamptz(3)
+  deactivatedAt      DateTime?      @db.Timestamptz(3)
   /// Compte technique d'une intégration (clé d'API) : aucune connexion interactive possible.
-  serviceAccount Boolean        @default(false)
+  serviceAccount     Boolean        @default(false)
   /// Empreinte du jeton de l'abonnement agenda (ICS) personnel.
-  calendarTokenHash String?     @unique @db.Char(64)
-  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+  calendarTokenHash  String?        @unique @db.Char(64)
+  /// Authentification forte TOTP (SEC-01) : secret chiffré AES-256-GCM et empreintes des codes de secours.
+  mfaEnabled         Boolean        @default(false)
+  mfaSecretEnc       String?
+  mfaRecoveryHashes  String[]       @default([])
+  mfaEnabledAt       DateTime?      @db.Timestamptz(3)
+  createdAt          DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @db.Timestamptz(3)
 
   orgUnit      OrgUnit?  @relation("OrgUnitMembers", fields: [orgUnitId], references: [id])
   branch       Branch?   @relation(fields: [branchId], references: [id])
@@ -121,15 +126,16 @@ model User {
 
   roles             UserRole[]
   sessions          Session[]
-  delegationsGiven  Delegation[] @relation("DelegationFrom")
-  delegationsTaken  Delegation[] @relation("DelegationTo")
-  ownedDossiers     Dossier[]    @relation("DossierOwner")
-  createdDossiers   Dossier[]    @relation("DossierCreator")
-  qualifiedDossiers Dossier[]    @relation("DossierQualifier")
+  delegationsGiven  Delegation[]             @relation("DelegationFrom")
+  delegationsTaken  Delegation[]             @relation("DelegationTo")
+  ownedDossiers     Dossier[]                @relation("DossierOwner")
+  createdDossiers   Dossier[]                @relation("DossierCreator")
+  stateChanges      DossierStateHistory[]    @relation("DossierStateActor")
+  qualifiedDossiers Dossier[]                @relation("DossierQualifier")
   initiatedOrigins  DossierOrigin[]
   responsibleSteps  DossierStep[]
-  assignments       Assignment[] @relation("AssignmentUser")
-  assignedByMe      Assignment[] @relation("AssignmentAssigner")
+  assignments       Assignment[]             @relation("AssignmentUser")
+  assignedByMe      Assignment[]             @relation("AssignmentAssigner")
   decisions         StepDecision[]
   checkedItems      DossierChecklistItem[]
   notifications     Notification[]
@@ -146,21 +152,44 @@ model User {
   observationsVerified  Observation[]     @relation("ObservationVerifier")
   observationsClosed    Observation[]     @relation("ObservationCloser")
 
-  budgetLinesUpdated    BudgetLine[]      @relation("BudgetLineUpdater")
-  costEntriesCreated    CostEntry[]       @relation("CostCreator")
-  costEntriesCancelled  CostEntry[]       @relation("CostCanceller")
-  timeEntries           TimeEntry[]       @relation("TimeWorker")
-  timeEntriesCreated    TimeEntry[]       @relation("TimeCreator")
-  timeEntriesCancelled  TimeEntry[]       @relation("TimeCanceller")
-  invoicesCreated       Invoice[]         @relation("InvoiceCreator")
-  invoicesCancelled     Invoice[]         @relation("InvoiceCanceller")
-  paymentsRecorded      Payment[]         @relation("PaymentRecorder")
-  paymentsCancelled     Payment[]         @relation("PaymentCanceller")
+  budgetLinesUpdated   BudgetLine[] @relation("BudgetLineUpdater")
+  costEntriesCreated   CostEntry[]  @relation("CostCreator")
+  costEntriesCancelled CostEntry[]  @relation("CostCanceller")
+  timeEntries          TimeEntry[]  @relation("TimeWorker")
+  timeEntriesCreated   TimeEntry[]  @relation("TimeCreator")
+  timeEntriesCancelled TimeEntry[]  @relation("TimeCanceller")
+  invoicesCreated      Invoice[]    @relation("InvoiceCreator")
+  invoicesCancelled    Invoice[]    @relation("InvoiceCanceller")
+  paymentsRecorded     Payment[]    @relation("PaymentRecorder")
+  paymentsCancelled    Payment[]    @relation("PaymentCanceller")
 
-  landObjectsCreated    LandObject[]          @relation("LandObjectCreator")
-  landObjectsArchived   LandObject[]          @relation("LandObjectArchiver")
-  geometryVersions      LandGeometryVersion[] @relation("GeometryVersionCreator")
-  landLinks             DossierLandObject[]   @relation("LandLinkCreator")
+  landObjectsCreated  LandObject[]          @relation("LandObjectCreator")
+  landObjectsArchived LandObject[]          @relation("LandObjectArchiver")
+  geometryVersions    LandGeometryVersion[] @relation("GeometryVersionCreator")
+  landLinks           DossierLandObject[]   @relation("LandLinkCreator")
+
+  partiesCreated            Party[]                  @relation("PartyCreator")
+  partyRolesAdded           DossierParty[]           @relation("DossierPartyAdder")
+  partyRolesRemoved         DossierParty[]           @relation("DossierPartyRemover")
+  partyProofsVerified       PartyProof[]             @relation("PartyProofVerifier")
+  partyProofsCreated        PartyProof[]             @relation("PartyProofCreator")
+  milestonesCreated         ExternalMilestone[]      @relation("MilestoneCreator")
+  milestoneEvents           ExternalMilestoneEvent[] @relation("MilestoneEventActor")
+  transmittalsReceived      Transmittal[]            @relation("TransmittalRecipient")
+  transmittalsIssued        Transmittal[]            @relation("TransmittalIssuer")
+  transmittalsCreated       Transmittal[]            @relation("TransmittalCreator")
+  physicalFilesCreated      PhysicalFile[]           @relation("PhysicalFileCreator")
+  physicalLoansBorrowed     PhysicalLoan[]           @relation("PhysicalLoanBorrower")
+  physicalLoansLent         PhysicalLoan[]           @relation("PhysicalLoanLender")
+  physicalLoansReturned     PhysicalLoan[]           @relation("PhysicalLoanReturner")
+  mailAssigned              MailItem[]               @relation("MailAssignee")
+  mailCreated               MailItem[]               @relation("MailCreator")
+  mailAttachments           MailAttachment[]         @relation("MailAttachmentUploader")
+  boundarySurveys           BoundarySurvey[]         @relation("BoundarySurveyor")
+  boundarySurveysCreated    BoundarySurvey[]         @relation("BoundaryCreator")
+  boundaryAttachments       BoundaryAttachment[]     @relation("BoundaryAttachmentAdder")
+  transmittalReservesLifted TransmittalReserve[]     @relation("TransmittalReserveLifter")
+  archivePackagesSealed     ArchivePackage[]         @relation("ArchivePackageSealer")
 
   @@index([managerId])
   @@index([orgUnitId])
@@ -264,24 +293,25 @@ enum ClientType {
 }
 
 model Client {
-  id          String     @id @default(uuid()) @db.Uuid
-  code        String     @unique @db.VarChar(20)
-  type        ClientType
-  name        String
-  firstName   String?
-  idDocument  String?
-  taxNumber   String?
-  phone       String?
-  email       String?
-  address     String?
-  city        String?
-  notes       String?
-  deactivatedAt DateTime? @db.Timestamptz(3)
-  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime   @updatedAt @db.Timestamptz(3)
+  id            String     @id @default(uuid()) @db.Uuid
+  code          String     @unique @db.VarChar(20)
+  type          ClientType
+  name          String
+  firstName     String?
+  idDocument    String?
+  taxNumber     String?
+  phone         String?
+  email         String?
+  address       String?
+  city          String?
+  notes         String?
+  deactivatedAt DateTime?  @db.Timestamptz(3)
+  createdAt     DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @db.Timestamptz(3)
 
   dossiers Dossier[]
   invoices Invoice[]
+  parties  Party[]
 
   @@index([name])
   @@map("clients")
@@ -323,19 +353,21 @@ model Referrer {
 
 /// Type de prestation (bornage, morcellement, lotissement, levé topographique…).
 model ServiceType {
-  id                 String    @id @default(uuid()) @db.Uuid
-  code               String    @unique @db.VarChar(20)
-  name               String
-  description        String?
-  defaultSlaDays     Int?
-  workflowTemplateId String?   @db.Uuid
+  id                         String   @id @default(uuid()) @db.Uuid
+  code                       String   @unique @db.VarChar(20)
+  /// Code court du type dans la numérotation ARC (ex. MOR, FUS, IMM, COP, CDL).
+  refCode                    String?  @db.VarChar(6)
+  name                       String
+  description                String?
+  defaultSlaDays             Int?
+  workflowTemplateId         String?  @db.Uuid
   /// Classes documentaires exigées pour la clôture (RM-012), par code.
   requiredDocumentClassCodes String[] @default([])
-  active             Boolean   @default(true)
-  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime  @updatedAt @db.Timestamptz(3)
+  active                     Boolean  @default(true)
+  createdAt                  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt                  DateTime @updatedAt @db.Timestamptz(3)
 
-  workflowTemplate  WorkflowTemplate? @relation(fields: [workflowTemplateId], references: [id])
+  workflowTemplate  WorkflowTemplate?      @relation(fields: [workflowTemplateId], references: [id])
   checklistItems    ServiceChecklistItem[]
   dossiers          Dossier[]
   controlChecklists ControlChecklist[]
@@ -377,6 +409,36 @@ enum DossierStatus {
   ANNULE
 }
 
+/// États du dossier du CDC ARCHIVA v2.2 (§6.2, §32.1) : codes E01 à E25. Le statut (DossierStatus) en est la
+/// lecture synthétique conservée pour le pilotage.
+enum DossierState {
+  CREE // E01 Créé (brouillon)
+  RECU // E02 Reçu (complet)
+  INCOMPLET // E03 Incomplet
+  EN_AFFECTATION // E04 En cours d'affectation
+  AFFECTE // E05 Affecté
+  EN_TRAITEMENT // E06 En traitement
+  EN_ATTENTE // E07 En attente (motif obligatoire)
+  CONTROLE_QUALITE // E08 Contrôle qualité
+  CORRECTION_DEMANDEE // E09 Correction demandée
+  CORRIGE // E10 Corrigé
+  VALIDE // E11 Validé
+  ATTENTE_SIGNATURE // E12 En attente de signature
+  SIGNE // E13 Signé
+  PRET_A_LIVRER // E14 Prêt à être livré
+  LIVRE // E15 Livré
+  ARCHIVE // E16 Archivé
+  SUSPENDU // E17 Suspendu
+  REJETE // E18 Rejeté
+  ANNULE // E19 Annulé / abandonné
+  REOUVERT // E20 Réouvert
+  ATTENTE_TIERS // E21 En attente d'un tiers
+  LITIGE // E22 Opposition / litige
+  ACCOMPAGNEMENT // E23 Livré, accompagnement en cours
+  EN_GARANTIE // E24 En garantie
+  CLOS // E25 Clos
+}
+
 enum Priority {
   BASSE
   NORMALE
@@ -396,72 +458,95 @@ enum OriginCode {
 
 /// DOSSIER : objet métier central (vue 360°).
 model Dossier {
-  id                 String        @id @default(uuid()) @db.Uuid
-  /// Identifiant unique non ambigu : SIG-{BRANCHE}-{AAAA}-{NNNNN} (CA-01).
-  reference          String        @unique @db.VarChar(40)
-  title              String
-  description        String?
-  status             DossierStatus @default(EN_QUALIFICATION)
-  priority           Priority      @default(NORMALE)
-  urgent             Boolean       @default(false)
-  clientId           String        @db.Uuid
-  serviceTypeId      String        @db.Uuid
-  branchId           String        @db.Uuid
-  orgUnitId          String        @db.Uuid
-  ownerId            String        @db.Uuid
-  createdById        String        @db.Uuid
+  id              String        @id @default(uuid()) @db.Uuid
+  /// Identifiant unique, jamais réutilisé : ARC-{CABINET}-{TYPE}-{AAAA}-{NNNNN} (CDC v2.2 §7.3) ;
+  /// les dossiers antérieurs conservent leur référence SIG-{AGENCE}-{AAAA}-{NNNNN}.
+  reference       String        @unique @db.VarChar(40)
+  title           String
+  description     String?
+  status          DossierStatus @default(EN_QUALIFICATION)
+  /// État du CDC v2.2 (E01 à E25) ; toute transition est tracée dans dossier_state_history.
+  state           DossierState  @default(CREE)
+  stateChangedAt  DateTime      @default(now()) @db.Timestamptz(3)
+  stateReasonCode String?       @db.VarChar(80)
+  stateReason     String?
+  /// État à retrouver à la levée d'une attente, d'une suspension, d'une attente de tiers ou d'un litige.
+  resumeState     DossierState?
+  /// Réouverture d'un dossier archivé : nouvelle instance liée à l'originale (EF-WF-05).
+  reopenedFromId  String?       @db.Uuid
+  finalizedAt     DateTime?     @db.Timestamptz(3)
+  archivedAt      DateTime?     @db.Timestamptz(3)
+  priority        Priority      @default(NORMALE)
+  urgent          Boolean       @default(false)
+  clientId        String        @db.Uuid
+  serviceTypeId   String        @db.Uuid
+  branchId        String        @db.Uuid
+  orgUnitId       String        @db.Uuid
+  ownerId         String        @db.Uuid
+  createdById     String        @db.Uuid
 
   // Localisation administrative & foncière (préparation L6 SIG)
-  landReference      String?       @db.VarChar(80)
-  region             String?
-  department         String?
-  district           String?
-  locality           String?
-  latitude           Decimal?      @db.Decimal(10, 7)
-  longitude          Decimal?      @db.Decimal(10, 7)
-  areaSqm            Decimal?      @db.Decimal(14, 2)
+  landReference String?  @db.VarChar(80)
+  region        String?
+  department    String?
+  district      String?
+  locality      String?
+  latitude      Decimal? @db.Decimal(10, 7)
+  longitude     Decimal? @db.Decimal(10, 7)
+  areaSqm       Decimal? @db.Decimal(14, 2)
 
-  estimatedCost      Decimal?      @db.Decimal(14, 2)
+  estimatedCost      Decimal?  @db.Decimal(14, 2)
   estimatedDelayDays Int?
-  quotedPrice        Decimal?      @db.Decimal(14, 2)
-  dueAt              DateTime?     @db.Timestamptz(3)
+  quotedPrice        Decimal?  @db.Decimal(14, 2)
+  dueAt              DateTime? @db.Timestamptz(3)
 
-  qualifiedAt        DateTime?     @db.Timestamptz(3)
-  qualifiedById      String?       @db.Uuid
-  closedAt           DateTime?     @db.Timestamptz(3)
-  cancelledAt        DateTime?     @db.Timestamptz(3)
-  cancelReason       String?
-  reopenCount        Int           @default(0)
-  lastActivityAt     DateTime      @default(now()) @db.Timestamptz(3)
+  qualifiedAt    DateTime? @db.Timestamptz(3)
+  qualifiedById  String?   @db.Uuid
+  closedAt       DateTime? @db.Timestamptz(3)
+  cancelledAt    DateTime? @db.Timestamptz(3)
+  cancelReason   String?
+  reopenCount    Int       @default(0)
+  lastActivityAt DateTime  @default(now()) @db.Timestamptz(3)
   /// Verrouillage optimiste.
-  version            Int           @default(1)
-  createdAt          DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
 
-  client      Client      @relation(fields: [clientId], references: [id])
-  serviceType ServiceType @relation(fields: [serviceTypeId], references: [id])
-  branch      Branch      @relation(fields: [branchId], references: [id])
-  orgUnit     OrgUnit     @relation(fields: [orgUnitId], references: [id])
-  owner       User        @relation("DossierOwner", fields: [ownerId], references: [id])
-  createdBy   User        @relation("DossierCreator", fields: [createdById], references: [id])
-  qualifiedBy User?       @relation("DossierQualifier", fields: [qualifiedById], references: [id])
+  client       Client                @relation(fields: [clientId], references: [id])
+  serviceType  ServiceType           @relation(fields: [serviceTypeId], references: [id])
+  branch       Branch                @relation(fields: [branchId], references: [id])
+  orgUnit      OrgUnit               @relation(fields: [orgUnitId], references: [id])
+  owner        User                  @relation("DossierOwner", fields: [ownerId], references: [id])
+  createdBy    User                  @relation("DossierCreator", fields: [createdById], references: [id])
+  qualifiedBy  User?                 @relation("DossierQualifier", fields: [qualifiedById], references: [id])
+  reopenedFrom Dossier?              @relation("DossierReopen", fields: [reopenedFromId], references: [id])
+  reopenings   Dossier[]             @relation("DossierReopen")
+  stateHistory DossierStateHistory[]
 
-  origin      DossierOrigin?
-  checklist   DossierChecklistItem[]
-  steps       DossierStep[]
-  assignments Assignment[]
-  decisions    StepDecision[]
-  escalations  Escalation[]
-  documents    Document[]
-  controls     Control[]
-  observations Observation[]
-  budgetLines  BudgetLine[]
-  costEntries  CostEntry[]
-  timeEntries  TimeEntry[]
-  invoices     Invoice[]
-  landObjects  DossierLandObject[]
+  origin          DossierOrigin?
+  checklist       DossierChecklistItem[]
+  steps           DossierStep[]
+  assignments     Assignment[]
+  decisions       StepDecision[]
+  escalations     Escalation[]
+  documents       Document[]
+  controls        Control[]
+  observations    Observation[]
+  budgetLines     BudgetLine[]
+  costEntries     CostEntry[]
+  timeEntries     TimeEntry[]
+  invoices        Invoice[]
+  landObjects     DossierLandObject[]
+  parties         DossierParty[]
+  milestones      ExternalMilestone[]
+  transmittals    Transmittal[]
+  physicalFiles   PhysicalFile[]
+  boundarySurveys BoundarySurvey[]
+  mailItems       MailItem[]
+  archivePackage  ArchivePackage?
 
   @@index([status])
+  @@index([state])
   @@index([branchId])
   @@index([orgUnitId])
   @@index([ownerId])
@@ -501,7 +586,39 @@ model DossierOrigin {
   @@map("dossier_origins")
 }
 
-/// Compteur atomique des références par succursale et par année.
+/// Historique des états du dossier (EF-WF-02) : chaque passage, même automatique, avec son auteur et son motif.
+model DossierStateHistory {
+  id         String        @id @default(uuid()) @db.Uuid
+  dossierId  String        @db.Uuid
+  fromState  DossierState?
+  toState    DossierState
+  /// Auteur ; null pour un passage décidé par le système.
+  actorId    String?       @db.Uuid
+  reasonCode String?       @db.VarChar(80)
+  reason     String?
+  /// Passage déduit du circuit (affectation, contrôle, signature…) plutôt que demandé explicitement.
+  automatic  Boolean       @default(false)
+  /// Passage propre au circuit du type de dossier, hors du tableau de référence §6.2 (§6.1 : circuit adaptable).
+  outOfTable Boolean       @default(false)
+  occurredAt DateTime      @default(now()) @db.Timestamptz(3)
+
+  dossier Dossier @relation(fields: [dossierId], references: [id])
+  actor   User?   @relation("DossierStateActor", fields: [actorId], references: [id])
+
+  @@index([dossierId, occurredAt])
+  @@index([toState, occurredAt])
+  @@map("dossier_state_history")
+}
+
+/// Compteur atomique des références ARC (clé : « DOSSIER:{AAAA} », ou « DOSSIER:ALL » sans remise à zéro annuelle).
+model ReferenceSequence {
+  key       String @id @db.VarChar(60)
+  lastValue Int    @default(0)
+
+  @@map("reference_sequences")
+}
+
+/// Compteur atomique des anciennes références SIG par succursale et par année (dossiers antérieurs au CDC v2.2).
 model DossierSequence {
   branchId  String @db.Uuid
   year      Int
@@ -551,17 +668,17 @@ model WorkflowTemplate {
 }
 
 model WorkflowStepTemplate {
-  id                   String  @id @default(uuid()) @db.Uuid
-  templateId           String  @db.Uuid
-  position             Int
-  code                 String  @db.VarChar(30)
-  name                 String
-  description          String?
-  slaHours             Int?
-  requiresControl      Boolean @default(false)
-  requiresValidation   Boolean @default(false)
+  id                  String  @id @default(uuid()) @db.Uuid
+  templateId          String  @db.Uuid
+  position            Int
+  code                String  @db.VarChar(30)
+  name                String
+  description         String?
+  slaHours            Int?
+  requiresControl     Boolean @default(false)
+  requiresValidation  Boolean @default(false)
   /// PN-04 : l'exécutant ne peut pas contrôler / valider son propre travail.
-  segregationOfDuties  Boolean @default(true)
+  segregationOfDuties Boolean @default(true)
 
   template WorkflowTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
   steps    DossierStep[]
@@ -639,43 +756,43 @@ enum AssignmentStatus {
 /// ASSIGNMENT : affectation et responsabilité, avec tous les horodatages du §9.1.
 /// Une réaffectation clôt l'affectation (active=false) et en crée une nouvelle (RM-005).
 model Assignment {
-  id              String           @id @default(uuid()) @db.Uuid
-  dossierId       String           @db.Uuid
-  stepId          String           @db.Uuid
-  userId          String           @db.Uuid
-  role            AssignmentRole
-  status          AssignmentStatus @default(OUVERT)
-  active          Boolean          @default(true)
-  assignedById    String           @db.Uuid
-  instructions    String?
-  statusReason    String?
-  correctionCycles Int             @default(0)
-  replacesId      String?          @unique @db.Uuid
-  endReason       String?
+  id               String           @id @default(uuid()) @db.Uuid
+  dossierId        String           @db.Uuid
+  stepId           String           @db.Uuid
+  userId           String           @db.Uuid
+  role             AssignmentRole
+  status           AssignmentStatus @default(OUVERT)
+  active           Boolean          @default(true)
+  assignedById     String           @db.Uuid
+  instructions     String?
+  statusReason     String?
+  correctionCycles Int              @default(0)
+  replacesId       String?          @unique @db.Uuid
+  endReason        String?
 
-  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
-  receivedAt      DateTime? @db.Timestamptz(3)
-  acknowledgedAt  DateTime? @db.Timestamptz(3)
-  startedAt       DateTime? @db.Timestamptz(3)
-  pausedAt        DateTime? @db.Timestamptz(3)
-  resumedAt       DateTime? @db.Timestamptz(3)
-  submittedAt     DateTime? @db.Timestamptz(3)
-  controlledAt    DateTime? @db.Timestamptz(3)
-  returnedAt      DateTime? @db.Timestamptz(3)
-  correctedAt     DateTime? @db.Timestamptz(3)
-  validatedAt     DateTime? @db.Timestamptz(3)
-  completedAt     DateTime? @db.Timestamptz(3)
-  endedAt         DateTime? @db.Timestamptz(3)
-  dueAt           DateTime? @db.Timestamptz(3)
-  lastActivityAt  DateTime  @default(now()) @db.Timestamptz(3)
-  version         Int       @default(1)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  receivedAt     DateTime? @db.Timestamptz(3)
+  acknowledgedAt DateTime? @db.Timestamptz(3)
+  startedAt      DateTime? @db.Timestamptz(3)
+  pausedAt       DateTime? @db.Timestamptz(3)
+  resumedAt      DateTime? @db.Timestamptz(3)
+  submittedAt    DateTime? @db.Timestamptz(3)
+  controlledAt   DateTime? @db.Timestamptz(3)
+  returnedAt     DateTime? @db.Timestamptz(3)
+  correctedAt    DateTime? @db.Timestamptz(3)
+  validatedAt    DateTime? @db.Timestamptz(3)
+  completedAt    DateTime? @db.Timestamptz(3)
+  endedAt        DateTime? @db.Timestamptz(3)
+  dueAt          DateTime? @db.Timestamptz(3)
+  lastActivityAt DateTime  @default(now()) @db.Timestamptz(3)
+  version        Int       @default(1)
 
-  dossier    Dossier     @relation(fields: [dossierId], references: [id])
-  step       DossierStep @relation(fields: [stepId], references: [id])
-  user       User        @relation("AssignmentUser", fields: [userId], references: [id])
-  assignedBy User        @relation("AssignmentAssigner", fields: [assignedById], references: [id])
-  replaces   Assignment? @relation("AssignmentReplacement", fields: [replacesId], references: [id])
-  replacedBy Assignment? @relation("AssignmentReplacement")
+  dossier       Dossier         @relation(fields: [dossierId], references: [id])
+  step          DossierStep     @relation(fields: [stepId], references: [id])
+  user          User            @relation("AssignmentUser", fields: [userId], references: [id])
+  assignedBy    User            @relation("AssignmentAssigner", fields: [assignedById], references: [id])
+  replaces      Assignment?     @relation("AssignmentReplacement", fields: [replacesId], references: [id])
+  replacedBy    Assignment?     @relation("AssignmentReplacement")
   statusHistory StatusHistory[]
   escalations   Escalation[]
   controls      Control[]
@@ -807,14 +924,14 @@ model Document {
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
 
-  dossier    Dossier          @relation(fields: [dossierId], references: [id])
-  step       DossierStep?     @relation(fields: [stepId], references: [id])
-  class      DocumentClass    @relation(fields: [classId], references: [id])
-  landObject LandObject?      @relation(fields: [landObjectId], references: [id])
-  createdBy User             @relation("DocumentCreator", fields: [createdById], references: [id])
-  deletedBy User?            @relation("DocumentDeleter", fields: [deletedById], references: [id])
-  versions  DocumentVersion[]
-  aiIndex   AiDocumentIndex?
+  dossier    Dossier           @relation(fields: [dossierId], references: [id])
+  step       DossierStep?      @relation(fields: [stepId], references: [id])
+  class      DocumentClass     @relation(fields: [classId], references: [id])
+  landObject LandObject?       @relation(fields: [landObjectId], references: [id])
+  createdBy  User              @relation("DocumentCreator", fields: [createdById], references: [id])
+  deletedBy  User?             @relation("DocumentDeleter", fields: [deletedById], references: [id])
+  versions   DocumentVersion[]
+  aiIndex    AiDocumentIndex?
 
   @@index([dossierId, deletedAt])
   @@map("documents")
@@ -844,15 +961,23 @@ model DocumentVersion {
   captureLng                Decimal?  @db.Decimal(10, 7)
   captureAccuracyM          Decimal?  @db.Decimal(8, 2)
   capturedAt                DateTime? @db.Timestamptz(3)
+  /// Contrôle PDF/A à l'ingestion ou au versement en archive probante (null = non PDF).
+  pdfACompliant             Boolean?
+  pdfAConformance           String?   @db.VarChar(20)
 
-  document     Document     @relation(fields: [documentId], references: [id])
-  uploadedBy   User         @relation("VersionUploader", fields: [uploadedById], references: [id])
-  validatedBy  User?        @relation("VersionValidator", fields: [validatedById], references: [id])
-  correctionOf Observation? @relation("ObservationCorrectionVersions", fields: [correctionOfObservationId], references: [id])
-  proofFor     Observation[] @relation("ObservationProof")
-  correctedFor Observation[] @relation("ObservationCorrectionVersion")
-  reportFor    Control[]
-  costEntries  CostEntry[]
+  document            Document             @relation(fields: [documentId], references: [id])
+  uploadedBy          User                 @relation("VersionUploader", fields: [uploadedById], references: [id])
+  validatedBy         User?                @relation("VersionValidator", fields: [validatedById], references: [id])
+  correctionOf        Observation?         @relation("ObservationCorrectionVersions", fields: [correctionOfObservationId], references: [id])
+  proofFor            Observation[]        @relation("ObservationProof")
+  correctedFor        Observation[]        @relation("ObservationCorrectionVersion")
+  reportFor           Control[]
+  costEntries         CostEntry[]
+  partyProofs         PartyProof[]
+  milestoneDecisions  ExternalMilestone[]  @relation("MilestoneDecision")
+  transmittalReceipts Transmittal[]        @relation("TransmittalReceipt")
+  boundaryAttachments BoundaryAttachment[]
+  transmittalItems    TransmittalItem[]    @relation("TransmittalItemVersion")
 
   @@unique([documentId, version])
   @@map("document_versions")
@@ -895,21 +1020,21 @@ model ControlChecklistItem {
 
 /// Session de contrôle (cycle 1) ou de contre-contrôle (cycles suivants) sur le travail d'un exécutant.
 model Control {
-  id              String        @id @default(uuid()) @db.Uuid
-  dossierId       String        @db.Uuid
-  stepId          String        @db.Uuid
-  assignmentId    String        @db.Uuid
-  checklistId     String?       @db.Uuid
+  id              String          @id @default(uuid()) @db.Uuid
+  dossierId       String          @db.Uuid
+  stepId          String          @db.Uuid
+  assignmentId    String          @db.Uuid
+  checklistId     String?         @db.Uuid
   cycle           Int
-  controllerId    String        @db.Uuid
-  status          ControlStatus @default(EN_COURS)
+  controllerId    String          @db.Uuid
+  status          ControlStatus   @default(EN_COURS)
   result          DecisionResult?
   comment         String?
-  reportVersionId String?       @db.Uuid
-  decisionId      String?       @unique @db.Uuid
-  startedAt       DateTime      @default(now()) @db.Timestamptz(3)
-  completedAt     DateTime?     @db.Timestamptz(3)
-  cancelledAt     DateTime?     @db.Timestamptz(3)
+  reportVersionId String?         @db.Uuid
+  decisionId      String?         @unique @db.Uuid
+  startedAt       DateTime        @default(now()) @db.Timestamptz(3)
+  completedAt     DateTime?       @db.Timestamptz(3)
+  cancelledAt     DateTime?       @db.Timestamptz(3)
   cancelReason    String?
 
   dossier      Dossier           @relation(fields: [dossierId], references: [id])
@@ -948,53 +1073,53 @@ model ControlItem {
 
 /// Observation / non-conformité (CDC §12) : cycle de vie complet, jamais supprimée.
 model Observation {
-  id                       String            @id @default(uuid()) @db.Uuid
-  dossierId                String            @db.Uuid
-  stepId                   String            @db.Uuid
-  controlId                String            @db.Uuid
-  code                     String            @db.VarChar(40)
-  description              String
-  severity                 Severity
-  location                 String?
-  proofVersionId           String?           @db.Uuid
-  status                   ObservationStatus @default(OUVERTE)
-  raisedById               String            @db.Uuid
-  raisedAt                 DateTime          @default(now()) @db.Timestamptz(3)
+  id             String            @id @default(uuid()) @db.Uuid
+  dossierId      String            @db.Uuid
+  stepId         String            @db.Uuid
+  controlId      String            @db.Uuid
+  code           String            @db.VarChar(40)
+  description    String
+  severity       Severity
+  location       String?
+  proofVersionId String?           @db.Uuid
+  status         ObservationStatus @default(OUVERTE)
+  raisedById     String            @db.Uuid
+  raisedAt       DateTime          @default(now()) @db.Timestamptz(3)
 
   // Action corrective
-  correctionResponsibleId  String?           @db.Uuid
-  correctionDueAt          DateTime?         @db.Timestamptz(3)
-  correctionAction         String?
-  correctedAt              DateTime?         @db.Timestamptz(3)
-  correctedById            String?           @db.Uuid
-  correctionVersionId      String?           @db.Uuid
+  correctionResponsibleId String?   @db.Uuid
+  correctionDueAt         DateTime? @db.Timestamptz(3)
+  correctionAction        String?
+  correctedAt             DateTime? @db.Timestamptz(3)
+  correctedById           String?   @db.Uuid
+  correctionVersionId     String?   @db.Uuid
 
   // Contre-contrôle
-  verifiedAt               DateTime?         @db.Timestamptz(3)
-  verifiedById             String?           @db.Uuid
-  verificationResult       DecisionResult?
-  verificationComment      String?
-  verificationControlId    String?           @db.Uuid
+  verifiedAt            DateTime?       @db.Timestamptz(3)
+  verifiedById          String?         @db.Uuid
+  verificationResult    DecisionResult?
+  verificationComment   String?
+  verificationControlId String?         @db.Uuid
 
   // Clôture
-  closedAt                 DateTime?         @db.Timestamptz(3)
-  closedById               String?           @db.Uuid
-  closeReason              String?
-  reopenCount              Int               @default(0)
-  updatedAt                DateTime          @updatedAt @db.Timestamptz(3)
+  closedAt    DateTime? @db.Timestamptz(3)
+  closedById  String?   @db.Uuid
+  closeReason String?
+  reopenCount Int       @default(0)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
 
-  dossier               Dossier          @relation(fields: [dossierId], references: [id])
-  step                  DossierStep      @relation(fields: [stepId], references: [id])
-  control               Control          @relation("ControlObservations", fields: [controlId], references: [id])
-  verificationControl   Control?         @relation("ControlVerifications", fields: [verificationControlId], references: [id])
-  proof                 DocumentVersion? @relation("ObservationProof", fields: [proofVersionId], references: [id])
-  correctionVersion     DocumentVersion? @relation("ObservationCorrectionVersion", fields: [correctionVersionId], references: [id])
+  dossier               Dossier           @relation(fields: [dossierId], references: [id])
+  step                  DossierStep       @relation(fields: [stepId], references: [id])
+  control               Control           @relation("ControlObservations", fields: [controlId], references: [id])
+  verificationControl   Control?          @relation("ControlVerifications", fields: [verificationControlId], references: [id])
+  proof                 DocumentVersion?  @relation("ObservationProof", fields: [proofVersionId], references: [id])
+  correctionVersion     DocumentVersion?  @relation("ObservationCorrectionVersion", fields: [correctionVersionId], references: [id])
   correctionVersions    DocumentVersion[] @relation("ObservationCorrectionVersions")
-  raisedBy              User             @relation("ObservationRaiser", fields: [raisedById], references: [id])
-  correctionResponsible User?            @relation("ObservationCorrector", fields: [correctionResponsibleId], references: [id])
-  correctedBy           User?            @relation("ObservationCorrectedBy", fields: [correctedById], references: [id])
-  verifiedBy            User?            @relation("ObservationVerifier", fields: [verifiedById], references: [id])
-  closedBy              User?            @relation("ObservationCloser", fields: [closedById], references: [id])
+  raisedBy              User              @relation("ObservationRaiser", fields: [raisedById], references: [id])
+  correctionResponsible User?             @relation("ObservationCorrector", fields: [correctionResponsibleId], references: [id])
+  correctedBy           User?             @relation("ObservationCorrectedBy", fields: [correctedById], references: [id])
+  verifiedBy            User?             @relation("ObservationVerifier", fields: [verifiedById], references: [id])
+  closedBy              User?             @relation("ObservationCloser", fields: [closedById], references: [id])
 
   @@unique([dossierId, code])
   @@index([stepId, status])
@@ -1376,39 +1501,72 @@ enum MapLayerType {
   GEOJSON
 }
 
-/// PROPERTY / PARCEL : objet foncier référencé par un ou plusieurs dossiers.
+/// Nature foncière d'une parcelle (CDC v2.2 EF-FO-01).
+enum ParcelNature {
+  URBAINE
+  PERIURBAINE
+  RURALE
+}
+
+/// PROPERTY / PARCEL : objet foncier référencé par un ou plusieurs dossiers ; fiche parcelle du CDC v2.2 (EF-FO-01).
 /// La géométrie courante est en PostGIS (WGS 84) ; chaque modification crée une version.
 model LandObject {
-  id              String         @id @default(uuid()) @db.Uuid
-  reference       String         @db.VarChar(80)
-  type            LandObjectType @default(PARCELLE)
-  name            String?
-  region          String?
-  department      String?
-  district        String?
-  locality        String?
-  declaredAreaSqm Decimal?       @db.Decimal(14, 2)
-  computedAreaSqm Decimal?       @db.Decimal(14, 2)
-  perimeterM      Decimal?       @db.Decimal(12, 2)
-  centroidLat     Decimal?       @db.Decimal(10, 7)
-  centroidLng     Decimal?       @db.Decimal(10, 7)
-  geom            Unsupported("geometry(Geometry, 4326)")?
-  currentVersion  Int            @default(0)
-  notes           String?
-  createdById     String         @db.Uuid
-  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
-  archivedAt      DateTime?      @db.Timestamptz(3)
-  archivedById    String?        @db.Uuid
-  archiveReason   String?
+  id               String                                   @id @default(uuid()) @db.Uuid
+  /// Identifiant ARCHIVA unique de la fiche (PAR-AAAA-NNNNNN), jamais réutilisé.
+  archivaId        String?                                  @unique @db.VarChar(40)
+  reference        String                                   @db.VarChar(80)
+  type             LandObjectType                           @default(PARCELLE)
+  name             String?
+  // Références officielles (EF-FO-01)
+  titleNumber      String?                                  @db.VarChar(60)
+  acdNumber        String?                                  @db.VarChar(60)
+  landCertificate  String?                                  @db.VarChar(60)
+  allocationLetter String?                                  @db.VarChar(80)
+  blockNumber      String?                                  @db.VarChar(30)
+  lotNumber        String?                                  @db.VarChar(30)
+  cadastralRef     String?                                  @db.VarChar(80)
+  nature           ParcelNature?
+  /// Situation juridique déclarée (texte libre : titre définitif, ACD en cours, droits coutumiers…).
+  legalStatus      String?
+  /// Système de coordonnées de levé (ex. EPSG:32630, UTM zone 30N) ; la géométrie stockée reste en WGS 84.
+  sourceCrs        String?                                  @db.VarChar(30)
+  /// Parcelle mère (lots issus d'un morcellement ou d'un lotissement).
+  parentId         String?                                  @db.Uuid
+  region           String?
+  department       String?
+  district         String?
+  locality         String?
+  declaredAreaSqm  Decimal?                                 @db.Decimal(14, 2)
+  computedAreaSqm  Decimal?                                 @db.Decimal(14, 2)
+  perimeterM       Decimal?                                 @db.Decimal(12, 2)
+  centroidLat      Decimal?                                 @db.Decimal(10, 7)
+  centroidLng      Decimal?                                 @db.Decimal(10, 7)
+  geom             Unsupported("geometry(Geometry, 4326)")?
+  currentVersion   Int                                      @default(0)
+  notes            String?
+  createdById      String                                   @db.Uuid
+  createdAt        DateTime                                 @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime                                 @updatedAt @db.Timestamptz(3)
+  archivedAt       DateTime?                                @db.Timestamptz(3)
+  archivedById     String?                                  @db.Uuid
+  archiveReason    String?
 
-  createdBy  User                  @relation("LandObjectCreator", fields: [createdById], references: [id])
-  archivedBy User?                 @relation("LandObjectArchiver", fields: [archivedById], references: [id])
-  versions   LandGeometryVersion[]
-  dossiers   DossierLandObject[]
-  documents  Document[]
+  createdBy       User                  @relation("LandObjectCreator", fields: [createdById], references: [id])
+  archivedBy      User?                 @relation("LandObjectArchiver", fields: [archivedById], references: [id])
+  versions        LandGeometryVersion[]
+  dossiers        DossierLandObject[]
+  documents       Document[]
+  parent          LandObject?           @relation("LandObjectParent", fields: [parentId], references: [id])
+  children        LandObject[]          @relation("LandObjectParent")
+  parties         DossierParty[]
+  milestones      ExternalMilestone[]
+  boundarySurveys BoundarySurvey[]
 
   @@index([reference])
+  @@index([titleNumber])
+  @@index([acdNumber])
+  @@index([landCertificate])
+  @@index([parentId])
   @@index([archivedAt])
   @@index([geom], map: "land_objects_geom_idx", type: Gist)
   @@map("land_objects")
@@ -1416,18 +1574,18 @@ model LandObject {
 
 /// Historique des géométries (CDC §16) : jamais écrasé.
 model LandGeometryVersion {
-  id           String   @id @default(uuid()) @db.Uuid
-  landObjectId String   @db.Uuid
+  id           String                                   @id @default(uuid()) @db.Uuid
+  landObjectId String                                   @db.Uuid
   version      Int
   geom         Unsupported("geometry(Geometry, 4326)")?
   geojson      Json
-  geometryType String   @db.VarChar(30)
-  areaSqm      Decimal? @db.Decimal(14, 2)
-  perimeterM   Decimal? @db.Decimal(12, 2)
+  geometryType String                                   @db.VarChar(30)
+  areaSqm      Decimal?                                 @db.Decimal(14, 2)
+  perimeterM   Decimal?                                 @db.Decimal(12, 2)
   source       String?
   comment      String?
-  createdById  String   @db.Uuid
-  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  createdById  String                                   @db.Uuid
+  createdAt    DateTime                                 @default(now()) @db.Timestamptz(3)
 
   landObject LandObject @relation(fields: [landObjectId], references: [id])
   createdBy  User       @relation("GeometryVersionCreator", fields: [createdById], references: [id])
@@ -1451,6 +1609,329 @@ model DossierLandObject {
   @@id([dossierId, landObjectId])
   @@index([landObjectId])
   @@map("dossier_land_objects")
+}
+
+/// Rôle d'une partie dans un dossier (CDC v2.2 EF-FO-04).
+enum PartyRole {
+  DEMANDEUR
+  PROPRIETAIRE
+  COINDIVISAIRE
+  AYANT_DROIT
+  USUFRUITIER
+  VENDEUR
+  ACQUEREUR
+  MANDATAIRE
+  OCCUPANT
+  RIVERAIN
+}
+
+/// Nature d'un justificatif d'identité ou de qualité (EF-FO-04).
+enum PartyProofKind {
+  PIECE_IDENTITE
+  ACTE_NOTORIETE
+  JUGEMENT_HEREDITE
+  PROCURATION
+  STATUTS
+  RCCM
+  TITRE_PROPRIETE
+  AUTRE
+}
+
+/// Référentiel des parties (EF-FO-04) : personnes physiques et morales intervenant sur les dossiers et les parcelles,
+/// distinctes du client payeur. Jamais supprimées : désactivation tracée.
+model Party {
+  id            String     @id @default(uuid()) @db.Uuid
+  code          String     @unique @db.VarChar(20)
+  type          ClientType
+  name          String
+  firstName     String?
+  birthDate     DateTime?  @db.Date
+  birthPlace    String?
+  /// Pièce d'identité principale (type et numéro) ou RCCM pour une personne morale.
+  idType        String?    @db.VarChar(40)
+  idNumber      String?    @db.VarChar(60)
+  phone         String?    @db.VarChar(40)
+  email         String?
+  address       String?
+  /// La partie est aussi cliente du cabinet.
+  clientId      String?    @db.Uuid
+  notes         String?
+  createdById   String     @db.Uuid
+  createdAt     DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @db.Timestamptz(3)
+  deactivatedAt DateTime?  @db.Timestamptz(3)
+
+  client      Client?        @relation(fields: [clientId], references: [id])
+  createdBy   User           @relation("PartyCreator", fields: [createdById], references: [id])
+  roles       DossierParty[] @relation("PartyRoles")
+  represented DossierParty[] @relation("PartyRepresented")
+  proofs      PartyProof[]
+
+  @@index([name])
+  @@index([phone])
+  @@index([idNumber])
+  @@map("parties")
+}
+
+/// Rôle d'une partie dans un dossier, éventuellement sur une parcelle précise (riverain, propriétaire d'un lot…).
+/// Le retrait est logique (removedAt) : l'historique des parties reste consultable.
+model DossierParty {
+  id           String    @id @default(uuid()) @db.Uuid
+  dossierId    String    @db.Uuid
+  partyId      String    @db.Uuid
+  role         PartyRole
+  landObjectId String?   @db.Uuid
+  /// Quote-part d'un indivisaire (ex. « 1/3 »), informative.
+  share        String?   @db.VarChar(20)
+  /// Mandataire : partie représentée.
+  representsId String?   @db.Uuid
+  notes        String?
+  addedById    String    @db.Uuid
+  addedAt      DateTime  @default(now()) @db.Timestamptz(3)
+  removedAt    DateTime? @db.Timestamptz(3)
+  removedById  String?   @db.Uuid
+  removeReason String?
+
+  dossier             Dossier           @relation(fields: [dossierId], references: [id])
+  party               Party             @relation("PartyRoles", fields: [partyId], references: [id])
+  landObject          LandObject?       @relation(fields: [landObjectId], references: [id])
+  represents          Party?            @relation("PartyRepresented", fields: [representsId], references: [id])
+  addedBy             User              @relation("DossierPartyAdder", fields: [addedById], references: [id])
+  removedBy           User?             @relation("DossierPartyRemover", fields: [removedById], references: [id])
+  proofs              PartyProof[]
+  boundaryInvitations BoundaryInvitee[]
+
+  @@index([dossierId, removedAt])
+  @@index([partyId])
+  @@index([landObjectId])
+  @@map("dossier_parties")
+}
+
+/// Justificatif d'identité (rattaché à la partie) ou de qualité (rattaché au rôle dans un dossier).
+model PartyProof {
+  id                String         @id @default(uuid()) @db.Uuid
+  partyId           String         @db.Uuid
+  dossierPartyId    String?        @db.Uuid
+  kind              PartyProofKind
+  reference         String?        @db.VarChar(120)
+  issuedAt          DateTime?      @db.Date
+  validUntil        DateTime?      @db.Date
+  /// Pièce numérisée dans la GED du dossier.
+  documentVersionId String?        @db.Uuid
+  verifiedAt        DateTime?      @db.Timestamptz(3)
+  verifiedById      String?        @db.Uuid
+  comment           String?
+  createdById       String         @db.Uuid
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+
+  party           Party            @relation(fields: [partyId], references: [id])
+  dossierParty    DossierParty?    @relation(fields: [dossierPartyId], references: [id])
+  documentVersion DocumentVersion? @relation(fields: [documentVersionId], references: [id])
+  verifiedBy      User?            @relation("PartyProofVerifier", fields: [verifiedById], references: [id])
+  createdBy       User             @relation("PartyProofCreator", fields: [createdById], references: [id])
+
+  @@index([partyId])
+  @@index([dossierPartyId])
+  @@map("party_proofs")
+}
+
+/// Statuts d'un jalon externe (CDC ARCHIVA v2.2 EF-SY-14).
+enum MilestoneStatus {
+  A_DEPOSER
+  DEPOSE
+  EN_INSTRUCTION
+  COMPLEMENT_DEMANDE
+  AVIS_FAVORABLE
+  AVIS_DEFAVORABLE
+  DELIVRE
+  REJETE
+  EN_RECOURS
+  ABANDONNE
+}
+
+/// Jalon externe (§29.4, EF-SY-13 à 15) : démarche suivie auprès d'un organisme extérieur (administration, notaire,
+/// concessionnaire) avec sa propre chronologie. Un jalon bloquant ouvert met le dossier en attente d'un tiers (E21).
+model ExternalMilestone {
+  id                  String          @id @default(uuid()) @db.Uuid
+  dossierId           String          @db.Uuid
+  landObjectId        String?         @db.Uuid
+  /// Code du catalogue normalisé (J-URB-03…), null pour un jalon libre.
+  code                String?         @db.VarChar(20)
+  /// Objet de la démarche : ACD, certificat foncier, titre, permis, raccordement…
+  object              String
+  organization        String
+  service             String?
+  /// Numéro de récépissé ou de dossier chez l'organisme.
+  externalRef         String?         @db.VarChar(120)
+  status              MilestoneStatus @default(A_DEPOSER)
+  blocking            Boolean         @default(true)
+  depositedAt         DateTime?       @db.Timestamptz(3)
+  /// Délai légal ou usuel de réponse (jours calendaires).
+  legalDelayDays      Int?
+  dueAt               DateTime?       @db.Timestamptz(3)
+  /// Versions de pièces déposées (GED du dossier).
+  depositedVersionIds String[]        @db.Uuid
+  decision            String?
+  decisionRef         String?         @db.VarChar(120)
+  decisionAt          DateTime?       @db.Timestamptz(3)
+  decisionVersionId   String?         @db.Uuid
+  notes               String?
+  createdById         String          @db.Uuid
+  createdAt           DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime        @updatedAt @db.Timestamptz(3)
+  /// Statut terminal atteint (délivré, rejeté, abandonné, avis rendu).
+  closedAt            DateTime?       @db.Timestamptz(3)
+
+  dossier         Dossier                  @relation(fields: [dossierId], references: [id])
+  landObject      LandObject?              @relation(fields: [landObjectId], references: [id])
+  decisionVersion DocumentVersion?         @relation("MilestoneDecision", fields: [decisionVersionId], references: [id])
+  createdBy       User                     @relation("MilestoneCreator", fields: [createdById], references: [id])
+  history         ExternalMilestoneEvent[]
+  transmittals    Transmittal[]
+
+  @@index([dossierId, status])
+  @@index([landObjectId])
+  @@map("external_milestones")
+}
+
+/// Chronologie d'un jalon externe : chaque changement de statut, avec son auteur et son commentaire.
+model ExternalMilestoneEvent {
+  id          String           @id @default(uuid()) @db.Uuid
+  milestoneId String           @db.Uuid
+  fromStatus  MilestoneStatus?
+  toStatus    MilestoneStatus
+  comment     String?
+  actorId     String?          @db.Uuid
+  occurredAt  DateTime         @default(now()) @db.Timestamptz(3)
+
+  milestone ExternalMilestone @relation(fields: [milestoneId], references: [id])
+  actor     User?             @relation("MilestoneEventActor", fields: [actorId], references: [id])
+
+  @@index([milestoneId, occurredAt])
+  @@map("external_milestone_events")
+}
+
+/// États du bordereau de transmission (§29.3).
+enum TransmittalStatus {
+  PREPARE
+  EMIS
+  RECU
+  EN_EXAMEN
+  ACCEPTE
+  ACCEPTE_RESERVES
+  REFUSE
+  CLOS
+  ANNULE
+}
+
+enum TransmittalChannel {
+  PLATEFORME
+  LIEN_SECURISE
+  DEPOT_PHYSIQUE
+  COURRIER
+  EMAIL
+}
+
+/// Bordereau de transmission (EF-SY-09 à 12) : preuve de ce qui a été transmis, à qui, quand, et de ce que le
+/// destinataire en a fait. Les pièces sont figées par leurs empreintes à l'émission.
+model Transmittal {
+  id               String             @id @default(uuid()) @db.Uuid
+  /// BT-AAAA-NNNNN.
+  number           String             @unique @db.VarChar(30)
+  dossierId        String             @db.Uuid
+  milestoneId      String?            @db.Uuid
+  /// Type de destinataire (paramètre `transmittal.response_days`) : ADMINISTRATION, NOTAIRE, CLIENT, INTERNE…
+  kind             String             @db.VarChar(30)
+  subject          String
+  recipientName    String
+  recipientOrg     String?
+  recipientEmail   String?
+  /// Destinataire interne au cabinet : il accuse réception et statue lui-même.
+  recipientUserId  String?            @db.Uuid
+  channel          TransmittalChannel @default(DEPOT_PHYSIQUE)
+  status           TransmittalStatus  @default(PREPARE)
+  responseDays     Int?
+  dueAt            DateTime?          @db.Timestamptz(3)
+  issuedAt         DateTime?          @db.Timestamptz(3)
+  issuedById       String?            @db.Uuid
+  receivedAt       DateTime?          @db.Timestamptz(3)
+  /// Preuve de dépôt (EF-SY-11) : numéro de récépissé et pièce numérisée.
+  receiptRef       String?            @db.VarChar(120)
+  receiptVersionId String?            @db.Uuid
+  reviewStartedAt  DateTime?          @db.Timestamptz(3)
+  decidedAt        DateTime?          @db.Timestamptz(3)
+  decisionComment  String?
+  closedAt         DateTime?          @db.Timestamptz(3)
+  cancelledAt      DateTime?          @db.Timestamptz(3)
+  cancelReason     String?
+  /// Bordereau remplacé par celui-ci (nouvelle version après refus).
+  replacesId       String?            @unique @db.Uuid
+  reminderCount    Int                @default(0)
+  lastReminderAt   DateTime?          @db.Timestamptz(3)
+  escalatedAt      DateTime?          @db.Timestamptz(3)
+  /// Code imprimé (QR) permettant de vérifier l'authenticité du bordereau.
+  verificationCode String             @unique @db.VarChar(20)
+  createdById      String             @db.Uuid
+  createdAt        DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @db.Timestamptz(3)
+
+  dossier        Dossier              @relation(fields: [dossierId], references: [id])
+  milestone      ExternalMilestone?   @relation(fields: [milestoneId], references: [id])
+  recipientUser  User?                @relation("TransmittalRecipient", fields: [recipientUserId], references: [id])
+  issuedBy       User?                @relation("TransmittalIssuer", fields: [issuedById], references: [id])
+  createdBy      User                 @relation("TransmittalCreator", fields: [createdById], references: [id])
+  receiptVersion DocumentVersion?     @relation("TransmittalReceipt", fields: [receiptVersionId], references: [id])
+  replaces       Transmittal?         @relation("TransmittalReplacement", fields: [replacesId], references: [id])
+  replacedBy     Transmittal?         @relation("TransmittalReplacement")
+  items          TransmittalItem[]
+  reserves       TransmittalReserve[]
+  mailItems      MailItem[]
+
+  @@index([dossierId, status])
+  @@index([status, dueAt])
+  @@map("transmittals")
+}
+
+/// Pièce d'un bordereau : version précise de la GED, empreinte recopiée à l'émission.
+model TransmittalItem {
+  id                String  @id @default(uuid()) @db.Uuid
+  transmittalId     String  @db.Uuid
+  documentVersionId String  @db.Uuid
+  label             String?
+  sha256            String? @db.Char(64)
+  position          Int     @default(0)
+
+  transmittal     Transmittal     @relation(fields: [transmittalId], references: [id])
+  documentVersion DocumentVersion @relation("TransmittalItemVersion", fields: [documentVersionId], references: [id])
+
+  @@unique([transmittalId, documentVersionId])
+  @@map("transmittal_items")
+}
+
+enum TransmittalReserveStatus {
+  OUVERTE
+  CORRIGEE
+  LEVEE
+}
+
+/// Réserve numérotée d'un bordereau accepté avec réserves (EF-SY-12) : ouverte, corrigée, levée.
+model TransmittalReserve {
+  id            String                   @id @default(uuid()) @db.Uuid
+  transmittalId String                   @db.Uuid
+  number        Int
+  description   String
+  status        TransmittalReserveStatus @default(OUVERTE)
+  createdAt     DateTime                 @default(now()) @db.Timestamptz(3)
+  correctedAt   DateTime?                @db.Timestamptz(3)
+  correction    String?
+  liftedAt      DateTime?                @db.Timestamptz(3)
+  liftedById    String?                  @db.Uuid
+
+  transmittal Transmittal @relation(fields: [transmittalId], references: [id])
+  liftedBy    User?       @relation("TransmittalReserveLifter", fields: [liftedById], references: [id])
+
+  @@unique([transmittalId, number])
+  @@map("transmittal_reserves")
 }
 
 /// Couches cartographiques paramétrables (fonds de plan et superpositions).
@@ -1509,15 +1990,15 @@ model Event {
 /// Index de recherche documentaire : texte extrait de la dernière version et vecteur plein texte
 /// (configuration `sigtaf_fr` : français, sans accents). Alimenté par le service IA, jamais par l'utilisateur.
 model AiDocumentIndex {
-  documentId String                    @id @db.Uuid
-  versionId  String                    @db.Uuid
-  dossierId  String                    @db.Uuid
+  documentId String                   @id @db.Uuid
+  versionId  String                   @db.Uuid
+  dossierId  String                   @db.Uuid
   /// OK, EMPTY (aucun texte, ex. PDF scanné), UNSUPPORTED, FAILED.
-  status     String                    @db.VarChar(20)
-  method     String                    @db.VarChar(20)
+  status     String                   @db.VarChar(20)
+  method     String                   @db.VarChar(20)
   content    String
   tsv        Unsupported("tsvector")?
-  indexedAt  DateTime                  @default(now()) @db.Timestamptz(3)
+  indexedAt  DateTime                 @default(now()) @db.Timestamptz(3)
 
   document Document @relation(fields: [documentId], references: [id])
 
@@ -1619,14 +2100,14 @@ model ApiClient {
 
 /// Rejeu idempotent des requêtes d'écriture (en-tête Idempotency-Key) : synchronisation hors ligne et API.
 model IdempotencyRecord {
-  actorId     String   @db.Uuid
-  key         String   @db.VarChar(100)
-  method      String   @db.VarChar(10)
-  path        String   @db.VarChar(300)
-  bodyHash    String   @db.Char(64)
-  statusCode  Int
-  response    Json?
-  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  actorId    String   @db.Uuid
+  key        String   @db.VarChar(100)
+  method     String   @db.VarChar(10)
+  path       String   @db.VarChar(300)
+  bodyHash   String   @db.Char(64)
+  statusCode Int
+  response   Json?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
   @@id([actorId, key])
   @@index([createdAt])
@@ -1635,19 +2116,19 @@ model IdempotencyRecord {
 
 /// Point de réception d'événements (webhook) : appels signés HMAC, relances automatiques.
 model WebhookEndpoint {
-  id              String    @id @default(uuid()) @db.Uuid
-  name            String
-  url             String
+  id                  String   @id @default(uuid()) @db.Uuid
+  name                String
+  url                 String
   /// Secret de signature, chiffré (AES-256-GCM) avec la clé de données de la plateforme.
-  secretEnc       String
-  events          String[]
-  active          Boolean   @default(true)
+  secretEnc           String
+  events              String[]
+  active              Boolean  @default(true)
   /// Dernier événement du journal déjà pris en compte (curseur).
-  lastSeq         BigInt    @default(0)
-  consecutiveFailures Int   @default(0)
-  createdById     String    @db.Uuid
-  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  lastSeq             BigInt   @default(0)
+  consecutiveFailures Int      @default(0)
+  createdById         String   @db.Uuid
+  createdAt           DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(3)
 
   deliveries WebhookDelivery[]
 
@@ -1674,4 +2155,354 @@ model WebhookDelivery {
   @@unique([endpointId, eventId])
   @@index([status, nextAttemptAt])
   @@map("webhook_deliveries")
+}
+
+// ─── Originaux papier (CDC ARCHIVA v2.2 §9.5, EF-PH-01 à 03) ─────────────────────────────────
+
+enum PhysicalFileStatus {
+  EN_PLACE
+  PRETE
+  EGAREE
+}
+
+/// Chemise papier d'un dossier : étiquette QR et emplacement physique (salle, armoire, étagère, boîte).
+model PhysicalFile {
+  id          String             @id @default(uuid()) @db.Uuid
+  /// Code imprimé sur l'étiquette QR : OR-NNNNNN.
+  code        String             @unique @db.VarChar(30)
+  dossierId   String             @db.Uuid
+  label       String             @db.VarChar(200)
+  room        String?            @db.VarChar(120)
+  cabinet     String?            @db.VarChar(120)
+  shelf       String?            @db.VarChar(120)
+  box         String?            @db.VarChar(120)
+  status      PhysicalFileStatus @default(EN_PLACE)
+  notes       String?
+  lostAt      DateTime?          @db.Timestamptz(3)
+  createdById String             @db.Uuid
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime           @updatedAt @db.Timestamptz(3)
+
+  dossier   Dossier        @relation(fields: [dossierId], references: [id])
+  createdBy User           @relation("PhysicalFileCreator", fields: [createdById], references: [id])
+  loans     PhysicalLoan[]
+
+  @@index([dossierId])
+  @@map("physical_files")
+}
+
+/// Registre de prêt (EF-PH-02) : qui détient l'original, depuis quand, retour prévu ; relancé après l'échéance.
+model PhysicalLoan {
+  id             String    @id @default(uuid()) @db.Uuid
+  fileId         String    @db.Uuid
+  borrowerId     String?   @db.Uuid
+  /// Emprunteur hors plateforme (notaire, guichet, client…).
+  borrowerName   String?   @db.VarChar(200)
+  purpose        String?
+  lentAt         DateTime  @default(now()) @db.Timestamptz(3)
+  dueAt          DateTime  @db.Timestamptz(3)
+  lentById       String    @db.Uuid
+  returnedAt     DateTime? @db.Timestamptz(3)
+  returnedById   String?   @db.Uuid
+  reminderCount  Int       @default(0)
+  lastReminderAt DateTime? @db.Timestamptz(3)
+  escalatedAt    DateTime? @db.Timestamptz(3)
+
+  file       PhysicalFile @relation(fields: [fileId], references: [id])
+  borrower   User?        @relation("PhysicalLoanBorrower", fields: [borrowerId], references: [id])
+  lentBy     User         @relation("PhysicalLoanLender", fields: [lentById], references: [id])
+  returnedBy User?        @relation("PhysicalLoanReturner", fields: [returnedById], references: [id])
+
+  @@index([fileId, returnedAt])
+  @@index([returnedAt, dueAt])
+  @@map("physical_loans")
+}
+
+// ─── Registre du courrier (CDC ARCHIVA v2.2 §15.3) ────────────────────────────────────────────
+
+enum MailDirection {
+  ARRIVEE
+  DEPART
+}
+
+enum MailChannel {
+  POSTE
+  RECOMMANDE
+  MAIN_PROPRE
+  COURSIER
+  EMAIL
+  DEPOT_GUICHET
+  AUTRE
+}
+
+enum MailStatus {
+  A_TRAITER
+  EN_COURS
+  REPONDU
+  ENVOYE
+  CLASSE
+}
+
+/// Courrier arrivée (CA-AAAA-NNNNN) ou départ (CD-AAAA-NNNNN) : numérisation, rattachement à un dossier,
+/// imputation, délai de réponse, bordereau d'envoi et preuve de dépôt.
+model MailItem {
+  id               String        @id @default(uuid()) @db.Uuid
+  number           String        @unique @db.VarChar(30)
+  direction        MailDirection
+  /// Date de réception (arrivée) ou d'envoi (départ).
+  date             DateTime      @db.Timestamptz(3)
+  correspondent    String        @db.VarChar(200)
+  correspondentOrg String?       @db.VarChar(200)
+  subject          String
+  channel          MailChannel   @default(POSTE)
+  /// Référence portée par le courrier (celle de l'expéditeur, ou notre référence pour un départ).
+  externalRef      String?       @db.VarChar(120)
+  dossierId        String?       @db.Uuid
+  assigneeId       String?       @db.Uuid
+  responseRequired Boolean       @default(false)
+  responseDueAt    DateTime?     @db.Timestamptz(3)
+  status           MailStatus    @default(A_TRAITER)
+  /// Départ en réponse à un courrier arrivé.
+  replyToId        String?       @db.Uuid
+  transmittalId    String?       @db.Uuid
+  /// Preuve de dépôt d'un départ : numéro de recommandé, décharge…
+  proofRef         String?       @db.VarChar(120)
+  proofAt          DateTime?     @db.Timestamptz(3)
+  notes            String?
+  confidential     Boolean       @default(false)
+  reminderCount    Int           @default(0)
+  lastReminderAt   DateTime?     @db.Timestamptz(3)
+  closedAt         DateTime?     @db.Timestamptz(3)
+  createdById      String        @db.Uuid
+  createdAt        DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @db.Timestamptz(3)
+
+  dossier          Dossier?          @relation(fields: [dossierId], references: [id])
+  assignee         User?             @relation("MailAssignee", fields: [assigneeId], references: [id])
+  createdBy        User              @relation("MailCreator", fields: [createdById], references: [id])
+  replyTo          MailItem?         @relation("MailReply", fields: [replyToId], references: [id])
+  replies          MailItem[]        @relation("MailReply")
+  transmittal      Transmittal?      @relation(fields: [transmittalId], references: [id])
+  attachments      MailAttachment[]
+  boundaryInvitees BoundaryInvitee[]
+
+  @@index([direction, date])
+  @@index([dossierId])
+  @@index([status, responseDueAt])
+  @@map("mail_items")
+}
+
+enum MailAttachmentKind {
+  SCAN
+  PREUVE
+  AUTRE
+}
+
+model MailAttachment {
+  id           String             @id @default(uuid()) @db.Uuid
+  mailId       String             @db.Uuid
+  kind         MailAttachmentKind @default(SCAN)
+  fileName     String
+  mimeType     String             @db.VarChar(120)
+  size         Int
+  sha256       String             @db.VarChar(64)
+  storageKey   String
+  uploadedById String             @db.Uuid
+  createdAt    DateTime           @default(now()) @db.Timestamptz(3)
+
+  mail       MailItem @relation(fields: [mailId], references: [id])
+  uploadedBy User     @relation("MailAttachmentUploader", fields: [uploadedById], references: [id])
+
+  @@index([mailId])
+  @@map("mail_attachments")
+}
+
+// ─── Bornage contradictoire (CDC ARCHIVA v2.2 §30.4, EF-FO-11 à 13) ─────────────────────────────
+
+enum BoundaryStatus {
+  PREPARATION
+  CONVOQUE
+  SEANCE_TENUE
+  PV_EN_SIGNATURE
+  PV_SIGNE
+  CARENCE
+  CONTESTE
+  CLOS
+  ANNULE
+}
+
+enum ConvocationChannel {
+  COURRIER
+  RECOMMANDE
+  MAIN_PROPRE
+  SMS
+  EMAIL
+}
+
+enum Attendance {
+  PRESENT
+  REPRESENTE
+  ABSENT
+}
+
+enum BoundarySignature {
+  EN_ATTENTE
+  SIGNE
+  REFUS
+  CONTESTE
+}
+
+/// Séance de bornage contradictoire d'une parcelle : convocation, séance, procès-verbal, suites.
+/// Une carence ouvre une nouvelle séance (round + 1) liée à la précédente.
+model BoundarySurvey {
+  id               String         @id @default(uuid()) @db.Uuid
+  /// BN-AAAA-NNNNN.
+  number           String         @unique @db.VarChar(30)
+  dossierId        String         @db.Uuid
+  landObjectId     String?        @db.Uuid
+  round            Int            @default(1)
+  previousId       String?        @unique @db.Uuid
+  status           BoundaryStatus @default(PREPARATION)
+  scheduledAt      DateTime?      @db.Timestamptz(3)
+  place            String?
+  /// Délai de prévenance exigé entre la convocation et la séance (jours).
+  noticeDays       Int
+  surveyorId       String?        @db.Uuid
+  convokedAt       DateTime?      @db.Timestamptz(3)
+  heldAt           DateTime?      @db.Timestamptz(3)
+  sessionNotes     String?
+  minutes          String?
+  minutesAt        DateTime?      @db.Timestamptz(3)
+  surveyorSignedAt DateTime?      @db.Timestamptz(3)
+  /// Empreinte du texte du PV au moment de la signature du géomètre : toute signature porte sur ce texte.
+  minutesSha256    String?        @db.VarChar(64)
+  outcomeAt        DateTime?      @db.Timestamptz(3)
+  outcomeNote      String?
+  closedAt         DateTime?      @db.Timestamptz(3)
+  cancelledAt      DateTime?      @db.Timestamptz(3)
+  cancelReason     String?
+  createdById      String         @db.Uuid
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @db.Timestamptz(3)
+
+  dossier     Dossier              @relation(fields: [dossierId], references: [id])
+  landObject  LandObject?          @relation(fields: [landObjectId], references: [id])
+  previous    BoundarySurvey?      @relation("BoundaryRound", fields: [previousId], references: [id])
+  next        BoundarySurvey?      @relation("BoundaryRound")
+  surveyor    User?                @relation("BoundarySurveyor", fields: [surveyorId], references: [id])
+  createdBy   User                 @relation("BoundaryCreator", fields: [createdById], references: [id])
+  invitees    BoundaryInvitee[]
+  markers     BoundaryMarker[]
+  attachments BoundaryAttachment[]
+
+  @@index([dossierId])
+  @@map("boundary_surveys")
+}
+
+/// Partie convoquée (riverain, propriétaire…) : preuve de convocation, présence, signature ou refus.
+model BoundaryInvitee {
+  id                  String              @id @default(uuid()) @db.Uuid
+  surveyId            String              @db.Uuid
+  dossierPartyId      String              @db.Uuid
+  convocationChannel  ConvocationChannel?
+  convokedAt          DateTime?           @db.Timestamptz(3)
+  convocationProof    String?             @db.VarChar(200)
+  /// Convocation inscrite au registre du courrier (départ).
+  mailItemId          String?             @db.Uuid
+  attendance          Attendance?
+  representativeName  String?             @db.VarChar(200)
+  identityChecked     Boolean             @default(false)
+  signature           BoundarySignature   @default(EN_ATTENTE)
+  signMethod          String?             @db.VarChar(20)
+  signedAt            DateTime?           @db.Timestamptz(3)
+  signatureImage      String?
+  signedMinutesSha256 String?             @db.VarChar(64)
+  refusalReason       String?
+  otpHash             String?             @db.VarChar(128)
+  otpExpiresAt        DateTime?           @db.Timestamptz(3)
+  otpAttempts         Int                 @default(0)
+  createdAt           DateTime            @default(now()) @db.Timestamptz(3)
+
+  survey       BoundarySurvey @relation(fields: [surveyId], references: [id])
+  dossierParty DossierParty   @relation(fields: [dossierPartyId], references: [id])
+  mailItem     MailItem?      @relation(fields: [mailItemId], references: [id])
+
+  @@unique([surveyId, dossierPartyId])
+  @@map("boundary_invitees")
+}
+
+/// Borne relevée ou posée lors de la séance.
+model BoundaryMarker {
+  id       String  @id @default(uuid()) @db.Uuid
+  surveyId String  @db.Uuid
+  label    String  @db.VarChar(40)
+  /// POSEE, EXISTANTE, RETROUVEE, DISPARUE.
+  kind     String  @default("POSEE") @db.VarChar(20)
+  lat      Float?
+  lng      Float?
+  notes    String?
+
+  survey BoundarySurvey @relation(fields: [surveyId], references: [id])
+
+  @@map("boundary_markers")
+}
+
+/// Pièces rattachées à la séance (GED) : convocations, photos géolocalisées, feuille de présence, PV signé, PV de carence.
+model BoundaryAttachment {
+  id                String   @id @default(uuid()) @db.Uuid
+  surveyId          String   @db.Uuid
+  documentVersionId String   @db.Uuid
+  /// CONVOCATION, PHOTO, FEUILLE_PRESENCE, PV, PV_CARENCE, PLAN, AUTRE.
+  kind              String   @db.VarChar(30)
+  addedById         String   @db.Uuid
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+
+  survey          BoundarySurvey  @relation(fields: [surveyId], references: [id])
+  documentVersion DocumentVersion @relation(fields: [documentVersionId], references: [id])
+  addedBy         User            @relation("BoundaryAttachmentAdder", fields: [addedById], references: [id])
+
+  @@unique([surveyId, documentVersionId])
+  @@map("boundary_attachments")
+}
+
+// ─── Sécurité & conformité (CDC ARCHIVA v2.2 : ADM-CB-06, archivage probant) ─────────────────
+
+/// Jour férié ou jour chômé du cabinet (Côte d'Ivoire : fêtes légales fixes, mobiles et décrets annuels).
+model Holiday {
+  id        String   @id @default(uuid()) @db.Uuid
+  date      DateTime @unique @db.Date
+  name      String   @db.VarChar(160)
+  /// NATIONAL (fixe ou mobile légal), RELIGIEUX (fête musulmane/décret), CABINET (fermeture interne).
+  category  String   @default("NATIONAL") @db.VarChar(20)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([active, date])
+  @@map("holidays")
+}
+
+/// Bordereau de versement en archive probante (BV-AAAA-NNNNN) : scelle le dossier, toutes ses pièces et empreintes.
+model ArchivePackage {
+  id                 String    @id @default(uuid()) @db.Uuid
+  /// BV-AAAA-NNNNN.
+  number             String    @unique @db.VarChar(30)
+  dossierId          String    @unique @db.Uuid
+  sealedAt           DateTime  @default(now()) @db.Timestamptz(3)
+  sealedById         String?   @db.Uuid
+  retentionYears     Int       @default(30)
+  retentionUntil     DateTime? @db.Timestamptz(3)
+  documentCount      Int       @default(0)
+  pdfCount           Int       @default(0)
+  pdfACompliantCount Int       @default(0)
+  lastEventSeq       BigInt?
+  lastEventHash      String?   @db.Char(64)
+  manifest           Json
+  manifestSha256     String    @db.Char(64)
+  notes              String?
+
+  dossier  Dossier @relation(fields: [dossierId], references: [id])
+  sealedBy User?   @relation("ArchivePackageSealer", fields: [sealedById], references: [id])
+
+  @@map("archive_packages")
 }

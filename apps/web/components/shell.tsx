@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { AlertTriangle, BarChart3, Bell, Building2, MapPinned, Sparkles, ChevronDown, Coins, FolderKanban, KeyRound, LayoutDashboard, LogOut, Map, Menu, Plus, Radar, Search, Settings, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, Archive, BarChart3, Bell, Building2, Mail, MapPinned, Sparkles, ChevronDown, Coins, FolderKanban, KeyRound, LayoutDashboard, LogOut, Map, Menu, Plus, Radar, Search, Settings, ShieldCheck, Users, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -21,6 +21,9 @@ const NAV = [
   { href: '/reporting', label: 'Reporting', icon: BarChart3, permission: 'reporting.view' },
   { href: '/assistant', label: 'Assistant IA', icon: Sparkles, permission: 'ai.use' },
   { href: '/carte', label: 'Carte', icon: Map, permission: 'sig.read' },
+  { href: '/parties', label: 'Parties', icon: Users, permission: 'party.read' },
+  { href: '/courrier', label: 'Courrier', icon: Mail, permission: 'mail.read' },
+  { href: '/originaux', label: 'Originaux', icon: Archive, permission: 'original.read' },
   { href: '/finance', label: 'Finances', icon: Coins, permission: 'finance.read' },
   { href: '/notifications', label: 'Notifications', icon: Bell },
   { href: '/audit', label: 'Audit', icon: ShieldCheck, permission: 'audit.read' },
@@ -135,6 +138,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   </div>
                   <div className="p-1.5 text-sm">
                     <Link href="/account/notifications" className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-slate-50" role="menuitem"><Bell className="h-4 w-4 text-slate-400" /> Préférences de notification</Link>
+                    <Link href="/account/security" className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-slate-50" role="menuitem"><ShieldCheck className="h-4 w-4 text-slate-400" /> Double authentification (MFA)</Link>
                     <Link href="/account/password" className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-slate-50" role="menuitem"><KeyRound className="h-4 w-4 text-slate-400" /> Changer le mot de passe</Link>
                     <button type="button" onClick={logout} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-red-700 hover:bg-red-50" role="menuitem"><LogOut className="h-4 w-4" /> Se déconnecter</button>
                   </div>

@@ -6,6 +6,7 @@ import { KeyRound, Mail, Play, Plus, UserMinus, UserPlus } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useState } from 'react';
 import { BranchesAdmin } from '@/components/branches-admin';
+import { HolidaysAdmin } from '@/components/holidays-admin';
 import { IntegrationsAdmin } from '@/components/integrations-admin';
 import { TempPassword } from '@/components/temp-password';
 import { ThirdPartiesAdmin } from '@/components/third-parties-admin';
@@ -17,8 +18,8 @@ import { costKindLabel, fmtDateTime, relativeTime, severityClass, severityLabel 
 import type { TenantSummary, TenantUsage } from '@/lib/types';
 import type { ControlChecklist, CostCategory, CostKind, DocumentClass, HierarchyLevel, MapLayer, Paged, Ref, Severity, UserPublic } from '@/lib/types';
 
-type Tab = 'users' | 'agences' | 'clients' | 'referentials' | 'settings' | 'monitoring' | 'integrations' | 'abonnement';
-const TABS: Tab[] = ['users', 'agences', 'clients', 'referentials', 'settings', 'monitoring', 'integrations', 'abonnement'];
+type Tab = 'users' | 'agences' | 'clients' | 'referentials' | 'holidays' | 'settings' | 'monitoring' | 'integrations' | 'abonnement';
+const TABS: Tab[] = ['users', 'agences', 'clients', 'referentials', 'holidays', 'settings', 'monitoring', 'integrations', 'abonnement'];
 interface UserRow extends UserPublic { hierarchyLevel: HierarchyLevel; matricule?: string | null; deactivatedAt?: string | null; lastLoginAt?: string | null; orgUnit?: Ref | null; branch?: Ref | null; manager?: { firstName: string; lastName: string } | null; roles: { role: { code: string; name: string } }[] }
 interface Role { id: string; code: string; name: string; description?: string | null; permissions: { permissionCode: string }[]; _count: { users: number } }
 const LEVELS: HierarchyLevel[] = ['EMPLOYE', 'N1', 'N2', 'DIRECTION', 'DG', 'DGG', 'PDG'];
@@ -34,11 +35,12 @@ function Admin() {
   return (
     <>
       <PageHeader title="Administration" subtitle="Référentiels, organisation, rôles, paramètres, surveillance et abonnement du cabinet (M01, M11)" />
-      <Tabs current={tab} onChange={(k) => setTab(k as Tab)} tabs={[{ key: 'users', label: 'Utilisateurs & rôles' }, { key: 'agences', label: 'Agences' }, { key: 'clients', label: 'Clients, partenaires, apporteurs' }, { key: 'referentials', label: 'Prestations & workflows' }, { key: 'settings', label: 'Paramètres' }, { key: 'monitoring', label: 'Surveillance & e-mails' }, { key: 'integrations', label: 'Intégrations' }, { key: 'abonnement', label: 'Abonnement & quotas' }]} />
+      <Tabs current={tab} onChange={(k) => setTab(k as Tab)} tabs={[{ key: 'users', label: 'Utilisateurs & rôles' }, { key: 'agences', label: 'Agences' }, { key: 'clients', label: 'Clients, partenaires, apporteurs' }, { key: 'referentials', label: 'Prestations & workflows' }, { key: 'holidays', label: 'Jours fériés' }, { key: 'settings', label: 'Paramètres' }, { key: 'monitoring', label: 'Surveillance & e-mails' }, { key: 'integrations', label: 'Intégrations' }, { key: 'abonnement', label: 'Abonnement & quotas' }]} />
       {tab === 'users' && <Users />}
       {tab === 'agences' && <BranchesAdmin />}
       {tab === 'clients' && <ThirdPartiesAdmin />}
       {tab === 'referentials' && <Referentials />}
+      {tab === 'holidays' && <HolidaysAdmin />}
       {tab === 'settings' && <Settings />}
       {tab === 'monitoring' && <Monitoring />}
       {tab === 'integrations' && <IntegrationsAdmin />}
@@ -249,11 +251,11 @@ function Settings() {
   const toast = useToast();
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<{ key: string; value: unknown; defaultValue: unknown; description: string; updatedAt?: string | null }[]>('/settings') });
   const save = useMutation({ mutationFn: ({ key, value }: { key: string; value: unknown }) => api(`/settings/${key}`, { method: 'PUT', json: { value } }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); toast.success('Paramètre enregistré'); }, onError: (e) => toast.error(e) });
-  const groups = [['security.', 'Sécurité'], ['monitoring.', 'Seuils de surveillance'], ['escalation.', 'Escalades et relances'], ['workflow.', 'Workflow'], ['documents.', 'GED'], ['quality.', 'Contrôle qualité'], ['closure.', 'Clôture des dossiers'], ['finance.', 'Finances'], ['billing.', 'Facturation'], ['sig.', 'Carte SIG']] as const;
+  const groups = [['security.', 'Sécurité'], ['monitoring.', 'Seuils de surveillance'], ['escalation.', 'Escalades et relances'], ['workflow.', 'Workflow'], ['documents.', 'GED'], ['quality.', 'Contrôle qualité'], ['closure.', 'Clôture des dossiers'], ['archive.', 'Archivage'], ['numbering.', 'Numérotation des dossiers'], ['finance.', 'Finances'], ['billing.', 'Facturation'], ['sig.', 'Carte SIG']] as const;
   return (
     <div className="space-y-6">
       {groups.map(([prefix, title]) => (
-        <Card key={prefix} title={title} padded={false}>
+        <Card key={prefix} title={title} subtitle={prefix === 'numbering.' ? 'Format ARC-[CABINET]-[TYPE]-[AAAA]-[N°] (CDC §7.3). Verrouillée dès qu’un dossier a été numéroté (ADM-CB-08).' : undefined} padded={false}>
           <table className="w-full">
             <thead><tr><th className="th">Paramètre</th><th className="th">Description</th><th className="th w-32">Valeur</th><th className="th w-24">Défaut</th><th className="th">Modifié</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
@@ -266,6 +268,8 @@ function Settings() {
                       <Toggle checked={s.value === true} label={s.key} onChange={(v) => save.mutate({ key: s.key, value: v })} />
                     ) : typeof s.defaultValue === 'number' ? (
                       <input className="input h-8 w-24" type="number" step="any" defaultValue={String(s.value)} onBlur={(e) => e.target.value !== '' && Number(e.target.value) !== s.value && save.mutate({ key: s.key, value: Number(e.target.value) })} aria-label={s.key} />
+                    ) : s.key === 'workflow.wait_reasons' ? (
+                      <textarea className="input w-72 text-xs" rows={6} defaultValue={String(s.value ?? '').split(';').map((v) => v.trim()).filter(Boolean).join('\n')} onBlur={(e) => { const v = e.target.value.split('\n').map((l) => l.trim()).filter(Boolean).join(';'); if (v && v !== s.value) save.mutate({ key: s.key, value: v }); }} aria-label={s.key} title="Un motif par ligne" />
                     ) : s.key === 'quality.blocking_severity' ? (
                       <select className="input h-8 w-32" value={String(s.value)} onChange={(e) => save.mutate({ key: s.key, value: e.target.value })} aria-label={s.key}>{['MINEURE', 'MAJEURE', 'CRITIQUE'].map((v) => <option key={v} value={v}>{v}</option>)}</select>
                     ) : (

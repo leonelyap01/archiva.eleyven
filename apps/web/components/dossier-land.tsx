@@ -2,16 +2,17 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Download, History, Link2, MapPin, MapPinned, PencilRuler, Plus, Unlink, Upload } from 'lucide-react';
+import { Download, FileText, History, Link2, MapPin, MapPinned, PencilRuler, Plus, Unlink, Upload } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { DynamicMap } from '@/components/map/dynamic-map';
+import { OfficialRefs, ParcelAlertBadges, ParcelSheetModal } from '@/components/parcel-sheet';
 import type { DrawMode } from '@/components/map/leaflet-map';
 import { useToast } from '@/components/toast';
 import { Card, Empty, Field, Modal, Skeleton, UserChip } from '@/components/ui';
 import { api, qs } from '@/lib/api';
 import { useCan } from '@/lib/auth';
-import { fmtArea, fmtDateTime, fullName, landRoleLabel, landTypeLabel } from '@/lib/labels';
-import type { Dossier360, DossierLandLink, GeoFeatureCollection, GeoGeometry, LandObject, LandObjectRole, LandObjectType, LandSearchRow, MapConfig, Paged } from '@/lib/types';
+import { fmtArea, fmtDateTime, fullName, landRoleLabel, landTypeLabel, parcelNatureLabel } from '@/lib/labels';
+import type { Dossier360, DossierLandLink, GeoFeatureCollection, GeoGeometry, LandObject, LandObjectRole, LandObjectType, LandSearchRow, MapConfig, Paged, ParcelNature } from '@/lib/types';
 import { COUNTRY } from '@/lib/country';
 
 type Pending = { kind: 'create' } | { kind: 'version'; object: LandObject };
@@ -27,6 +28,7 @@ export function DossierLandTab({ dossier }: { dossier: Dossier360 }) {
   const [modal, setModal] = useState<'create' | 'version' | 'link' | 'import' | 'history' | 'unlink' | null>(null);
   const [target, setTarget] = useState<LandObject | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<string | null>(null);
 
   const config = useQuery({ queryKey: ['map', 'config'], queryFn: () => api<MapConfig>('/map/config'), staleTime: 300_000 });
   const links = useQuery({ queryKey: ['land', dossier.id], queryFn: () => api<DossierLandLink[]>(`/dossiers/${dossier.id}/land-objects`) });
@@ -66,12 +68,15 @@ export function DossierLandTab({ dossier }: { dossier: Dossier360 }) {
                 <li key={o.id} className={clsx('flex flex-col gap-3 px-5 py-4 xl:flex-row xl:items-start', selected === o.id && 'bg-brand-50/50')}>
                   <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setSelected(o.id)}>
                     <div className="flex flex-wrap items-center gap-2">
+                      {o.archivaId && <span className="font-mono text-xs text-slate-500">{o.archivaId}</span>}
                       <span className="font-mono text-sm font-semibold text-slate-900">{o.reference}</span>
                       <span className="badge border-slate-200 bg-slate-50 text-slate-600">{landTypeLabel[o.type]}</span>
                       <span className="badge border-brand-200 bg-brand-50 text-brand-800">{landRoleLabel[l.role]}</span>
                       {!o.geometry && <span className="badge border-amber-200 bg-amber-50 text-amber-800">Sans géométrie</span>}
                       {o.archivedAt && <span className="badge border-red-200 bg-red-50 text-red-800">Archivé</span>}
+                      <ParcelAlertBadges alerts={o.alerts} />
                     </div>
+                    <OfficialRefs o={o} />
                     <div className="mt-0.5 text-sm text-slate-700">{o.name ?? ''}{o.locality ? ` · ${o.locality}` : ''}{o.district ? ` · ${o.district}` : ''}</div>
                     <div className="mt-1 grid gap-x-6 gap-y-0.5 text-xs text-slate-500 sm:grid-cols-2">
                       <span>Surface calculée : <strong className="text-slate-700">{fmtArea(o.computedAreaSqm)}</strong>{o.declaredAreaSqm ? ` · déclarée ${fmtArea(o.declaredAreaSqm)}` : ''}</span>
@@ -81,6 +86,7 @@ export function DossierLandTab({ dossier }: { dossier: Dossier360 }) {
                     </div>
                   </button>
                   <div className="flex flex-wrap gap-1">
+                    <button type="button" className="btn-secondary btn-sm" onClick={() => setSheet(o.id)}><FileText className="h-3.5 w-3.5" /> Fiche parcelle</button>
                     <button type="button" className="btn-ghost btn-sm" onClick={() => { setTarget(o); setModal('history'); }}><History className="h-3.5 w-3.5" /> Versions</button>
                     {canEdit && !o.archivedAt && <button type="button" className="btn-secondary btn-sm" onClick={() => startDraw({ kind: 'version', object: o }, o.type === 'POINT' ? 'point' : 'polygon')} disabled={!!draw}><PencilRuler className="h-3.5 w-3.5" /> Redessiner</button>}
                     {canEdit && !o.archivedAt && <button type="button" className="btn-ghost btn-sm" onClick={() => { setTarget(o); setGeometry(null); setModal('version'); }}>Nouvelle version (GeoJSON)</button>}
@@ -99,6 +105,7 @@ export function DossierLandTab({ dossier }: { dossier: Dossier360 }) {
       <LinkModal open={modal === 'link'} dossierId={dossier.id} onClose={() => setModal(null)} onDone={() => { setModal(null); refresh(); }} />
       <ImportModal open={modal === 'import'} dossierId={dossier.id} onClose={() => setModal(null)} onDone={() => { setModal(null); refresh(); }} />
       <HistoryModal open={modal === 'history'} object={target} onClose={() => setModal(null)} />
+      <ParcelSheetModal open={!!sheet} objectId={sheet} canEdit={can('sig.edit')} onClose={() => setSheet(null)} onSaved={refresh} />
       <UnlinkModal open={modal === 'unlink'} dossierId={dossier.id} object={target} onClose={() => setModal(null)} onDone={() => { setModal(null); refresh(); toast.success('Objet détaché du dossier'); }} />
     </div>
   );
@@ -129,7 +136,7 @@ function CreateModal({ open, dossier, geometry, onClose, onDone }: { open: boole
   const g = geom ?? geometry;
   const set = (k: string) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
   const m = useMutation({
-    mutationFn: () => api('/land-objects', { method: 'POST', json: { reference: f.reference || dossier.landReference || `${dossier.reference}-P1`, type: f.type || undefined, name: f.name || undefined, locality: f.locality || dossier.locality || undefined, district: dossier.district || undefined, department: dossier.department || undefined, region: dossier.region || undefined, declaredAreaSqm: f.declaredAreaSqm ? Number(f.declaredAreaSqm) : undefined, notes: f.notes || undefined, geometry: g ?? undefined, source: f.source || undefined, dossierId: dossier.id, role: f.role } }),
+    mutationFn: () => api('/land-objects', { method: 'POST', json: { reference: f.reference || dossier.landReference || `${dossier.reference}-P1`, type: f.type || undefined, name: f.name || undefined, locality: f.locality || dossier.locality || undefined, district: dossier.district || undefined, department: dossier.department || undefined, region: dossier.region || undefined, declaredAreaSqm: f.declaredAreaSqm ? Number(f.declaredAreaSqm) : undefined, notes: f.notes || undefined, titleNumber: f.titleNumber || undefined, acdNumber: f.acdNumber || undefined, landCertificate: f.landCertificate || undefined, blockNumber: f.blockNumber || undefined, lotNumber: f.lotNumber || undefined, nature: (f.nature || undefined) as ParcelNature | undefined, geometry: g ?? undefined, source: f.source || undefined, dossierId: dossier.id, role: f.role } }),
     onSuccess: () => { setF({ type: '', role: 'PRINCIPAL' }); setGeom(null); toast.success('Objet foncier créé et rattaché'); onDone(); },
     onError: (e) => toast.error(e),
   });
@@ -144,6 +151,12 @@ function CreateModal({ open, dossier, geometry, onClose, onDone }: { open: boole
           <Field label="Rôle dans le dossier"><select className="input" value={f.role} onChange={set('role')}>{(Object.keys(landRoleLabel) as LandObjectRole[]).map((r) => <option key={r} value={r}>{landRoleLabel[r]}</option>)}</select></Field>
           <Field label="Localité"><input className="input" value={f.locality ?? ''} onChange={set('locality')} placeholder={dossier.locality ?? ''} /></Field>
           <Field label="Surface déclarée (m²)"><input className="input" type="number" min="0" value={f.declaredAreaSqm ?? ''} onChange={set('declaredAreaSqm')} placeholder={dossier.areaSqm ? String(dossier.areaSqm) : ''} /></Field>
+          <Field label="Titre foncier" hint="Ex. TF 12345/BV"><input className="input font-mono" value={f.titleNumber ?? ''} onChange={set('titleNumber')} /></Field>
+          <Field label="ACD"><input className="input font-mono" value={f.acdNumber ?? ''} onChange={set('acdNumber')} /></Field>
+          <Field label="Certificat foncier"><input className="input font-mono" value={f.landCertificate ?? ''} onChange={set('landCertificate')} /></Field>
+          <Field label="Nature"><select className="input" value={f.nature ?? ''} onChange={set('nature')}><option value="">—</option>{(Object.keys(parcelNatureLabel) as ParcelNature[]).map((n) => <option key={n} value={n}>{parcelNatureLabel[n]}</option>)}</select></Field>
+          <Field label="Îlot"><input className="input font-mono" value={f.blockNumber ?? ''} onChange={set('blockNumber')} /></Field>
+          <Field label="Lot"><input className="input font-mono" value={f.lotNumber ?? ''} onChange={set('lotNumber')} /></Field>
           <Field label="Source de la géométrie" className="col-span-2"><input className="input" value={f.source ?? ''} onChange={set('source')} placeholder="Levé GNSS du 12/09, plan cadastral, digitalisation…" /></Field>
         </div>
         <GeometryField value={geometry} onChange={setGeom} />

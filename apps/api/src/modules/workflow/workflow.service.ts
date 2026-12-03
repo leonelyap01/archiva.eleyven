@@ -7,8 +7,10 @@ import { AuthUser, hasPermission } from '../auth/auth.types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { blockingObservations, ClosureCheck, evaluateClosure, parseSeverity } from '../quality/quality-rules';
 import { ScopeService } from '../scope/scope.service';
+import { CalendarService } from '../settings/calendar.service';
 import { SettingsService } from '../settings/settings.service';
 import { applyDecision, applyTransition, TERMINAL_STATUSES, TransitionAction, TransitionError, TransitionResult } from './assignment-transitions';
+import { DossierStateService } from './dossier-state.service';
 
 export interface CreateAssignmentInput {
   dossierId: string;
@@ -37,7 +39,9 @@ export class WorkflowService {
     private readonly events: EventLogService,
     private readonly scope: ScopeService,
     private readonly settings: SettingsService,
+    private readonly calendar: CalendarService,
     private readonly notifications: NotificationsService,
+    private readonly states: DossierStateService,
   ) {}
 
   // --- Étapes ----------------------------------------------------------------
@@ -47,9 +51,10 @@ export class WorkflowService {
     const step = await tx.dossierStep.findUniqueOrThrow({ where: { id: stepId }, include: { dossier: { select: { reference: true, title: true } } } });
     const slaHours = step.slaHours ?? (await this.settings.getNumber('workflow.default_step_sla_hours'));
     const now = new Date();
+    const dueAt = await this.calendar.addHours(now, slaHours);
     const updated = await tx.dossierStep.update({
       where: { id: stepId },
-      data: { status: 'ACTIVE', responsibleId, activatedAt: now, completedAt: null, dueAt: new Date(now.getTime() + slaHours * 3_600_000) },
+      data: { status: 'ACTIVE', responsibleId, activatedAt: now, completedAt: null, dueAt },
     });
     await tx.dossier.update({ where: { id: step.dossierId }, data: { lastActivityAt: now } });
     await this.events.append(tx, {
@@ -78,6 +83,7 @@ export class WorkflowService {
     if (!step) throw new NotFoundException({ error: 'NOT_FOUND', message: 'Étape introuvable' });
     await this.scope.assertDossierAccess(actor, step.dossierId);
     if (step.status !== 'ACTIVE') throw new ConflictException({ error: 'STEP_NOT_ACTIVE', message: "L'étape n'est pas active" });
+    await this.states.assertWorkable(this.prisma, step.dossierId);
     await this.assertActiveUser(userId);
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.dossierStep.update({ where: { id: stepId }, data: { responsibleId: userId }, include: { responsible: { select: userPublicSelect } } });
@@ -113,6 +119,7 @@ export class WorkflowService {
     if (!step || step.dossierId !== input.dossierId) throw new NotFoundException({ error: 'NOT_FOUND', message: 'Étape introuvable' });
     if (step.status !== 'ACTIVE') throw new ConflictException({ error: 'STEP_NOT_ACTIVE', message: "L'étape n'est pas active" });
     if (step.dossier.status !== 'EN_COURS') throw new ConflictException({ error: 'DOSSIER_NOT_IN_PROGRESS', message: 'Le dossier doit être en cours' });
+    await this.states.assertWorkable(tx, input.dossierId);
     await this.assertActiveUser(input.userId, tx);
 
     const existing = await tx.assignment.findMany({ where: { stepId: step.id, active: true, status: { notIn: TERMINAL_STATUSES } }, select: { userId: true, role: true } });
@@ -163,6 +170,7 @@ export class WorkflowService {
       dossierId: input.dossierId,
       assignmentId: assignment.id,
     });
+    await this.states.sync(tx, input.dossierId);
     return assignment;
   }
 
@@ -176,6 +184,7 @@ export class WorkflowService {
     const old = await this.loadActive(actor, assignmentId);
     if (TERMINAL_STATUSES.includes(old.status)) throw new ConflictException({ error: 'ALREADY_CLOSED', message: `Affectation déjà ${old.status}` });
     if (old.userId === toUserId) throw new BadRequestException({ error: 'SAME_USER', message: 'Le nouvel affectataire est identique' });
+    await this.states.assertWorkable(this.prisma, old.dossierId);
     await this.assertActiveUser(toUserId);
     return this.prisma.$transaction(async (tx) => {
       const now = new Date();
@@ -226,6 +235,7 @@ export class WorkflowService {
         link: `/dossiers/${old.dossierId}?tab=workflow`,
         dossierId: old.dossierId,
       });
+      await this.states.sync(tx, old.dossierId);
       return replacement;
     });
   }
@@ -238,6 +248,7 @@ export class WorkflowService {
     } else if (!isHolder) {
       throw new ForbiddenException({ error: 'NOT_ASSIGNEE', message: "Seul l'affectataire peut effectuer cette action" });
     }
+    await this.states.assertWorkable(this.prisma, a.dossierId);
     let result: TransitionResult;
     try {
       result = applyTransition(a, action, a.step, reason ?? undefined, new Date());
@@ -265,6 +276,7 @@ export class WorkflowService {
         await this.notifyReviewers(tx, actor, updated);
       }
       if (result.terminal) await this.onAssignmentTerminated(tx, actor, updated);
+      await this.states.sync(tx, a.dossierId, { reason: reason ?? comment ?? null });
       return tx.assignment.findUniqueOrThrow({ where: { id: a.id }, include: assignmentInclude });
     });
   }
@@ -293,6 +305,7 @@ export class WorkflowService {
   /** Décision dans une transaction appelante (utilisée par le contrôle qualité structuré, M07). */
   async decideInTx(tx: Tx, actor: AuthUser, assignmentId: string, type: DecisionType, result: DecisionResult, comment: string | null): Promise<{ assignment: AssignmentFull; decisionId: string }> {
     const a = await this.assertReviewer(actor, assignmentId, type, tx);
+    await this.states.assertWorkable(tx, a.dossierId);
     let outcome: TransitionResult;
     try {
       outcome = applyDecision(a, type, result, a.step, comment ?? undefined, new Date());
@@ -330,6 +343,7 @@ export class WorkflowService {
         updated = await this.persistTransition(tx, actor, updated, { status: 'TERMINE', data: { completedAt: now, lastActivityAt: now }, terminal: true }, null, 'AUTO');
       }
       if (outcome.terminal) await this.onAssignmentTerminated(tx, actor, updated);
+      await this.states.sync(tx, a.dossierId, { reason: comment });
       return { assignment: await tx.assignment.findUniqueOrThrow({ where: { id: a.id }, include: assignmentInclude }), decisionId: decision.id };
     };
     return run();

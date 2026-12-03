@@ -1,8 +1,8 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { ZodPipe } from '../../common/validation/zod';
+import { requiredText, ZodPipe } from '../../common/validation/zod';
 import { cookieSecure, loadEnv } from '../../config/env';
 import { RequestContextStore } from '../../common/context/request-context';
 import { QuotaService } from '../../common/tenancy/quota.service';
@@ -12,7 +12,7 @@ import { daysLeft, PLANS } from '../platform/tenant-rules';
 import { ScopeService } from '../scope/scope.service';
 import { AuthService, TokenPair } from './auth.service';
 import { AuthUser } from './auth.types';
-import { CurrentUser, Public } from './decorators';
+import { CurrentUser, Public, RequirePermission } from './decorators';
 import { ACCESS_COOKIE, REFRESH_COOKIE, TENANT_COOKIE } from './guards/jwt-auth.guard';
 
 const loginSchema = z.object({
@@ -20,7 +20,12 @@ const loginSchema = z.object({
   tenant: z.string().trim().toLowerCase().max(40).optional(),
   email: z.string().email(),
   password: z.string().min(1).max(200),
+  mfaCode: z.string().trim().max(20).optional(),
 });
+const mfaVerifySchema = z.object({ mfaToken: z.string().min(10), code: z.string().trim().min(4).max(20) });
+const mfaEnableSchema = z.object({ setupToken: z.string().min(10), code: z.string().trim().min(6).max(12), currentPassword: z.string().min(1).max(200) });
+const mfaActionSchema = z.object({ currentPassword: z.string().min(1).max(200), code: z.string().trim().min(4).max(20) });
+const mfaResetSchema = z.object({ reason: requiredText.max(500) });
 const changePasswordSchema = z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(1).max(200) });
 const refreshSchema = z.object({ refreshToken: z.string().optional() }).optional();
 
@@ -44,9 +49,51 @@ export class AuthController {
     if (hint && body.tenant && hint !== body.tenant) {
       throw new BadRequestException({ error: 'TENANT_MISMATCH', message: 'Le code cabinet ne correspond pas à l’adresse utilisée' });
     }
-    const { tokens, user } = await this.auth.login(body.tenant || hint, body.email, body.password);
+    const result = await this.auth.login(body.tenant || hint, body.email, body.password, body.mfaCode);
+    if (result.mfaRequired) return result;
+    this.setCookies(res, result.tokens);
+    return { user: result.user, accessToken: result.tokens.accessToken, expiresIn: result.tokens.accessExpiresIn, refreshToken: result.tokens.refreshToken };
+  }
+
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: process.env.NODE_ENV === 'test' ? 1000 : 10 } })
+  @Post('mfa/verify')
+  @HttpCode(200)
+  async verifyMfa(@Body(new ZodPipe(mfaVerifySchema)) body: z.infer<typeof mfaVerifySchema>, @Res({ passthrough: true }) res: Response) {
+    const { tokens, user } = await this.auth.verifyMfaLogin(body.mfaToken, body.code);
     this.setCookies(res, tokens);
     return { user, accessToken: tokens.accessToken, expiresIn: tokens.accessExpiresIn, refreshToken: tokens.refreshToken };
+  }
+
+  @Get('mfa')
+  mfaStatus(@CurrentUser() user: AuthUser) {
+    return this.auth.mfaStatus(user);
+  }
+
+  @Post('mfa/setup')
+  setupMfa(@CurrentUser() user: AuthUser) {
+    return this.auth.setupMfa(user);
+  }
+
+  @Post('mfa/enable')
+  enableMfa(@CurrentUser() user: AuthUser, @Body(new ZodPipe(mfaEnableSchema)) body: z.infer<typeof mfaEnableSchema>) {
+    return this.auth.enableMfa(user, body.setupToken, body.code, body.currentPassword);
+  }
+
+  @Post('mfa/disable')
+  disableMfa(@CurrentUser() user: AuthUser, @Body(new ZodPipe(mfaActionSchema)) body: z.infer<typeof mfaActionSchema>) {
+    return this.auth.disableMfa(user, body.currentPassword, body.code);
+  }
+
+  @Post('mfa/recovery-codes')
+  recoveryCodes(@CurrentUser() user: AuthUser, @Body(new ZodPipe(mfaActionSchema)) body: z.infer<typeof mfaActionSchema>) {
+    return this.auth.regenerateRecoveryCodes(user, body.currentPassword, body.code);
+  }
+
+  @Post('mfa/reset/:userId')
+  @RequirePermission('user.manage')
+  resetMfa(@CurrentUser() actor: AuthUser, @Param('userId', ParseUUIDPipe) userId: string, @Body(new ZodPipe(mfaResetSchema)) body: z.infer<typeof mfaResetSchema>) {
+    return this.auth.adminResetMfa(actor, userId, body.reason);
   }
 
   @Public()

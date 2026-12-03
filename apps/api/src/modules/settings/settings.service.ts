@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { COUNTRY, DEFAULT_MAP_CENTER } from '../platform/country-profile';
 import { currentTenant } from '../../common/tenancy/tenant-context';
@@ -7,6 +7,8 @@ import { currentTenant } from '../../common/tenancy/tenant-context';
 export const DEFAULT_SETTINGS: Record<string, { value: unknown; description: string }> = {
   'security.max_failed_logins': { value: 5, description: 'Tentatives de connexion avant verrouillage' },
   'security.lock_minutes': { value: 15, description: 'Durée de verrouillage du compte (minutes)' },
+  'security.mfa_required_roles': { value: '', description: 'Rôles tenus d’activer la double authentification TOTP (codes séparés par « ; », ex. ADMIN;DIRECTION;GEOMETRE_EXPERT, SEC-01)' },
+  'calendar.use_business_days': { value: true, description: 'Calculer les échéances en jours ouvrés hors week-ends et jours fériés ivoiriens (ADM-CB-06)' },
   'monitoring.inactivity_hours': { value: 48, description: 'Seuil « sans activité » (heures)' },
   'monitoring.sla_risk_percent': { value: 80, description: '% du SLA consommé déclenchant « à risque »' },
   'monitoring.blocked_hours': { value: 24, description: 'Seuil de blocage prolongé (heures)' },
@@ -19,6 +21,28 @@ export const DEFAULT_SETTINGS: Record<string, { value: unknown; description: str
   'monitoring.validation_delay_hours': { value: 48, description: 'Délai de validation après soumission (heures)' },
   'escalation.level_delay_hours': { value: 24, description: 'Délai avant passage au niveau hiérarchique supérieur (heures)' },
   'escalation.reminder_hours': { value: 24, description: 'Intervalle des relances au dernier niveau (heures)' },
+  'workflow.wait_reasons': { value: 'Pièce manquante (client);Attente administration;Attente paiement;Conditions météo;Attente du client;Matériel indisponible;Autre', description: 'Motifs de mise en attente d’un dossier, séparés par « ; » (EF-WF-04)' },
+  'closure.require_paid_invoices': { value: true, description: 'Clôture (E25) conditionnée au solde des factures émises du dossier (EF-WF-07)' },
+  'archive.delay_days': { value: 30, description: 'Versement automatique en archive (E16) après la clôture (jours ; 0 = versement manuel seulement)' },
+  'archive.require_pdfa': { value: false, description: 'Exiger la conformité PDF/A des pièces PDF lors du versement en archive probante (true = bloquant)' },
+  'archive.default_retention_years': { value: 30, description: 'Durée légale minimale de conservation d’un dossier archivé (années)' },
+  'numbering.prefix': { value: 'ARC', description: 'Préfixe des références de dossiers (ARC-CABINET-TYPE-AAAA-N°)' },
+  'numbering.cabinet_code': { value: '', description: 'Code du cabinet dans les références (vide = code de connexion du cabinet)' },
+  'numbering.yearly_reset': { value: true, description: 'Numéro séquentiel remis à zéro chaque année' },
+  'parcel.format.titleNumber': { value: '^[0-9]{1,8}(/[A-Z0-9]{1,8})?$', description: 'Format attendu du numéro de titre foncier, après retrait du préfixe « TF » (expression régulière, EF-FO-03)' },
+  'parcel.format.acdNumber': { value: '^[A-Z0-9][A-Z0-9./-]{0,39}$', description: 'Format attendu du numéro d’ACD (expression régulière)' },
+  'parcel.format.landCertificate': { value: '^[A-Z0-9][A-Z0-9./-]{0,39}$', description: 'Format attendu du numéro de certificat foncier (expression régulière)' },
+  'transmittal.response_days': { value: 'ADMINISTRATION=30;NOTAIRE=15;BANQUE=15;CLIENT=8;INTERNE=3;AUTRE=15', description: 'Délai de réponse attendu par type de bordereau, en jours : « TYPE=jours » séparés par « ; » (EF-SY-10)' },
+  'transmittal.reminder_every_days': { value: 3, description: 'Intervalle des relances d’un bordereau sans réponse après l’échéance (jours)' },
+  'transmittal.escalate_after_reminders': { value: 2, description: 'Nombre de relances avant escalade vers le responsable du dossier' },
+  'originals.loan_days': { value: 7, description: 'Durée de prêt par défaut d’un original papier (jours, EF-PH-02)' },
+  'originals.reminder_every_days': { value: 2, description: 'Intervalle des relances d’un original non rendu après l’échéance (jours)' },
+  'originals.escalate_after_reminders': { value: 2, description: 'Relances d’un prêt échu avant escalade vers le responsable du dossier' },
+  'mail.response_days': { value: 15, description: 'Délai de réponse par défaut d’un courrier arrivé appelant une réponse (jours)' },
+  'mail.reminder_soon_days': { value: 2, description: 'Rappel « réponse bientôt due » au courrier, en jours avant l’échéance' },
+  'mail.reminder_every_days': { value: 3, description: 'Intervalle des rappels d’un courrier sans réponse après l’échéance (jours)' },
+  'boundary.notice_days': { value: 8, description: 'Délai de prévenance minimal entre la convocation des parties et la séance de bornage (jours, EF-FO-11)' },
+  'boundary.otp_minutes': { value: 15, description: 'Durée de validité du code de signature envoyé par SMS à une partie (minutes, EF-FO-12)' },
   'documents.max_size_mb': { value: 50, description: 'Taille maximale d’un fichier déposé (Mo)' },
   'quality.blocking_severity': { value: 'MAJEURE', description: 'Gravité minimale d’une observation ouverte bloquant soumission et clôture (MINEURE, MAJEURE, CRITIQUE)' },
   'quality.block_submit_on_open_observations': { value: true, description: 'Interdire la re-soumission tant que des observations bloquantes ne sont pas corrigées' },
@@ -94,6 +118,10 @@ export class SettingsService {
   }
 
   async set(key: string, value: unknown, description?: string) {
+    // ADM-CB-08 : une numérotation déjà utilisée ne peut plus être modifiée.
+    if (key.startsWith('numbering.') && (await this.prisma.referenceSequence.count({ where: { key: { startsWith: 'DOSSIER:' } } })) > 0) {
+      throw new ConflictException({ error: 'NUMBERING_LOCKED', message: 'La numérotation a déjà servi à créer des dossiers : elle ne peut plus être modifiée' });
+    }
     const row = await this.prisma.setting.upsert({
       where: { key },
       create: { key, value: value as never, description: description ?? DEFAULT_SETTINGS[key]?.description },

@@ -9,6 +9,7 @@ import { ScopeService } from '../scope/scope.service';
 import { SettingsService } from '../settings/settings.service';
 import { WorkflowService } from '../workflow/workflow.service';
 import { deriveControlResult, parseSeverity, severityAtLeast, unverifiedMandatoryItems } from './quality-rules';
+import { referenceStem } from '../dossiers/numbering';
 
 const versionRef = { select: { id: true, version: true, fileName: true, sha256: true, documentId: true, document: { select: { id: true, title: true } } } } satisfies { select: Prisma.DocumentVersionSelect };
 
@@ -158,7 +159,7 @@ export class QualityService {
 
     return this.prisma.$transaction(async (tx) => {
       const n = (await tx.observation.count({ where: { dossierId: control.dossierId } })) + 1;
-      const code = `NC-${dossier.reference.replace(/^SIG-/, '')}-${String(n).padStart(3, '0')}`;
+      const code = `NC-${referenceStem(dossier.reference)}-${String(n).padStart(3, '0')}`;
       const obs = await tx.observation.create({
         data: {
           dossierId: control.dossierId,

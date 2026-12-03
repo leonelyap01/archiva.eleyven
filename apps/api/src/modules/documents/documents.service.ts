@@ -11,6 +11,7 @@ import { AuthUser, hasPermission } from '../auth/auth.types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ScopeService } from '../scope/scope.service';
 import { SettingsService } from '../settings/settings.service';
+import { inspectPdfA } from '../workflow/archive-rules';
 
 export interface UploadedFile {
   originalname: string;
@@ -238,10 +239,25 @@ export class DocumentsService {
 
   private async storeVersion(tx: Tx, documentId: string, dossierId: string, version: number, file: UploadedFile, user: AuthUser, comment: string | null, correctionOfObservationId: string | null, capture: CaptureInfo | null = null) {
     const sha256 = createHash('sha256').update(file.buffer).digest('hex');
+    const pdfa = inspectPdfA(file.buffer, file.mimetype);
     const ext = path.extname(file.originalname).slice(0, 12).replace(/[^.a-zA-Z0-9]/g, '');
     const storageKey = `${dossierId}/${documentId}/v${version}-${randomUUID()}${ext}`;
     const row = await tx.documentVersion.create({
-      data: { documentId, version, fileName: sanitizeName(file.originalname), mimeType: file.mimetype.slice(0, 120), size: file.size, sha256, storageKey, uploadedById: user.id, comment, correctionOfObservationId, ...(capture ? { captureLat: capture.lat, captureLng: capture.lng, captureAccuracyM: capture.accuracyM ?? null, capturedAt: capture.capturedAt ?? null } : {}) },
+      data: {
+        documentId,
+        version,
+        fileName: sanitizeName(file.originalname),
+        mimeType: file.mimetype.slice(0, 120),
+        size: file.size,
+        sha256,
+        storageKey,
+        uploadedById: user.id,
+        comment,
+        correctionOfObservationId,
+        pdfACompliant: pdfa.pdfA,
+        pdfAConformance: pdfa.label,
+        ...(capture ? { captureLat: capture.lat, captureLng: capture.lng, captureAccuracyM: capture.accuracyM ?? null, capturedAt: capture.capturedAt ?? null } : {}),
+      },
     });
     // Écriture après l'insertion : si le stockage échoue, la transaction est annulée (aucune version fantôme).
     await this.storage.put(storageKey, file.buffer);

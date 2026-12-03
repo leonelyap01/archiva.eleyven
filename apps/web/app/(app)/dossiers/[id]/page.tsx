@@ -2,25 +2,34 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Check, ClipboardList, Clock3, FileText, MapPin, Plus, ShieldCheck, Users } from 'lucide-react';
-import { useParams, useSearchParams } from 'next/navigation';
+import { Check, ClipboardList, Clock3, FileText, Link2, MapPin, PauseCircle, Plus, ShieldCheck, Users } from 'lucide-react';
+import Link from 'next/link';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { AiSummaryCard, AssigneeSuggestionsPanel } from '@/components/ai';
 import { AssignmentActions } from '@/components/assignment-actions';
 import { DossierDocuments } from '@/components/dossier-documents';
 import { DossierFinanceTab } from '@/components/dossier-finance';
 import { DossierLandTab } from '@/components/dossier-land';
+import { DossierBoundary } from '@/components/dossier-boundary';
+import { DossierParties } from '@/components/dossier-parties';
+import { DossierMilestones } from '@/components/dossier-milestones';
+import { DossierTransmittals } from '@/components/dossier-transmittals';
+import { DossierMail } from '@/components/mail';
+import { DossierOriginals } from '@/components/originals';
 import { DossierQuality } from '@/components/dossier-quality';
+import { DossierStates } from '@/components/dossier-states';
 import { useToast } from '@/components/toast';
-import { AssignmentStatusBadge, Avatar, Card, DossierStatusBadge, DueDate, Empty, ErrorBox, Field, Modal, PageHeader, PriorityBadge, Skeleton, Stepper, Tabs, UserChip } from '@/components/ui';
+import { AssignmentStatusBadge, Avatar, Card, DossierStateBadge, DueDate, Empty, ErrorBox, Field, Modal, PageHeader, PriorityBadge, Skeleton, Stepper, Tabs, UserChip } from '@/components/ui';
 import { api, qs } from '@/lib/api';
 import { useCan } from '@/lib/auth';
-import { eventTypeLabel, fmtDateTime, fmtMoney, fullName, originLabel, relativeTime, roleLabel, stepStatusLabel } from '@/lib/labels';
-import type { AssignmentRole, Dossier360, Paged, Step, TimelineEvent, UserPublic } from '@/lib/types';
+import { dossierStateInfo, eventTypeLabel, fmtDateTime, fmtMoney, fullName, originLabel, relativeTime, roleLabel, stepStatusLabel } from '@/lib/labels';
+import type { AssignmentRole, Dossier360, DossierStateOverview, Paged, Step, TimelineEvent, UserPublic } from '@/lib/types';
 
 function DossierView() {
   const { id } = useParams<{ id: string }>();
   const sp = useSearchParams();
+  const router = useRouter();
   const qc = useQueryClient();
   const can = useCan();
   const toast = useToast();
@@ -29,6 +38,7 @@ function DossierView() {
   const [form, setForm] = useState<Record<string, string>>({});
 
   const d = useQuery({ queryKey: ['dossier', id], queryFn: () => api<Dossier360>(`/dossiers/${id}`) });
+  const st = useQuery({ queryKey: ['dossier', id, 'state'], queryFn: () => api<DossierStateOverview>(`/dossiers/${id}/state`) });
   const users = useQuery({ queryKey: ['users', 'active'], queryFn: () => api<Paged<UserPublic>>('/users?pageSize=200&active=true'), enabled: can('workflow.assign') || can('dossier.qualify') });
   const refresh = () => { qc.invalidateQueries({ queryKey: ['dossier', id] }); qc.invalidateQueries({ queryKey: ['me'] }); qc.invalidateQueries({ queryKey: ['notifications'] }); };
   const act = useMutation({
@@ -36,11 +46,27 @@ function DossierView() {
     onSuccess: () => { setModal(null); setForm({}); refresh(); toast.success('Enregistré'); },
     onError: (e) => toast.error(e),
   });
+  // Réouverture : un dossier archivé donne une nouvelle instance liée (EF-WF-05), vers laquelle on bascule.
+  const reopen = useMutation({
+    mutationFn: (reason: string) => api<Dossier360>(`/dossiers/${id}/reopen`, { method: 'POST', json: { reason } }),
+    onSuccess: (r) => {
+      setModal(null);
+      setForm({});
+      refresh();
+      if (r.id !== id) {
+        toast.success(`Nouvelle instance ${r.reference} créée`);
+        router.push(`/dossiers/${r.id}`);
+      } else toast.success('Dossier réouvert');
+    },
+    onError: (e) => toast.error(e),
+  });
 
   if (d.isLoading) return <Skeleton rows={6} />;
   if (d.error || !d.data) return <ErrorBox error={d.error ?? { message: 'Dossier introuvable' }} />;
   const x = d.data;
   const open = x.status === 'EN_QUALIFICATION' || x.status === 'EN_COURS';
+  const held = x.state === 'SUSPENDU' || !!x.resumeState;
+  const overview = st.data;
   const userOptions = users.data?.items.map((u) => <option key={u.id} value={u.id}>{u.lastName} {u.firstName}</option>);
   const activeStep = x.steps.find((s) => s.status === 'ACTIVE');
 
@@ -48,15 +74,31 @@ function DossierView() {
     <>
       <PageHeader
         crumbs={[{ label: 'Dossiers', href: '/dossiers' }, { label: x.reference }]}
-        title={<span className="flex flex-wrap items-center gap-3">{x.title}<DossierStatusBadge status={x.status} /><PriorityBadge priority={x.priority} urgent={x.urgent} /></span>}
+        title={<span className="flex flex-wrap items-center gap-3">{x.title}<DossierStateBadge state={x.state} resumeState={x.resumeState} /><PriorityBadge priority={x.priority} urgent={x.urgent} /></span>}
         subtitle={<span className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="font-mono font-semibold text-brand-700">{x.reference}</span><span>{x.serviceType.name}</span><span>·</span><span>{x.client.name}{x.client.firstName ? ` ${x.client.firstName}` : ''}</span><span>·</span><span>{x.branch.name}</span><span>·</span><span>Propriétaire : {fullName(x.owner)}</span></span>}
         actions={<>
-          {x.status === 'EN_QUALIFICATION' && can('dossier.qualify') && <button type="button" className="btn-primary" onClick={() => setModal('qualify')}><Check className="h-4 w-4" /> Valider la qualification</button>}
-          {open && can('dossier.cancel') && <button type="button" className="btn-danger" onClick={() => setModal('cancel')}>Annuler le dossier</button>}
-          {!open && can('dossier.reopen') && <button type="button" className="btn-secondary" onClick={() => setModal('reopen')}>Réouvrir</button>}
+          {x.status === 'EN_QUALIFICATION' && ['CREE', 'RECU', 'INCOMPLET', 'EN_AFFECTATION'].includes(x.state) && can('dossier.qualify') && <button type="button" className="btn-primary" onClick={() => setModal('qualify')}><Check className="h-4 w-4" /> Affecter (qualification)</button>}
+          {overview && overview.actions.length > 0 && <Link className="btn-secondary" href={`/dossiers/${id}${qs({ tab: 'etats' })}`}>Changer l’état…</Link>}
+          {overview?.canCancel && <button type="button" className="btn-danger" onClick={() => setModal('cancel')}>Annuler le dossier</button>}
+          {overview?.canReopen && <button type="button" className="btn-secondary" onClick={() => setModal('reopen')}>{overview.reopenCreatesInstance ? 'Réouvrir (nouvelle instance)' : 'Réouvrir'}</button>}
         </>}
       />
 
+      {held && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-900">
+          <PauseCircle className="h-4 w-4" />
+          <strong>{dossierStateInfo[x.state].code} {dossierStateInfo[x.state].label}</strong>
+          {x.stateReasonCode && <span>· {x.stateReasonCode}</span>}
+          {x.stateReason && <span className="italic">« {x.stateReason} »</span>}
+          {x.state === 'SUSPENDU' && <span className="text-orange-800">— circuit figé jusqu’à la reprise.</span>}
+          {x.resumeState && <span className="ml-auto text-xs">Reprise : {dossierStateInfo[x.resumeState].code} {dossierStateInfo[x.resumeState].label}</span>}
+        </div>
+      )}
+      {x.reopenedFrom && (
+        <div className="mb-4 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          <Link2 className="h-4 w-4" /> Nouvelle instance ouverte à la réouverture du dossier archivé <Link className="font-mono font-semibold underline" href={`/dossiers/${x.reopenedFrom.id}`}>{x.reopenedFrom.reference}</Link>
+        </div>
+      )}
       <Card className="mb-6">
         <div className="grid gap-4 lg:grid-cols-[1fr_auto]">
           <Stepper steps={x.steps} />
@@ -69,7 +111,7 @@ function DossierView() {
         </div>
       </Card>
 
-      <Tabs current={tab} hrefFor={(k) => `/dossiers/${id}${qs({ tab: k })}`} tabs={[{ key: 'synthese', label: 'Synthèse' }, { key: 'workflow', label: 'Workflow & responsabilités', count: x.steps.reduce((n, s) => n + s.assignments.filter((a) => a.active).length, 0) }, { key: 'documents', label: 'Documents' }, { key: 'qualite', label: 'Qualité' }, { key: 'finance', label: 'Finances' }, { key: 'foncier', label: 'Foncier & carte' }, { key: 'timeline', label: 'Chronologie' }]} />
+      <Tabs current={tab} hrefFor={(k) => `/dossiers/${id}${qs({ tab: k })}`} tabs={[{ key: 'synthese', label: 'Synthèse' }, { key: 'workflow', label: 'Workflow & responsabilités', count: x.steps.reduce((n, s) => n + s.assignments.filter((a) => a.active).length, 0) }, { key: 'documents', label: 'Documents' }, { key: 'qualite', label: 'Qualité' }, { key: 'finance', label: 'Finances' }, { key: 'foncier', label: 'Foncier & carte' }, ...(can('party.read') ? [{ key: 'parties', label: 'Parties' }] : []), { key: 'bornage', label: 'Bornage' }, { key: 'jalons', label: 'Jalons externes' }, { key: 'bordereaux', label: 'Bordereaux' }, ...(can('original.read') ? [{ key: 'originaux', label: 'Originaux' }] : []), ...(can('mail.read') ? [{ key: 'courrier', label: 'Courrier' }] : []), { key: 'etats', label: 'États', count: overview?.history.length }, { key: 'timeline', label: 'Chronologie' }]} />
 
       {tab === 'synthese' && can('ai.use') && <div className="mb-6"><AiSummaryCard dossierId={id} /></div>}
       {tab === 'synthese' && <Synthese x={x} canEdit={open && can('dossier.update')} onChecklist={(itemId, checked) => act.mutate({ path: `/dossiers/${id}/checklist/${itemId}`, method: 'PATCH', body: { checked } })} onAdd={(label) => act.mutate({ path: `/dossiers/${id}/checklist`, body: { label, mandatory: true } })} />}
@@ -78,6 +120,13 @@ function DossierView() {
       {tab === 'qualite' && <DossierQuality dossier={x} />}
       {tab === 'finance' && <DossierFinanceTab dossier={x} />}
       {tab === 'foncier' && <DossierLandTab dossier={x} />}
+      {tab === 'parties' && can('party.read') && <DossierParties dossier={x} />}
+      {tab === 'bornage' && <DossierBoundary dossier={x} />}
+      {tab === 'jalons' && <DossierMilestones dossier={x} />}
+      {tab === 'bordereaux' && <DossierTransmittals dossier={x} />}
+      {tab === 'originaux' && can('original.read') && <DossierOriginals dossierId={x.id} />}
+      {tab === 'courrier' && can('mail.read') && <DossierMail dossierId={x.id} />}
+      {tab === 'etats' && <DossierStates dossierId={id} overview={overview} />}
       {tab === 'timeline' && <Timeline id={id} />}
 
       <Modal title="Valider la qualification" description={`Le dossier passe en production : l’étape 1 « ${x.steps[0]?.name} » est activée avec un responsable et une échéance calculée sur son SLA.`} open={modal === 'qualify'} onClose={() => setModal(null)}
@@ -88,8 +137,8 @@ function DossierView() {
           <Field label="Commentaire"><input className="input" value={form.comment ?? ''} onChange={(e) => setForm({ ...form, comment: e.target.value })} /></Field>
         </div>
       </Modal>
-      <Modal title={modal === 'cancel' ? 'Annuler le dossier' : 'Réouvrir le dossier'} description="Le motif est obligatoire et conservé dans le journal d’audit." open={modal === 'cancel' || modal === 'reopen'} onClose={() => setModal(null)}
-        footer={<><button type="button" className="btn-secondary" onClick={() => setModal(null)}>Fermer</button><button type="button" className={modal === 'cancel' ? 'btn-danger' : 'btn-primary'} disabled={!form.reason?.trim() || act.isPending} onClick={() => act.mutate({ path: `/dossiers/${id}/${modal}`, body: { reason: form.reason } })}>Confirmer</button></>}>
+      <Modal title={modal === 'cancel' ? 'Annuler le dossier' : 'Réouvrir le dossier'} description={modal === 'cancel' ? (overview?.cancelVia && overview.cancelVia.length > 1 ? 'Le dossier est d’abord suspendu puis annulé (E17 → E19). Le motif est obligatoire et conservé dans le journal d’audit.' : 'Le motif est obligatoire et conservé dans le journal d’audit.') : overview?.reopenCreatesInstance ? 'Le dossier archivé reste inchangé : une nouvelle instance liée est créée avec une nouvelle référence (EF-WF-05).' : 'Le traitement reprend dans ce dossier (E20). Le motif est obligatoire et conservé dans le journal d’audit.'} open={modal === 'cancel' || modal === 'reopen'} onClose={() => setModal(null)}
+        footer={<><button type="button" className="btn-secondary" onClick={() => setModal(null)}>Fermer</button><button type="button" className={modal === 'cancel' ? 'btn-danger' : 'btn-primary'} disabled={!form.reason?.trim() || act.isPending || reopen.isPending} onClick={() => (modal === 'reopen' ? reopen.mutate(form.reason!) : act.mutate({ path: `/dossiers/${id}/cancel`, body: { reason: form.reason } }))}>Confirmer</button></>}>
         <Field label="Motif" required><textarea className="input" rows={3} value={form.reason ?? ''} onChange={(e) => setForm({ ...form, reason: e.target.value })} autoFocus /></Field>
       </Modal>
     </>

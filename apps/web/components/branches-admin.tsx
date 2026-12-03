@@ -57,7 +57,7 @@ export function BranchesAdmin() {
     <>
       <Card
         title={<span className="flex items-center gap-2"><Building2 className="h-4 w-4 text-slate-400" /> Agences de traitement</span>}
-        subtitle="Chaque dossier est rattaché à une agence ; son code préfixe les références (SIG-CODE-AAAA-NNNNN). Les responsables d’agence pilotent leur agence dans la Control Tower et le reporting."
+        subtitle="Chaque dossier est rattaché à une agence (les références suivent la numérotation du cabinet, ARC-CABINET-TYPE-AAAA-N°). Les responsables d’agence pilotent leur agence dans la Control Tower et le reporting."
         padded={false}
         actions={manage && <button type="button" className="btn-primary btn-sm" onClick={openNew}><Plus className="h-3.5 w-3.5" /> Nouvelle agence</button>}
       >

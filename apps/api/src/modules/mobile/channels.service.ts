@@ -115,12 +115,12 @@ export class ChannelsService implements OnModuleInit {
     return delivered ? null : errors.join(' ; ') || 'échec';
   }
 
-  private async sms(userId: string, n: { title: string; link: string | null }): Promise<string | null> {
-    if (!this.smsConfigured) return 'SKIP: SMS non configuré';
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { phone: true } });
-    const to = normalizeCiPhone(user?.phone);
-    if (!to) return 'SKIP: numéro de téléphone absent ou invalide';
-    const text = `${n.title}`.slice(0, 150) + (n.link ? ` ${appUrl(this.env, n.link, currentTenant().slug)}` : '');
+  /** Envoi direct d'un SMS (utilisé notamment pour les codes OTP de signature de bornage, EF-FO-12). */
+  async sendSms(rawPhone: string | null | undefined, text: string): Promise<{ ok: true; to: string } | { ok: false; error: string }> {
+    if (!this.smsConfigured) return { ok: false, error: 'SMS_NOT_CONFIGURED' };
+    const clean = (rawPhone ?? '').replace(/[\s.-]/g, '');
+    const to = normalizeCiPhone(rawPhone) ?? (/^\+\d{8,15}$/.test(clean) ? clean : null);
+    if (!to) return { ok: false, error: 'INVALID_PHONE' };
     try {
       const res = await fetch(this.env.SMS_API_URL!, {
         method: 'POST',
@@ -128,9 +128,19 @@ export class ChannelsService implements OnModuleInit {
         body: JSON.stringify({ from: this.env.SMS_SENDER, to, text }),
         signal: AbortSignal.timeout(10_000),
       });
-      return res.ok ? null : `HTTP ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`;
+      return res.ok ? { ok: true, to } : { ok: false, error: `HTTP ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}` };
     } catch (err) {
-      return (err as Error).message;
+      return { ok: false, error: (err as Error).message };
     }
+  }
+
+  private async sms(userId: string, n: { title: string; link: string | null }): Promise<string | null> {
+    if (!this.smsConfigured) return 'SKIP: SMS non configuré';
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { phone: true } });
+    const text = `${n.title}`.slice(0, 150) + (n.link ? ` ${appUrl(this.env, n.link, currentTenant().slug)}` : '');
+    const r = await this.sendSms(user?.phone, text);
+    if (r.ok) return null;
+    if (r.error === 'INVALID_PHONE') return 'SKIP: numéro de téléphone absent ou invalide';
+    return r.error;
   }
 }

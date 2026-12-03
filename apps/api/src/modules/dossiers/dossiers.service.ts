@@ -1,22 +1,32 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { DossierStatus, Prisma } from '@prisma/client';
+import { DossierState, DossierStatus, Prisma } from '@prisma/client';
 import { diffStates, EventLogService, EventTypes } from '../../common/events/event-log.service';
 import { PrismaService, Tx } from '../../common/prisma/prisma.service';
 import { refSelect, userPublicSelect } from '../../common/selects';
+import { currentTenant } from '../../common/tenancy/tenant-context';
 import { paged, skipTake } from '../../common/validation/zod';
 import { AuthUser } from '../auth/auth.types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ScopeService } from '../scope/scope.service';
+import { SettingsService } from '../settings/settings.service';
+import { DossierStateService, stateLabel } from '../workflow/dossier-state.service';
+import { actionTarget, cancelPath, canReopen, circuitPath, STATES } from '../workflow/dossier-states';
 import { WorkflowService } from '../workflow/workflow.service';
-import { CreateDossierInput, ListDossiersQuery, OriginInput, UpdateDossierInput } from './dossiers.schemas';
+import { CreateDossierInput, ListDossiersQuery, OriginInput, StateActionInput, UpdateDossierInput } from './dossiers.schemas';
+import { cabinetCode, formatReference, numberingPrefix, sequenceKey, typeCode } from './numbering';
 
 const OPEN_STATUSES: DossierStatus[] = ['EN_QUALIFICATION', 'EN_COURS'];
+/** États depuis lesquels la qualification (affectation de l'étape 1) est possible. */
+const QUALIFIABLE: DossierState[] = ['CREE', 'RECU', 'INCOMPLET', 'EN_AFFECTATION'];
 
 export const dossierListSelect = {
   id: true,
   reference: true,
   title: true,
   status: true,
+  state: true,
+  resumeState: true,
+  stateChangedAt: true,
   priority: true,
   urgent: true,
   dueAt: true,
@@ -62,6 +72,7 @@ export const dossier360Include = {
     },
   },
   decisions: { orderBy: { decidedAt: 'desc' }, take: 20, include: { actor: { select: userPublicSelect } } },
+  reopenedFrom: { select: { id: true, reference: true } },
 } satisfies Prisma.DossierInclude;
 
 @Injectable()
@@ -72,6 +83,8 @@ export class DossiersService {
     private readonly scope: ScopeService,
     private readonly workflow: WorkflowService,
     private readonly notifications: NotificationsService,
+    private readonly states: DossierStateService,
+    private readonly settings: SettingsService,
   ) {}
 
   // --- Registre ------------------------------------------------------------
@@ -83,6 +96,7 @@ export class DossiersService {
       AND: [
         this.scope.dossierWhere(scope, user),
         q.status ? { status: q.status } : {},
+        q.state ? { state: { in: q.state } } : {},
         q.branchId ? { branchId: q.branchId } : {},
         q.orgUnitId ? { orgUnitId: q.orgUnitId } : {},
         q.clientId ? { clientId: q.clientId } : {},
@@ -161,30 +175,19 @@ export class DossiersService {
     const { code: originCode, occurredAt, ...originFields } = origin;
 
     return this.prisma.$transaction(async (tx) => {
-      const reference = await this.nextReference(tx, branch.id, branch.code);
+      const reference = await this.nextReference(tx, service);
       const dossier = await tx.dossier.create({
         data: {
           ...fields,
           reference,
           ownerId,
           createdById: user.id,
+          state: 'CREE',
+          stateHistory: { create: { fromState: null, toState: 'CREE', actorId: user.id } },
           dueAt: input.dueAt ?? (service.defaultSlaDays ? new Date(Date.now() + service.defaultSlaDays * 86_400_000) : null),
           origin: { create: { code: originCode, occurredAt: occurredAt ?? new Date(), ...originFields } },
           checklist: { create: service.checklistItems.map((c) => ({ label: c.label, mandatory: c.mandatory, position: c.position })) },
-          steps: {
-            create: steps.length
-              ? steps.map((s) => ({
-                  templateStepId: s.id,
-                  position: s.position,
-                  code: s.code,
-                  name: s.name,
-                  slaHours: s.slaHours,
-                  requiresControl: s.requiresControl,
-                  requiresValidation: s.requiresValidation,
-                  segregationOfDuties: s.segregationOfDuties,
-                }))
-              : [{ position: 1, code: 'REALISATION', name: 'Réalisation', requiresValidation: true }],
-          },
+          steps: { create: templateSteps(steps) },
         },
         include: dossier360Include,
       });
@@ -197,6 +200,7 @@ export class DossiersService {
           reference,
           title: dossier.title,
           status: dossier.status,
+          state: dossier.state,
           clientId: dossier.clientId,
           serviceTypeId: dossier.serviceTypeId,
           branchId: dossier.branchId,
@@ -286,17 +290,18 @@ export class DossiersService {
     });
   }
 
-  /** Validation de la qualification → passage en production et activation de la première étape. */
+  /** Qualification = affectation (E04 → E05, CDC §7.4) : activation de la première étape avec son responsable. */
   async qualify(user: AuthUser, id: string, input: { firstStepResponsibleId?: string; executantId?: string; comment?: string | null }) {
     await this.scope.assertDossierAccess(user, id);
     const dossier = await this.prisma.dossier.findUniqueOrThrow({ where: { id }, include: { checklist: true, steps: { orderBy: { position: 'asc' } } } });
-    if (dossier.status !== 'EN_QUALIFICATION') {
-      throw new ConflictException({ error: 'INVALID_STATUS', message: `Le dossier est déjà ${dossier.status}` });
+    if (dossier.status !== 'EN_QUALIFICATION' || !QUALIFIABLE.includes(dossier.state)) {
+      throw new ConflictException({ error: 'INVALID_STATUS', message: `Qualification impossible depuis l’état ${stateLabel(dossier.state)}` });
     }
     const missing = dossier.checklist.filter((c) => c.mandatory && !c.checked).map((c) => c.label);
     if (missing.length) throw new ConflictException({ error: 'CHECKLIST_INCOMPLETE', message: 'Pièces / informations obligatoires manquantes', missing });
     const first = dossier.steps[0];
     if (!first) throw new ConflictException({ error: 'NO_WORKFLOW', message: 'Aucune étape de workflow définie pour ce dossier' });
+    const path = circuitPath(dossier.state, 'AFFECTE') ?? ['AFFECTE'];
 
     return this.prisma.$transaction(async (tx) => {
       await tx.dossier.update({ where: { id }, data: { status: 'EN_COURS', qualifiedAt: new Date(), qualifiedById: user.id, lastActivityAt: new Date(), version: { increment: 1 } } });
@@ -305,61 +310,194 @@ export class DossiersService {
         entityType: 'DOSSIER',
         entityId: id,
         dossierId: id,
-        oldState: { status: 'EN_QUALIFICATION' },
-        newState: { status: 'EN_COURS', checklist: dossier.checklist.map((c) => ({ label: c.label, checked: c.checked })) },
+        oldState: { status: 'EN_QUALIFICATION', state: dossier.state },
+        newState: { status: 'EN_COURS', state: 'AFFECTE', checklist: dossier.checklist.map((c) => ({ label: c.label, checked: c.checked })) },
         reason: input.comment,
       });
+      // Réception et transmission pour affectation enchaînées par le système si l'accueil ne les a pas faites.
+      await this.states.move(tx, id, path, { actorId: user.id, reason: input.comment ?? null, chainAutomatic: true });
       await this.workflow.activateStep(tx, user, first.id, input.firstStepResponsibleId ?? dossier.ownerId);
       if (input.executantId) {
         await this.workflow.createAssignment(tx, user, { dossierId: id, stepId: first.id, userId: input.executantId, role: 'EXECUTANT' });
       }
+      await this.states.sync(tx, id);
       return tx.dossier.findUniqueOrThrow({ where: { id }, include: dossier360Include });
     });
   }
 
+  /** Annulation (E19) : directe depuis Créé, Incomplet, Suspendu ou Litige ; ailleurs, par une suspension tracée (§6.2). */
   async cancel(user: AuthUser, id: string, reason: string) {
     await this.scope.assertDossierAccess(user, id);
     const dossier = await this.prisma.dossier.findUniqueOrThrow({ where: { id } });
-    if (dossier.status === 'ANNULE' || dossier.status === 'TERMINE') throw new ConflictException({ error: 'INVALID_STATUS', message: `Le dossier est déjà ${dossier.status}` });
+    const path = cancelPath(dossier.state);
+    if (!path) throw new ConflictException({ error: 'INVALID_STATUS', message: `Annulation impossible depuis l’état ${stateLabel(dossier.state)}` });
     return this.prisma.$transaction(async (tx) => {
       await this.workflow.cancelAllActive(tx, user, id, reason);
-      await tx.dossier.update({ where: { id }, data: { status: 'ANNULE', cancelledAt: new Date(), cancelReason: reason, lastActivityAt: new Date(), version: { increment: 1 } } });
-      await this.events.append(tx, { eventType: EventTypes.DOSSIER_CANCELLED, entityType: 'DOSSIER', entityId: id, dossierId: id, oldState: { status: dossier.status }, newState: { status: 'ANNULE' }, reason });
+      const now = new Date();
+      await this.states.move(tx, id, path, { actorId: user.id, reason, resumeState: null, data: { cancelledAt: now, cancelReason: reason, version: { increment: 1 } } });
+      await this.events.append(tx, { eventType: EventTypes.DOSSIER_CANCELLED, entityType: 'DOSSIER', entityId: id, dossierId: id, oldState: { status: dossier.status, state: dossier.state }, newState: { status: 'ANNULE', state: 'ANNULE' }, reason });
       return tx.dossier.findUniqueOrThrow({ where: { id }, include: dossier360Include });
     });
   }
 
-  /** Réouverture : nouvel événement, état historique préservé (CDC §11). */
+  /**
+   * Réouverture (E20, CDC §6.2) depuis Rejeté, Litige ou En garantie : le traitement reprend dans le dossier.
+   * Un dossier archivé n'est jamais modifié : la réouverture crée une nouvelle instance liée (EF-WF-05).
+   */
   async reopen(user: AuthUser, id: string, reason: string) {
     await this.scope.assertDossierAccess(user, id);
     const dossier = await this.prisma.dossier.findUniqueOrThrow({ where: { id }, include: { steps: { orderBy: { position: 'asc' } } } });
-    if (dossier.status !== 'ANNULE' && dossier.status !== 'TERMINE') throw new ConflictException({ error: 'INVALID_STATUS', message: 'Seul un dossier terminé ou annulé peut être réouvert' });
+    if (!canReopen(dossier.state)) {
+      throw new ConflictException({ error: 'INVALID_STATUS', message: `Réouverture impossible depuis l’état ${stateLabel(dossier.state)} : seuls les dossiers archivés, rejetés, en litige ou en garantie peuvent être réouverts` });
+    }
+    if (dossier.state === 'ARCHIVE') return this.reopenAsInstance(user, id, reason);
     return this.prisma.$transaction(async (tx) => {
-      const target = dossier.qualifiedAt ? 'EN_COURS' : 'EN_QUALIFICATION';
-      await tx.dossier.update({
-        where: { id },
-        data: { status: target, closedAt: null, cancelledAt: null, reopenCount: { increment: 1 }, lastActivityAt: new Date(), version: { increment: 1 } },
+      await this.states.move(tx, id, ['REOUVERT'], {
+        actorId: user.id,
+        reason,
+        resumeState: null,
+        data: { closedAt: null, cancelledAt: null, cancelReason: null, finalizedAt: null, reopenCount: { increment: 1 }, version: { increment: 1 } },
       });
-      await this.events.append(tx, { eventType: EventTypes.DOSSIER_REOPENED, entityType: 'DOSSIER', entityId: id, dossierId: id, oldState: { status: dossier.status }, newState: { status: target, reopenCount: dossier.reopenCount + 1 }, reason });
-      if (target === 'EN_COURS') {
-        // Réactive la dernière étape (ou la première si aucune n'a été jouée) pour reprendre le travail.
-        const last = [...dossier.steps].reverse().find((s) => s.status === 'TERMINEE' || s.status === 'ANNULEE') ?? dossier.steps[0];
-        if (last) await this.workflow.activateStep(tx, user, last.id, dossier.ownerId, { reopened: true });
+      await this.events.append(tx, { eventType: EventTypes.DOSSIER_REOPENED, entityType: 'DOSSIER', entityId: id, dossierId: id, oldState: { status: dossier.status, state: dossier.state }, newState: { status: 'EN_COURS', state: 'REOUVERT', reopenCount: dossier.reopenCount + 1 }, reason });
+      if (!dossier.steps.some((s) => s.status === 'ACTIVE')) {
+        // Reprend à la première étape interrompue (ou la dernière jouée) ; les étapes interrompues suivantes redeviennent à venir.
+        const target = dossier.steps.find((s) => s.status === 'ANNULEE') ?? [...dossier.steps].reverse().find((s) => s.status === 'TERMINEE') ?? dossier.steps[0];
+        if (target) {
+          await tx.dossierStep.updateMany({ where: { dossierId: id, status: 'ANNULEE', position: { gt: target.position } }, data: { status: 'A_VENIR' } });
+          await this.workflow.activateStep(tx, user, target.id, dossier.ownerId, { reopened: true });
+        }
       }
+      await this.states.sync(tx, id);
       return tx.dossier.findUniqueOrThrow({ where: { id }, include: dossier360Include });
     });
+  }
+
+  /** Nouvelle instance liée à un dossier archivé (EF-WF-05) : mêmes données, nouvelle référence, circuit repris à l'étape 1. */
+  private async reopenAsInstance(user: AuthUser, id: string, reason: string) {
+    const orig = await this.prisma.dossier.findUniqueOrThrow({ where: { id }, include: { checklist: { orderBy: { position: 'asc' } }, origin: true } });
+    const service = await this.prisma.serviceType.findUniqueOrThrow({ where: { id: orig.serviceTypeId }, include: { workflowTemplate: { include: { steps: { orderBy: { position: 'asc' } } } } } });
+    const now = new Date();
+    const instance = await this.prisma.$transaction(async (tx) => {
+      const reference = await this.nextReference(tx, service);
+      const { dossierId: _d, notes: _n, ...origin } = orig.origin ?? { dossierId: id, notes: null, code: 'INTERNE' as const, originOrgUnitId: orig.orgUnitId };
+      const created = await tx.dossier.create({
+        data: {
+          reference,
+          title: orig.title,
+          description: orig.description,
+          priority: orig.priority,
+          urgent: orig.urgent,
+          clientId: orig.clientId,
+          serviceTypeId: orig.serviceTypeId,
+          branchId: orig.branchId,
+          orgUnitId: orig.orgUnitId,
+          ownerId: orig.ownerId,
+          createdById: user.id,
+          landReference: orig.landReference,
+          region: orig.region,
+          department: orig.department,
+          district: orig.district,
+          locality: orig.locality,
+          latitude: orig.latitude,
+          longitude: orig.longitude,
+          areaSqm: orig.areaSqm,
+          estimatedCost: orig.estimatedCost,
+          estimatedDelayDays: orig.estimatedDelayDays,
+          quotedPrice: orig.quotedPrice,
+          dueAt: service.defaultSlaDays ? new Date(now.getTime() + service.defaultSlaDays * 86_400_000) : null,
+          status: 'EN_COURS',
+          qualifiedAt: now,
+          qualifiedById: user.id,
+          state: 'REOUVERT',
+          reopenedFromId: orig.id,
+          stateReason: reason,
+          stateHistory: { create: { fromState: null, toState: 'REOUVERT', actorId: user.id, reason: `Réouverture du dossier archivé ${orig.reference} : ${reason}` } },
+          origin: { create: { ...origin, notes: `Réouverture du dossier archivé ${orig.reference}` } },
+          checklist: { create: orig.checklist.map((c) => ({ label: c.label, mandatory: c.mandatory, position: c.position, checked: c.checked, comment: c.comment, checkedById: c.checkedById, checkedAt: c.checkedAt })) },
+          steps: { create: templateSteps(service.workflowTemplate?.steps ?? []) },
+        },
+        include: { steps: { orderBy: { position: 'asc' } } },
+      });
+      await this.events.append(tx, { eventType: EventTypes.DOSSIER_CREATED, entityType: 'DOSSIER', entityId: created.id, dossierId: created.id, newState: { reference, title: created.title, status: 'EN_COURS', state: 'REOUVERT', reopenedFrom: orig.reference }, reason });
+      // Le dossier archivé n'est pas modifié : seul un événement de son journal mentionne la nouvelle instance.
+      await this.events.append(tx, { eventType: EventTypes.DOSSIER_REOPENED, entityType: 'DOSSIER', entityId: orig.id, dossierId: orig.id, oldState: { state: 'ARCHIVE' }, newState: { state: 'ARCHIVE', instanceId: created.id, instanceReference: reference }, reason });
+      await this.workflow.activateStep(tx, user, created.steps[0].id, orig.ownerId, { reopened: true });
+      await this.states.sync(tx, created.id);
+      await this.notifications.notify(tx, { userIds: [orig.ownerId], excludeUserId: user.id, category: 'DOSSIER', type: 'DOSSIER.REOPENED', title: `Dossier archivé ${orig.reference} réouvert — nouvelle instance ${reference}`, body: `${orig.title}\nMotif : ${reason}`, link: `/dossiers/${created.id}`, dossierId: created.id });
+      return created;
+    });
+    return this.prisma.dossier.findUniqueOrThrow({ where: { id: instance.id }, include: dossier360Include });
+  }
+
+  /** Action explicite sur l'état du dossier (CDC §6.2, EF-WF-02, EF-WF-04, EF-WF-07). */
+  async stateAction(user: AuthUser, id: string, input: StateActionInput) {
+    await this.scope.assertDossierAccess(user, id);
+    this.states.assertPermission(user, input.action);
+    const d = await this.prisma.dossier.findUniqueOrThrow({ where: { id }, include: { checklist: true } });
+    const target = actionTarget(input.action, d);
+    if (!target) throw new ConflictException({ error: 'INVALID_STATE_TRANSITION', message: `Action impossible depuis l’état ${stateLabel(d.state)}`, state: d.state, code: STATES[d.state].code });
+    const { reason, reasonCode } = await this.states.checkReason(input.action, input);
+    const base = { actorId: user.id, reason, reasonCode };
+    const underlying = d.resumeState ?? d.state;
+
+    await this.prisma.$transaction(async (tx) => {
+      switch (input.action) {
+        case 'RECEIVE': {
+          const missing = d.checklist.filter((c) => c.mandatory && !c.checked).map((c) => c.label);
+          if (missing.length) throw new ConflictException({ error: 'CHECKLIST_INCOMPLETE', message: 'Pièces obligatoires manquantes : déclarer le dossier incomplet', missing });
+          await this.states.move(tx, id, ['RECU'], base);
+          await this.states.move(tx, id, ['EN_AFFECTATION'], { actorId: user.id, automatic: true, reason: 'Transmis au responsable pour affectation' });
+          break;
+        }
+        case 'MARK_INCOMPLETE':
+          await this.states.move(tx, id, d.state === 'CREE' ? ['RECU', 'INCOMPLET'] : ['INCOMPLET'], { ...base, chainAutomatic: true });
+          break;
+        case 'HOLD':
+          await this.states.move(tx, id, ['EN_ATTENTE'], { ...base, resumeState: 'EN_TRAITEMENT' });
+          break;
+        case 'SUSPEND':
+        case 'WAIT_THIRD_PARTY':
+        case 'DISPUTE':
+          await this.states.move(tx, id, [target], { ...base, resumeState: underlying });
+          break;
+        case 'RESUME':
+          await this.states.move(tx, id, [target], { ...base, resumeState: null });
+          await this.states.sync(tx, id);
+          break;
+        case 'REJECT':
+          await this.workflow.cancelAllActive(tx, user, id, reason ?? 'Rejet du signataire');
+          await this.states.move(tx, id, ['REJETE'], { ...base, data: { cancelledAt: new Date(), cancelReason: reason } });
+          break;
+        case 'CLOSE': {
+          const obligations = await this.states.closureObligations(tx, id);
+          if (obligations.length) throw new ConflictException({ error: 'CLOSURE_OBLIGATIONS', message: `Clôture impossible : ${obligations.map((o) => `${o.label} (${o.count})`).join(', ')}`, obligations });
+          await this.states.move(tx, id, ['CLOS'], base);
+          break;
+        }
+        case 'ARCHIVE':
+          await this.states.sealArchivePackageInTx(tx, id, user.id, reason);
+          await this.states.move(tx, id, ['ARCHIVE'], base);
+          break;
+        default:
+          await this.states.move(tx, id, [target], base);
+      }
+      await this.states.notifyOwner(tx, user, id, target, reason ?? reasonCode);
+    });
+    return this.prisma.dossier.findUniqueOrThrow({ where: { id }, include: dossier360Include });
   }
 
   // --- Internes ------------------------------------------------------------
 
-  /** Numérotation atomique : SIG-{SUCCURSALE}-{AAAA}-{NNNNN}. */
-  private async nextReference(tx: Tx, branchId: string, branchCode: string): Promise<string> {
+  /** Numérotation atomique ARC-{CABINET}-{TYPE}-{AAAA}-{NNNNN} (CDC v2.2 §7.3, ADM-CB-08). */
+  private async nextReference(tx: Tx, service: { code: string; refCode: string | null }): Promise<string> {
+    const [prefix, configured, yearly] = await Promise.all([this.settings.get<string>('numbering.prefix'), this.settings.get<string>('numbering.cabinet_code'), this.settings.get<boolean>('numbering.yearly_reset')]);
     const year = new Date().getUTCFullYear();
+    const key = sequenceKey(year, yearly !== false);
     const [row] = await tx.$queryRaw<{ lastValue: number }[]>`
-      INSERT INTO dossier_sequences ("branchId", year, "lastValue") VALUES (${branchId}::uuid, ${year}, 1)
-      ON CONFLICT ("branchId", year) DO UPDATE SET "lastValue" = dossier_sequences."lastValue" + 1
+      INSERT INTO reference_sequences ("key", "lastValue") VALUES (${key}, 1)
+      ON CONFLICT ("key") DO UPDATE SET "lastValue" = reference_sequences."lastValue" + 1
       RETURNING "lastValue"`;
-    return formatReference(branchCode, year, row.lastValue);
+    return formatReference({ prefix: numberingPrefix(prefix), cabinet: cabinetCode(configured, currentTenant().slug), type: typeCode(service.refCode, service.code), year, n: row.lastValue });
   }
 
   private async assertOriginReferences(origin: OriginInput): Promise<void> {
@@ -378,6 +516,18 @@ export class DossiersService {
   }
 }
 
-export function formatReference(branchCode: string, year: number, n: number): string {
-  return `SIG-${branchCode}-${year}-${String(n).padStart(5, '0')}`;
+/** Étapes d'un dossier à partir du modèle de circuit de son type (étape unique de réalisation à défaut). */
+export function templateSteps(steps: { id: string; position: number; code: string; name: string; slaHours: number | null; requiresControl: boolean; requiresValidation: boolean; segregationOfDuties: boolean }[]) {
+  return steps.length
+    ? steps.map((s) => ({
+        templateStepId: s.id,
+        position: s.position,
+        code: s.code,
+        name: s.name,
+        slaHours: s.slaHours,
+        requiresControl: s.requiresControl,
+        requiresValidation: s.requiresValidation,
+        segregationOfDuties: s.segregationOfDuties,
+      }))
+    : [{ position: 1, code: 'REALISATION', name: 'Réalisation', requiresValidation: true }];
 }

@@ -9,6 +9,7 @@ import { hash } from '@node-rs/argon2';
 import { bootstrapReferenceData } from '../src/modules/platform/tenant-bootstrap';
 import path from 'node:path';
 import { seedHistory, seedHistoryDocuments } from './seed-history';
+import { STATE_BACKFILL_SQL } from './state-backfill';
 
 const prisma = new PrismaClient();
 const PASSWORD = process.env.SEED_DEFAULT_PASSWORD ?? 'ChangeMoi!2026';
@@ -297,6 +298,10 @@ async function main() {
   }
   await seedLandObjects();
   await history();
+  // États du CDC v2.2 (E01–E25) : les dossiers de démonstration sont créés directement en base,
+  // leur état est calculé comme lors de la reprise des dossiers existants. Les références SIG-…
+  // illustrent des dossiers antérieurs à la numérotation ARC ; les nouveaux dossiers sont numérotés ARC-….
+  for (const sql of STATE_BACKFILL_SQL) await prisma.$executeRawUnsafe(sql);
 }
 
 main()

@@ -14,6 +14,7 @@ import { AppModule } from '../src/app.module';
 import { requestContextMiddleware } from '../src/common/context/request-context';
 import { AllExceptionsFilter } from '../src/common/errors/http-exception.filter';
 import { verifyWebhook } from '../src/modules/integrations/integration-rules';
+import { totpAt } from '../src/modules/auth/mfa';
 
 const PASSWORD = process.env.SEED_DEFAULT_PASSWORD ?? 'ChangeMoi!2026';
 const DOMAIN = (process.env.SEED_ADMIN_EMAIL ?? 'admin@sigtaf.local').split('@')[1];
@@ -33,6 +34,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     tokens[user] = res.body.accessToken;
     return res.body;
   };
+  const stateOf = async (id: string) => (await as('chef.topo').get(`/dossiers/${id}`).expect(200)).body.state as string;
   const as = (user: string) => ({
     get: (url: string) => http.get(url).set('Authorization', `Bearer ${tokens[user]}`),
     post: (url: string) => http.post(url).set('Authorization', `Bearer ${tokens[user]}`),
@@ -108,7 +110,9 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
       })
       .expect(201);
     ctx.dossierId = res.body.id;
-    expect(res.body.reference).toMatch(/^SIG-SG-\d{4}-\d{5}$/);
+    // Numérotation CDC v2.2 §7.3 : ARC-[CABINET]-[TYPE]-[AAAA]-[N°].
+    expect(res.body.reference).toMatch(/^ARC-[A-Z0-9]+-CDL-\d{4}-\d{5}$/);
+    expect(res.body.state).toBe('CREE');
     expect(res.body.origin.code).toBe('CLIENT');
     expect(new Date(res.body.createdAt).getTime()).toBeGreaterThanOrEqual(before - 1000);
     expect(res.body.status).toBe('EN_QUALIFICATION');
@@ -133,6 +137,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     ctx.agent1Id = agent1.id;
     const res = await as('chef.topo').post(`/dossiers/${ctx.dossierId}/qualify`).send({ executantId: agent1.id }).expect(201);
     expect(res.body.status).toBe('EN_COURS');
+    expect(res.body.state).toBe('AFFECTE');
     const step1 = res.body.steps[0];
     expect(step1.status).toBe('ACTIVE');
     expect(step1.responsible.email).toBe(`chef.topo@${DOMAIN}`);
@@ -171,14 +176,17 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     await as('agent1').post(`/assignments/${ctx.assignmentId}/transition`).send({ action: 'SUBMIT' }).expect(409);
     const started = await as('agent1').post(`/assignments/${ctx.assignmentId}/transition`).send({ action: 'START' }).expect(201);
     expect(started.body.status).toBe('EN_COURS');
+    expect(await stateOf(ctx.dossierId)).toBe('EN_TRAITEMENT');
 
     await as('agent1').post(`/assignments/${ctx.assignmentId}/transition`).send({ action: 'WAIT' }).expect(409); // motif requis
     await as('agent1').post(`/assignments/${ctx.assignmentId}/transition`).send({ action: 'WAIT', reason: 'Attente accès terrain' }).expect(201);
+    expect(await stateOf(ctx.dossierId)).toBe('EN_ATTENTE');
     await as('agent1').post(`/assignments/${ctx.assignmentId}/transition`).send({ action: 'START' }).expect(201);
 
     const submitted = await as('agent1').post(`/assignments/${ctx.assignmentId}/transition`).send({ action: 'SUBMIT' }).expect(201);
     expect(submitted.body.status).toBe('A_CONTROLER');
     expect(submitted.body.submittedAt).toBeTruthy();
+    expect(await stateOf(ctx.dossierId)).toBe('CONTROLE_QUALITE');
 
     const detail = await as('agent1').get(`/assignments/${ctx.assignmentId}`).expect(200);
     const chain = detail.body.statusHistory.map((h: { fromStatus: string | null; toStatus: string }) => `${h.fromStatus ?? '∅'}→${h.toStatus}`);
@@ -194,15 +202,18 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     const back = await as('controle').post(`/assignments/${ctx.assignmentId}/control`).send({ result: 'NON_CONFORME', comment: 'Coordonnées de la borne B3 incohérentes' }).expect(201);
     expect(back.body.status).toBe('A_CORRIGER');
     expect(back.body.returnedAt).toBeTruthy();
+    expect(await stateOf(ctx.dossierId)).toBe('CORRECTION_DEMANDEE');
 
     await as('agent1').post(`/assignments/${ctx.assignmentId}/transition`).send({ action: 'START' }).expect(201);
     const resubmitted = await as('agent1').post(`/assignments/${ctx.assignmentId}/transition`).send({ action: 'SUBMIT' }).expect(201);
     expect(resubmitted.body.status).toBe('A_CONTROLER');
     expect(resubmitted.body.correctionCycles).toBe(1);
     expect(resubmitted.body.correctedAt).toBeTruthy();
+    expect(await stateOf(ctx.dossierId)).toBe('CONTROLE_QUALITE');
 
     const ok = await as('controle').post(`/assignments/${ctx.assignmentId}/control`).send({ result: 'CONFORME', comment: 'RAS' }).expect(201);
     expect(ok.body.status).toBe('EN_VALIDATION');
+    expect(await stateOf(ctx.dossierId)).toBe('ATTENTE_SIGNATURE');
   });
 
   it('US-007 / RM-014 : l’Expert valide avec trace horodatée ; l’étape se clôt et la suivante s’active', async () => {
@@ -216,6 +227,10 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     expect(d.body.steps[0].status).toBe('TERMINEE');
     expect(d.body.steps[1].status).toBe('ACTIVE');
     expect(d.body.steps[1].responsible.id).toBe(d.body.owner.id);
+    expect(d.body.state).toBe('PRET_A_LIVRER');
+    // Chaque passage est tracé (EF-WF-02), y compris les états de passage (corrigé, validé, signé).
+    const st = await as('chef.topo').get(`/dossiers/${ctx.dossierId}/state`).expect(200);
+    expect(st.body.history.map((h: { toCode: string }) => h.toCode)).toEqual(['E01', 'E02', 'E04', 'E05', 'E06', 'E07', 'E06', 'E08', 'E09', 'E10', 'E08', 'E11', 'E12', 'E13', 'E14']);
     expect(d.body.decisions.map((x: { type: string; result: string }) => `${x.type}:${x.result}`)).toEqual(['VALIDATION:VALIDE', 'CONTROLE:CONFORME', 'CONTROLE:NON_CONFORME']);
   });
 
@@ -390,7 +405,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     await as('controle').post(`/controls/${c1.body.id}/observations`).send({ description: 'Pas de rattachement géodésique', severity: 'CRITIQUE', itemId: i2.id }).expect(400);
     const proof = await as('controle').post(`/dossiers/${dossierId}/documents`).field('title', 'Capture GNSS').field('classCode', 'RAPPORT_CONTROLE').attach('file', Buffer.from('preuve'), 'preuve.txt').expect(201);
     const obs = await as('controle').post(`/controls/${c1.body.id}/observations`).send({ description: 'Pas de rattachement géodésique', severity: 'CRITIQUE', itemId: i2.id, proofVersionId: proof.body.versions[0].id }).expect(201);
-    expect(obs.body.code).toMatch(/^NC-SG-\d{4}-\d{5}-001$/);
+    expect(obs.body.code).toMatch(/^NC-[A-Z0-9]+-CDL-\d{4}-\d{5}-001$/);
     expect(obs.body.status).toBe('OUVERTE');
     expect(obs.body.correctionResponsible.id).toBe(ctx.agent1Id);
 
@@ -444,6 +459,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     expect((await as('chef.topo').get(`/dossiers/${dossierId}/closure-check`).expect(200)).body.ready).toBe(true);
     await as('agent1').post(`/assignments/${exec2.body.id}/transition`).send({ action: 'SUBMIT' }).expect(201);
     expect((await as('chef.topo').get(`/dossiers/${dossierId}`).expect(200)).body.status).toBe('TERMINE');
+    expect(await stateOf(dossierId)).toBe('LIVRE');
 
     const controls = await as('chef.topo').get(`/dossiers/${dossierId}/controls`).expect(200);
     expect(controls.body.map((c: { cycle: number; result: string }) => `${c.cycle}:${c.result}`).sort()).toEqual(['1:NON_CONFORME', '2:CONFORME']);
@@ -578,7 +594,7 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     const feat = map.body.features.find((f: { properties: { landObjectId?: string } }) => f.properties.landObjectId === objId);
     expect(feat.geometry.type).toBe('Polygon');
     expect(feat.properties.dossierId).toBe(dossierId);
-    expect(feat.properties.reference).toMatch(/^SIG-SG-/);
+    expect(feat.properties.reference).toMatch(/^ARC-[A-Z0-9]+-CDL-/);
 
     // Plan rattaché à l'objet foncier ; détachement impossible tant qu'un plan y est lié.
     const plan = await as('agent2').post(`/dossiers/${dossierId}/documents`).field('title', 'Plan de bornage').field('classCode', 'PLAN_TOPO').field('landObjectId', objId).attach('file', Buffer.from('plan'), 'plan.txt').expect(201);
@@ -616,6 +632,220 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     expect((await as('auditeur').get('/audit/verify').expect(200)).body.ok).toBe(true);
   });
 
+  it('CDC v2.2 EF-FO-01 / 02 / 03 — fiche parcelle : identifiant ARCHIVA, références officielles, alertes, chronologie', async () => {
+    const dossierId = ctx.dossierId;
+    const tag = `FP-${Date.now()}`;
+    const tf = String(Date.now()).slice(-7);
+    const lng = -3.98 + Math.random() * 0.01;
+    const lat = 5.36 + Math.random() * 0.01;
+    const d = 40 / 111_000;
+    const dl = 40 / (111_000 * Math.cos((lat * Math.PI) / 180));
+    const square = (dx = 0) => ({ type: 'Polygon', coordinates: [[[lng + dl * dx, lat], [lng + dl * (dx + 1), lat], [lng + dl * (dx + 1), lat + d], [lng + dl * dx, lat + d], [lng + dl * dx, lat]]] });
+
+    const a = await as('agent2').post('/land-objects').send({ reference: `${tag}-A`, titleNumber: `TF n° ${tf}`, acdNumber: `ACD N° 2019/${tf}`, blockNumber: 'Îlot 12', lotNumber: 'Lot 4', nature: 'URBAINE', sourceCrs: 'EPSG:32630', geometry: square(), dossierId }).expect(201);
+    const aId = a.body.id;
+    expect(a.body.archivaId).toMatch(/^PAR-\d{4}-\d{6}$/);
+    expect(a.body).toMatchObject({ titleNumber: tf, acdNumber: `2019/${tf}`, blockNumber: '12', lotNumber: '4', nature: 'URBAINE', sourceCrs: 'EPSG:32630' });
+    await as('agent2').post('/land-objects').send({ reference: `${tag}-BAD`, sourceCrs: 'UTM 30' }).expect(400);
+
+    // Même titre foncier saisi autrement, emprise qui chevauche à moitié : doublon et recouvrement signalés.
+    const b = await as('agent2').post('/land-objects').send({ reference: `${tag}-B`, titleNumber: `${tf.slice(0, 3)} ${tf.slice(3)}`, geometry: square(0.5) }).expect(201);
+    expect(b.body.archivaId).not.toBe(a.body.archivaId);
+    const alerts = (await as('agent2').get(`/land-objects/${aId}/alerts`).expect(200)).body as { code: string; severity: string; landObjects?: { id: string }[] }[];
+    expect(alerts.find((x) => x.code === 'DUPLICATE_REFERENCE')?.landObjects?.map((o) => o.id)).toEqual([b.body.id]);
+    expect(alerts.find((x) => x.code === 'OVERLAP')?.landObjects?.map((o) => o.id)).toEqual([b.body.id]);
+    expect(alerts.find((x) => x.code === 'INVALID_FORMAT')).toBeUndefined();
+    const c = await as('agent2').post('/land-objects').send({ reference: `${tag}-C`, titleNumber: 'TF douze' }).expect(201);
+    expect((await as('agent2').get(`/land-objects/${c.body.id}`).expect(200)).body.alerts.map((x: { code: string }) => x.code)).toContain('INVALID_FORMAT');
+
+    // Recherche par référence officielle ; filiation : un lot issu de la parcelle mère ne compte pas comme recouvrement.
+    const found = (await as('agent2').get(`/land-objects?q=${tf}`).expect(200)).body.items.map((o: { id: string }) => o.id);
+    expect(found).toEqual(expect.arrayContaining([aId, b.body.id]));
+    await as('agent2').patch(`/land-objects/${aId}`).send({ parentId: aId }).expect(400);
+    const child = await as('agent2').patch(`/land-objects/${b.body.id}`).send({ parentId: aId }).expect(200);
+    expect(child.body.parent.id).toBe(aId);
+    expect((await as('agent2').get(`/land-objects/${aId}/alerts`).expect(200)).body.map((x: { code: string }) => x.code)).not.toContain('OVERLAP');
+    expect((await as('agent2').get(`/land-objects/${aId}`).expect(200)).body.children.map((o: { id: string }) => o.id)).toEqual([b.body.id]);
+
+    // Chronologie : événements propres à la parcelle et ceux du dossier lié.
+    const tl = await as('agent2').get(`/land-objects/${aId}/timeline`).expect(200);
+    const tlTypes = tl.body.events.map((e: { eventType: string }) => e.eventType);
+    expect(tlTypes).toEqual(expect.arrayContaining(['LAND_OBJECT.CREATED', 'DOSSIER.CREATED']));
+    expect(tl.body.events.find((e: { eventType: string }) => e.eventType === 'DOSSIER.CREATED').dossier.id).toBe(dossierId);
+    ctx.parcelA = aId;
+    ctx.parcelB = b.body.id;
+  });
+
+  it('CDC v2.2 EF-FO-04 — parties : référentiel, rôles par dossier et parcelle, mandat, justificatifs, retrait tracé', async () => {
+    const dossierId = ctx.dossierId;
+    const n = String(Date.now()).slice(-8);
+    const kone = { type: 'PERSONNE_PHYSIQUE', name: 'Koné', firstName: 'Aïcha', idType: 'CNI', idNumber: `CI 0${n}`, phone: `+225 07 ${n}` };
+
+    const heir = await as('agent2').post(`/dossiers/${dossierId}/parties`).send({ party: kone, role: 'AYANT_DROIT', landObjectId: ctx.parcelA }).expect(201);
+    const koneId = heir.body.party.id;
+    expect(heir.body.party.code).toMatch(/^PT-\d{6}$/);
+    expect(heir.body.landObject.id).toBe(ctx.parcelA);
+    expect(heir.body.missingProofs.map((m: { anyOf: string[] }) => m.anyOf)).toEqual([['PIECE_IDENTITE'], ['ACTE_NOTORIETE', 'JUGEMENT_HEREDITE']]);
+
+    // Doublon détecté sur le numéro de pièce (espaces ignorés) ou sur téléphone + nom.
+    const dup = await as('agent2').post('/parties').send({ ...kone, idNumber: `CI0${n}`, phone: null }).expect(409);
+    expect(dup.body.error).toBe('DUPLICATE_PARTY');
+    expect(dup.body.duplicates.map((p: { id: string }) => p.id)).toEqual([koneId]);
+    expect((await as('agent2').post('/parties').send({ type: 'PERSONNE_PHYSIQUE', name: 'KONE', firstName: 'Aicha', phone: `07${n}` }).expect(409)).body.duplicates[0].reason).toBe('PHONE_AND_NAME');
+
+    // Règles : parcelle rattachée au dossier, mandataire avec partie représentée, pas de rôle en double.
+    await as('agent2').post(`/dossiers/${dossierId}/parties`).send({ partyId: koneId, role: 'PROPRIETAIRE', landObjectId: ctx.parcelB }).expect(400);
+    expect((await as('agent2').post(`/dossiers/${dossierId}/parties`).send({ partyId: koneId, role: 'AYANT_DROIT', landObjectId: ctx.parcelA }).expect(409)).body.error).toBe('ROLE_EXISTS');
+    const lawyer = { type: 'PERSONNE_PHYSIQUE', name: 'Bamba', firstName: 'Yao', idNumber: `MD${n}` };
+    expect((await as('agent2').post(`/dossiers/${dossierId}/parties`).send({ party: lawyer, role: 'MANDATAIRE' }).expect(400)).body.error).toBe('REPRESENTS_REQUIRED');
+    const mandate = await as('agent2').post(`/dossiers/${dossierId}/parties`).send({ party: lawyer, role: 'MANDATAIRE', representsId: koneId }).expect(201);
+    expect(mandate.body.represents.id).toBe(koneId);
+    expect(mandate.body.missingProofs.map((m: { anyOf: string[] }) => m.anyOf)).toContainEqual(['PROCURATION']);
+
+    // Justificatifs : la pièce saisie par un agent est vérifiée par une autre personne.
+    const id1 = await as('agent2').post(`/parties/${koneId}/proofs`).send({ kind: 'PIECE_IDENTITE', reference: `CI 0${n}`, validUntil: '2030-01-01' }).expect(201);
+    await as('agent2').post(`/parties/${koneId}/proofs`).send({ kind: 'JUGEMENT_HEREDITE', reference: 'TPI Abidjan n° 1234/2025' }).expect(201);
+    await as('agent2').post(`/parties/${koneId}/proofs`).send({ kind: 'AUTRE', issuedAt: '2026-01-10', validUntil: '2025-01-01' }).expect(400);
+    expect((await as('agent2').post(`/party-proofs/${id1.body.id}/verify`).send({}).expect(409)).body.error).toBe('FOUR_EYES');
+    const verified = await as('chef.topo').post(`/party-proofs/${id1.body.id}/verify`).send({ comment: 'Original présenté' }).expect(201);
+    expect(verified.body.verifiedBy.id).toBeTruthy();
+    const list = (await as('agent2').get(`/dossiers/${dossierId}/parties`).expect(200)).body as { id: string; missingProofs: unknown[]; party: { id: string } }[];
+    expect(list.find((r) => r.id === heir.body.id)?.missingProofs).toEqual([]);
+    expect((await as('agent2').get(`/land-objects/${ctx.parcelA}/parties`).expect(200)).body.map((r: { party: { id: string } }) => r.party.id)).toContain(koneId);
+
+    // Périmètre : un agent d'une autre agence voit la fiche de la partie, pas ses rôles dans le dossier.
+    await as('agent1').get(`/dossiers/${dossierId}/parties`).expect(404);
+    const seen = await as('agent1').get(`/parties/${koneId}`).expect(200);
+    expect(seen.body.roles).toEqual([]);
+    expect(seen.body.hiddenRoles).toBeGreaterThan(0);
+
+    // Retrait logique : d'abord le mandataire, puis la partie représentée ; l'historique reste consultable.
+    expect((await as('agent2').post(`/dossier-parties/${heir.body.id}/remove`).send({ reason: 'Erreur de saisie' }).expect(409)).body.error).toBe('HAS_MANDATARY');
+    await as('agent2').post(`/dossier-parties/${mandate.body.id}/remove`).send({ reason: 'Mandat révoqué' }).expect(201);
+    const removed = await as('agent2').post(`/dossier-parties/${heir.body.id}/remove`).send({ reason: 'Héritière représentée par un autre ayant droit' }).expect(201);
+    expect(removed.body.removedAt).toBeTruthy();
+    expect((await as('agent2').get(`/dossiers/${dossierId}/parties`).expect(200)).body.map((r: { id: string }) => r.id)).not.toContain(heir.body.id);
+    expect((await as('agent2').get(`/dossiers/${dossierId}/parties?includeRemoved=true`).expect(200)).body.map((r: { id: string }) => r.id)).toContain(heir.body.id);
+    const types = (await as('chef.topo').get(`/dossiers/${dossierId}/timeline`).expect(200)).body.map((e: { eventType: string }) => e.eventType);
+    expect(types).toEqual(expect.arrayContaining(['PARTY.ADDED_TO_DOSSIER', 'PARTY.REMOVED_FROM_DOSSIER']));
+    expect((await as('auditeur').get('/audit/verify').expect(200)).body.ok).toBe(true);
+  });
+
+  it('CDC v2.2 EF-SY-13 / 14 / 15 / 16 — jalon externe : dépôt, E21 automatique, complément, décision reportée sur la fiche parcelle', async () => {
+    const dossierId = ctx.dossierId;
+    const before = await stateOf(dossierId);
+    expect(['AFFECTE', 'EN_TRAITEMENT', 'CONTROLE_QUALITE', 'CORRECTION_DEMANDEE', 'CORRIGE', 'VALIDE', 'ATTENTE_SIGNATURE', 'SIGNE', 'PRET_A_LIVRER']).toContain(before);
+    const catalog = await as('agent2').get('/milestones/catalog').expect(200);
+    expect(catalog.body.map((m: { code: string }) => m.code)).toEqual(expect.arrayContaining(['J-URB-03', 'J-RUR-04', 'J-CON-03']));
+    const doc = await as('agent2').post(`/dossiers/${dossierId}/documents`).field('title', 'Demande d’ACD').field('classCode', 'PLAN_TOPO').attach('file', Buffer.from('demande ACD'), 'demande-acd.pdf').expect(201);
+    const vId = doc.body.versions[0].id;
+    ctx.coordVersionId = vId;
+
+    const m = await as('agent2').post(`/dossiers/${dossierId}/milestones`).send({ code: 'J-URB-03', landObjectId: ctx.parcelA, legalDelayDays: 60 }).expect(201);
+    expect(m.body).toMatchObject({ status: 'A_DEPOSER', object: 'Lettre d’attribution / ACD', blocking: true, atThirdParty: false });
+    expect(await stateOf(dossierId)).toBe(before); // à déposer : le dossier reste chez le cabinet
+    await as('agent2').post(`/dossiers/${dossierId}/milestones`).send({ code: 'J-XXX-99' }).expect(400);
+
+    // Dépôt avec récépissé : le dossier passe automatiquement en attente d'un tiers (E21).
+    const dep = await as('agent2').post(`/milestones/${m.body.id}/status`).send({ status: 'DEPOSE', externalRef: 'REC-2026-0042', depositedVersionIds: [vId] }).expect(201);
+    expect(dep.body.depositedAt).toBeTruthy();
+    expect(dep.body.dueAt).toBeTruthy();
+    expect(dep.body.atThirdParty).toBe(true);
+    expect(await stateOf(dossierId)).toBe('ATTENTE_TIERS');
+    expect((await as('agent2').post(`/milestones/${m.body.id}/status`).send({ status: 'A_DEPOSER' }).expect(409)).body.error).toBe('INVALID_MILESTONE_TRANSITION');
+
+    // Complément demandé : motif obligatoire, bordereau de réponse préparé automatiquement (EF-SY-16).
+    expect((await as('agent2').post(`/milestones/${m.body.id}/status`).send({ status: 'COMPLEMENT_DEMANDE' }).expect(400)).body.error).toBe('COMMENT_REQUIRED');
+    await as('agent2').post(`/milestones/${m.body.id}/status`).send({ status: 'COMPLEMENT_DEMANDE', comment: 'Fournir l’attestation villageoise' }).expect(201);
+    const answer = (await as('agent2').get(`/dossiers/${dossierId}/transmittals`).expect(200)).body.find((t: { milestone?: { id: string } }) => t.milestone?.id === m.body.id);
+    expect(answer).toMatchObject({ status: 'PREPARE', kind: 'ADMINISTRATION' });
+    await as('agent2').post(`/transmittals/${answer.id}/cancel`).send({ reason: 'Complément déposé directement au guichet' }).expect(201);
+    await as('agent2').post(`/milestones/${m.body.id}/status`).send({ status: 'DEPOSE', comment: 'Complément déposé' }).expect(201);
+    expect(await stateOf(dossierId)).toBe('ATTENTE_TIERS');
+
+    // Délivrance : la référence de l'ACD alimente la fiche parcelle ; le dossier reprend son état précédent.
+    const done = await as('agent2').post(`/milestones/${m.body.id}/status`).send({ status: 'DELIVRE', decision: 'ACD délivré', decisionRef: 'ACD n° 2026/7777' }).expect(201);
+    expect(done.body.closedAt).toBeTruthy();
+    expect(done.body.history.map((h: { toStatus: string }) => h.toStatus)).toEqual(['A_DEPOSER', 'DEPOSE', 'COMPLEMENT_DEMANDE', 'DEPOSE', 'DELIVRE']);
+    expect(done.body.thirdPartyMs).toBeGreaterThan(0);
+    expect((await as('agent2').get(`/land-objects/${ctx.parcelA}`).expect(200)).body.acdNumber).toBe('2026/7777');
+    expect(await stateOf(dossierId)).toBe(before);
+    const ov = await as('chef.topo').get(`/dossiers/${dossierId}/state`).expect(200);
+    expect(ov.body.history.some((h: { toState: string; automatic: boolean }) => h.toState === 'ATTENTE_TIERS' && h.automatic)).toBe(true);
+    expect(ov.body.durations.thirdPartyMs).toBeGreaterThan(0);
+    expect(ov.body.durations.internalMs).toBeGreaterThan(0);
+    const types = (await as('chef.topo').get(`/dossiers/${dossierId}/timeline`).expect(200)).body.map((e: { eventType: string }) => e.eventType);
+    expect(types).toEqual(expect.arrayContaining(['MILESTONE.CREATED', 'MILESTONE.STATUS_CHANGED', 'TRANSMITTAL.CREATED']));
+  });
+
+  it('CDC v2.2 EF-SY-09 / 10 / 11 / 12 — bordereaux : émission figée, preuve de dépôt, refus et remplacement, destinataire interne, réserves, relances', async () => {
+    const dossierId = ctx.dossierId;
+    const vId = ctx.coordVersionId;
+    const kinds = (await as('agent2').get('/transmittals/kinds').expect(200)).body as { kind: string; days: number }[];
+    expect(kinds.find((k) => k.kind === 'ADMINISTRATION')?.days).toBe(30);
+
+    // Destinataire hors plateforme : preuve de dépôt exigée à la réception.
+    const t1 = await as('agent2').post(`/dossiers/${dossierId}/transmittals`).send({ kind: 'ADMINISTRATION', subject: 'Plan de bornage pour visa', recipientName: 'Guichet unique du foncier', recipientOrg: 'Ministère de la Construction', items: [] }).expect(201);
+    expect(t1.body).toMatchObject({ status: 'PREPARE', responseDays: 30 });
+    expect(t1.body.number).toMatch(/^BT-\d{4}-\d{5}$/);
+    expect((await as('agent2').post(`/transmittals/${t1.body.id}/issue`).expect(409)).body.error).toBe('TRANSMITTAL_EMPTY');
+    await as('agent2').patch(`/transmittals/${t1.body.id}`).send({ items: [{ documentVersionId: vId, label: 'Demande signée' }] }).expect(200);
+    const issued = await as('agent2').post(`/transmittals/${t1.body.id}/issue`).expect(201);
+    expect(issued.body.status).toBe('EMIS');
+    expect(issued.body.items[0].sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(issued.body.dueAt).toBeTruthy();
+    await as('agent2').patch(`/transmittals/${t1.body.id}`).send({ subject: 'Autre objet' }).expect(409);
+    expect((await as('agent2').post(`/transmittals/${t1.body.id}/receive`).send({}).expect(400)).body.error).toBe('RECEIPT_PROOF_REQUIRED');
+    expect((await as('agent2').post(`/transmittals/${t1.body.id}/receive`).send({ receiptRef: 'GUF-2026-118' }).expect(201)).body.status).toBe('RECU');
+    expect((await as('agent2').post(`/transmittals/${t1.body.id}/decide`).send({ decision: 'REFUSE' }).expect(400)).body.error).toBe('COMMENT_REQUIRED');
+    await as('agent2').post(`/transmittals/${t1.body.id}/decide`).send({ decision: 'REFUSE', comment: 'Échelle du plan non conforme' }).expect(201);
+    const v = await as('auditeur').get(`/transmittals/verify/${issued.body.verificationCode}`).expect(200);
+    expect(v.body).toMatchObject({ number: t1.body.number, status: 'REFUSE' });
+
+    // Nouvelle version : l'émission du bordereau de remplacement clôt le bordereau refusé.
+    const t2 = await as('agent2').post(`/dossiers/${dossierId}/transmittals`).send({ kind: 'ADMINISTRATION', subject: 'Plan de bornage corrigé', recipientName: 'Guichet unique du foncier', replacesId: t1.body.id, items: [{ documentVersionId: vId }] }).expect(201);
+    await as('agent2').post(`/dossiers/${dossierId}/transmittals`).send({ kind: 'ADMINISTRATION', subject: 'Doublon', recipientName: 'X', replacesId: t1.body.id, items: [] }).expect(409);
+    await as('agent2').post(`/transmittals/${t2.body.id}/issue`).expect(201);
+    expect((await as('agent2').get(`/transmittals/${t1.body.id}`).expect(200)).body).toMatchObject({ status: 'CLOS', replacedBy: { id: t2.body.id } });
+
+    // Destinataire interne : lui seul accuse réception et statue ; réserves numérotées corrigées puis levées.
+    const controleId = (await as('controle').get('/auth/me').expect(200)).body.user.id;
+    const t3 = await as('agent2').post(`/dossiers/${dossierId}/transmittals`).send({ kind: 'AUTRE', subject: 'Plan pour contrôle', recipientName: 'Contrôle qualité', recipientUserId: controleId, items: [{ documentVersionId: vId }] }).expect(201);
+    expect(t3.body).toMatchObject({ kind: 'INTERNE', channel: 'PLATEFORME', responseDays: 3 });
+    await as('agent2').post(`/transmittals/${t3.body.id}/issue`).expect(201);
+    expect((await as('agent2').post(`/transmittals/${t3.body.id}/receive`).send({ receiptRef: 'x' }).expect(403)).body.error).toBe('NOT_RECIPIENT');
+    expect((await as('controle').get('/transmittals/inbox').expect(200)).body.map((t: { id: string }) => t.id)).toContain(t3.body.id);
+    await as('controle').post(`/transmittals/${t3.body.id}/receive`).send({}).expect(201);
+    await as('controle').post(`/transmittals/${t3.body.id}/review`).expect(201);
+    await as('controle').post(`/transmittals/${t3.body.id}/decide`).send({ decision: 'ACCEPTE_RESERVES' }).expect(400);
+    const res = await as('controle').post(`/transmittals/${t3.body.id}/decide`).send({ decision: 'ACCEPTE_RESERVES', reserves: ['Cartouche incomplet', 'Échelle absente'] }).expect(201);
+    expect(res.body.openReserves).toBe(2);
+    const [r1, r2] = res.body.reserves;
+    await as('agent2').post(`/transmittal-reserves/${r1.id}/correct`).send({ correction: 'Cartouche complété (indice B)' }).expect(201);
+    await as('agent2').post(`/transmittal-reserves/${r1.id}/lift`).expect(403);
+    await as('controle').post(`/transmittal-reserves/${r1.id}/lift`).expect(201);
+    expect((await as('controle').post(`/transmittal-reserves/${r2.id}/lift`).expect(201)).body.status).toBe('CLOS');
+
+    // Relances à l'échéance puis escalade vers le responsable du dossier (EF-SY-10).
+    const t4 = await as('agent2').post(`/dossiers/${dossierId}/transmittals`).send({ kind: 'NOTAIRE', subject: 'Plan pour l’acte', recipientName: 'Étude de Me Kouassi', responseDays: 1, items: [{ documentVersionId: vId }] }).expect(201);
+    await as('agent2').post(`/transmittals/${t4.body.id}/issue`).expect(201);
+    const day = 86_400_000;
+    const at = (d: number) => new Date(Date.now() + d * day).toISOString();
+    await as('admin').post('/admin/transmittals/reminders').send({ at: at(2) }).expect(201);
+    await as('admin').post('/admin/transmittals/reminders').send({ at: at(3) }).expect(201); // intervalle non écoulé
+    await as('admin').post('/admin/transmittals/reminders').send({ at: at(6) }).expect(201);
+    expect((await as('agent2').get(`/transmittals/${t4.body.id}`).expect(200)).body).toMatchObject({ reminderCount: 2, escalatedAt: null });
+    await as('admin').post('/admin/transmittals/reminders').send({ at: at(10) }).expect(201);
+    expect((await as('agent2').get(`/transmittals/${t4.body.id}`).expect(200)).body.escalatedAt).toBeTruthy();
+    const notes = await as('agent2').get('/me/notifications?pageSize=100').expect(200);
+    expect(notes.body.items.some((n: { type: string }) => n.type === 'TRANSMITTAL.REMINDER')).toBe(true);
+    await as('agent2').post(`/transmittals/${t4.body.id}/receive`).send({ receiptRef: 'Décharge du 12/12' }).expect(201);
+    await as('agent2').post(`/transmittals/${t4.body.id}/decide`).send({ decision: 'ACCEPTE' }).expect(201);
+    const types = (await as('chef.topo').get(`/dossiers/${dossierId}/timeline`).expect(200)).body.map((e: { eventType: string }) => e.eventType);
+    expect(types).toEqual(expect.arrayContaining(['TRANSMITTAL.ISSUED', 'TRANSMITTAL.RECEIVED', 'TRANSMITTAL.DECIDED', 'TRANSMITTAL.CLOSED', 'TRANSMITTAL.REMINDED', 'TRANSMITTAL.ESCALATED', 'TRANSMITTAL.RESERVE_LIFTED']));
+    expect((await as('auditeur').get('/audit/verify').expect(200)).body.ok).toBe(true);
+  });
+
   it('L7 / §18 — reporting : KPI par périmètre, tendances, comparatif, drill-down, export', async () => {
     const today = new Date().toISOString().slice(0, 10);
     type Row = { key: string; label: string; slaRate: number | null; dossiersActive: number };
@@ -644,7 +874,8 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     const sg = branches.body.rows.find((r: Row) => r.label.includes('(SG)'));
     expect(sg.dossiersActive).toBeGreaterThan(0);
     const sgOnly = await as('admin').get('/reporting/drilldown').query({ metric: 'closed', dimension: 'branch', key: sg.key }).expect(200);
-    expect(sgOnly.body.items.every((i: { dossier: { reference: string } }) => i.dossier.reference.startsWith('SIG-SG-'))).toBe(true);
+    // Aucune référence d'une autre agence (les références ARC ne portent plus l'agence).
+    expect(sgOnly.body.items.some((i: { dossier: { reference: string } }) => /^SIG-(YAM|BKE)-/.test(i.dossier.reference))).toBe(false);
 
     // Registre : dossiers actifs sur la période (cible du drill-down).
     const reg = await as('admin').get('/dossiers').query({ periodFrom: today, pageSize: 100 }).expect(200);
@@ -940,15 +1171,326 @@ const skip = process.env.E2E_SKIP === '1' || !process.env.PLATFORM_DATABASE_URL;
     const resp = (await as('admin').get(`/users/${managerId}`).expect(200)).body;
     expect(resp).toMatchObject({ branchId: created.body.id, hierarchyLevel: 'DIRECTION' });
 
-    // Dossier créé dans la nouvelle agence : référence préfixée par son code.
+    // Dossier créé dans la nouvelle agence : numérotation du cabinet (compteur unique, non par agence).
     const client = (await as('admin').post('/clients').send({ type: 'PERSONNE_PHYSIQUE', name: 'Agence', firstName: code }).expect(201)).body;
     const service = (await as('admin').get('/service-types').expect(200)).body.find((s: { code: string }) => s.code === 'MORCELLEMENT');
     const dossier = await as('admin').post('/dossiers').send({ title: `Morcellement ${code}`, clientId: client.id, serviceTypeId: service.id, branchId: created.body.id, orgUnitId: branch.orgUnits[0].id, ownerId: managerId, origin: { code: 'CLIENT', channel: 'Visite à l’agence' } }).expect(201);
-    expect(dossier.body.reference).toMatch(new RegExp(`^SIG-${code}-\\d{4}-00001$`));
+    expect(dossier.body.reference).toMatch(/^ARC-[A-Z0-9]+-MOR-\d{4}-\d{5}$/);
+    expect(dossier.body.branchId).toBe(created.body.id);
 
     // Agence fermée : plus de nouveaux dossiers.
     await as('admin').patch(`/branches/${created.body.id}`).send({ active: false }).expect(200);
     const refused = await as('admin').post('/dossiers').send({ title: `Refusé ${code}`, clientId: client.id, serviceTypeId: service.id, branchId: created.body.id, orgUnitId: branch.orgUnits[0].id, origin: { code: 'CLIENT', channel: 'Téléphone' }, ignoreDuplicates: true }).expect(400);
     expect(refused.body.message).toBe('Agence inexistante ou inactive');
+  });
+
+  it('CDC v2.2 §6.2 — réception, incomplet, suspension bloquante, attente motivée, reprise, annulation tracée', async () => {
+    const client = (await as('admin').post('/clients').send({ type: 'PERSONNE_PHYSIQUE', name: 'E2E-Etats', firstName: `Run-${Date.now()}` }).expect(201)).body;
+    const service = (await as('chef.topo').get('/service-types').expect(200)).body.find((s: { code: string }) => s.code === 'CERT_LOCALISATION');
+    const branch = (await as('chef.topo').get('/branches').expect(200)).body.find((b: { code: string }) => b.code === 'SG');
+    const created = await as('chef.topo').post('/dossiers').send({ title: 'E2E — états du dossier', clientId: client.id, serviceTypeId: service.id, branchId: branch.id, orgUnitId: ctx.unitId, origin: { code: 'CLIENT', channel: 'Guichet' } }).expect(201);
+    const id = created.body.id as string;
+    const act = (user: string, body: object) => as(user).post(`/dossiers/${id}/state`).send(body);
+
+    // Accueil : incomplet (motif obligatoire), puis réception refusée tant que les pièces manquent.
+    expect((await act('chef.topo', { action: 'MARK_INCOMPLETE' }).expect(400)).body.error).toBe('REASON_REQUIRED');
+    expect((await act('chef.topo', { action: 'MARK_INCOMPLETE', reason: 'Plan de situation manquant' }).expect(201)).body.state).toBe('INCOMPLET');
+    expect((await act('chef.topo', { action: 'RECEIVE' }).expect(409)).body.error).toBe('CHECKLIST_INCOMPLETE');
+    for (const item of created.body.checklist) await as('chef.topo').patch(`/dossiers/${id}/checklist/${item.id}`).send({ checked: true }).expect(200);
+    expect((await act('chef.topo', { action: 'RECEIVE' }).expect(201)).body.state).toBe('EN_AFFECTATION');
+    expect((await act('chef.topo', { action: 'CLOSE' }).expect(409)).body.error).toBe('INVALID_STATE_TRANSITION');
+
+    const q = await as('chef.topo').post(`/dossiers/${id}/qualify`).send({ executantId: ctx.agent1Id }).expect(201);
+    expect(q.body.state).toBe('AFFECTE');
+    const exec = q.body.steps[0].assignments[0];
+
+    // Suspension : réservée aux responsables, motif obligatoire, circuit figé jusqu'à la reprise.
+    expect((await act('agent1', { action: 'SUSPEND', reason: 'x' }).expect(403)).body.error).toBe('FORBIDDEN');
+    await act('chef.topo', { action: 'SUSPEND' }).expect(400);
+    const sus = await act('chef.topo', { action: 'SUSPEND', reason: 'Demande du client' }).expect(201);
+    expect(sus.body).toMatchObject({ state: 'SUSPENDU', resumeState: 'AFFECTE', status: 'EN_COURS' });
+    expect((await as('agent1').post(`/assignments/${exec.id}/transition`).send({ action: 'RECEIVE' }).expect(409)).body.error).toBe('DOSSIER_SUSPENDED');
+    const ov = await as('chef.topo').get(`/dossiers/${id}/state`).expect(200);
+    expect(ov.body).toMatchObject({ code: 'E17', canCancel: true, cancelVia: ['ANNULE'] });
+    expect(ov.body.actions.map((a: { action: string }) => a.action)).toContain('RESUME');
+    const suspended = await as('chef.topo').get('/dossiers').query({ state: 'SUSPENDU,LITIGE', pageSize: 100 }).expect(200);
+    expect(suspended.body.items.map((d: { id: string }) => d.id)).toContain(id);
+    await as('chef.topo').get('/dossiers').query({ state: 'INCONNU' }).expect(400);
+    expect((await act('chef.topo', { action: 'RESUME', reason: 'Accord du client' }).expect(201)).body).toMatchObject({ state: 'AFFECTE', resumeState: null });
+
+    for (const action of ['RECEIVE', 'START']) await as('agent1').post(`/assignments/${exec.id}/transition`).send({ action }).expect(201);
+    expect(await stateOf(id)).toBe('EN_TRAITEMENT');
+
+    // Mise en attente : motif choisi dans la liste paramétrée (EF-WF-04).
+    expect((await act('chef.topo', { action: 'HOLD', reasonCode: 'Motif inventé' }).expect(400)).body.error).toBe('INVALID_REASON_CODE');
+    const held = await act('chef.topo', { action: 'HOLD', reasonCode: 'Conditions météo' }).expect(201);
+    expect(held.body).toMatchObject({ state: 'EN_ATTENTE', resumeState: 'EN_TRAITEMENT', stateReasonCode: 'Conditions météo' });
+    expect((await act('chef.topo', { action: 'RESUME', reason: 'Retour du beau temps' }).expect(201)).body.state).toBe('EN_TRAITEMENT');
+
+    // Annulation depuis un état actif : par une suspension tracée (E06 → E17 → E19).
+    const cancelled = await as('chef.topo').post(`/dossiers/${id}/cancel`).send({ reason: 'Abandon du client' }).expect(201);
+    expect(cancelled.body).toMatchObject({ state: 'ANNULE', status: 'ANNULE' });
+    const hist = (await as('chef.topo').get(`/dossiers/${id}/state`).expect(200)).body.history.map((h: { toCode: string }) => h.toCode);
+    expect(hist.slice(-2)).toEqual(['E17', 'E19']);
+    expect(hist).toEqual(expect.arrayContaining(['E01', 'E02', 'E03', 'E04', 'E05', 'E06', 'E07']));
+  });
+
+  it('CDC v2.2 EF-PH-01 / 02 / 03 — originaux papier : étiquette QR, emplacement, prêt, lecture du code, relances, égarement', async () => {
+    const dossierId = ctx.dossierId;
+    const day = 86_400_000;
+    const at = (d: number) => new Date(Date.now() + d * day).toISOString();
+    await as('agent2').post(`/dossiers/${dossierId}/originals`).send({ label: 'Chemise 1' }).expect(403);
+    const f = await as('chef.topo').post(`/dossiers/${dossierId}/originals`).send({ label: 'Chemise 1 — pièces administratives', room: 'Archives', cabinet: 'A2', shelf: '3', box: 'B7' }).expect(201);
+    expect(f.body.code).toMatch(/^OR-\d{6}$/);
+    expect(f.body).toMatchObject({ status: 'EN_PLACE', location: 'Salle Archives, armoire A2, étagère 3, boîte B7', currentLoan: null });
+    expect(f.body.labelUrl).toContain(`/originaux/scan/${f.body.code}`);
+    const id = f.body.id;
+
+    // Lecture du QR (EF-PH-03) : l'agent prend l'original en une action.
+    const scanned = await as('agent2').get(`/originals/scan/${f.body.code.toLowerCase()}`).expect(200);
+    expect(scanned.body.id).toBe(id);
+    const lent = await as('agent2').post(`/originals/${id}/lend`).send({}).expect(201);
+    expect(lent.body).toMatchObject({ status: 'PRETE', currentLoan: { holder: 'Awa Traoré', overdue: false } });
+    expect((await as('agent2').post(`/originals/${id}/lend`).send({}).expect(409)).body.error).toBe('ALREADY_LENT');
+    expect((await as('agent2').post(`/originals/${id}/lend`).send({ borrowerName: 'Étude notariale' }).expect(403)).body.error).toBe('FORBIDDEN');
+    expect((await as('agent2').get('/originals/mine').expect(200)).body.map((x: { id: string }) => x.id)).toContain(id);
+    expect((await as('chef.topo').patch(`/originals/${id}`).send({ box: 'B9' }).expect(409)).body.error).toBe('FILE_NOT_IN_PLACE');
+    expect((await as('chef.topo').get(`/originals?overdue=true&dossierId=${dossierId}`).expect(200)).body.items).toHaveLength(0);
+
+    // Retour attendu sous 7 jours : relances tous les 2 jours, escalade après 2 relances (EF-PH-02).
+    await as('admin').post('/admin/originals/reminders').send({ at: at(8) }).expect(201);
+    await as('admin').post('/admin/originals/reminders').send({ at: at(9) }).expect(201); // intervalle non écoulé
+    await as('admin').post('/admin/originals/reminders').send({ at: at(10) }).expect(201);
+    expect((await as('chef.topo').get(`/originals/${id}`).expect(200)).body.currentLoan).toMatchObject({ reminderCount: 2, escalatedAt: null });
+    await as('admin').post('/admin/originals/reminders').send({ at: at(12) }).expect(201);
+    expect((await as('chef.topo').get(`/originals/${id}`).expect(200)).body.currentLoan.escalatedAt).toBeTruthy();
+    const notes = await as('agent2').get('/me/notifications?pageSize=100').expect(200);
+    expect(notes.body.items.some((n: { type: string }) => n.type === 'ORIGINAL.REMINDER')).toBe(true);
+
+    // Retour avec nouveau rangement ; prêt à un tiers par le gestionnaire ; égarement puis découverte.
+    expect((await as('agent2').post(`/originals/${id}/return`).send({ box: 'B12' }).expect(201)).body).toMatchObject({ status: 'EN_PLACE', location: 'Salle Archives, armoire A2, étagère 3, boîte B12', currentLoan: null });
+    await as('agent2').post(`/originals/${id}/return`).send({}).expect(409);
+    const third = await as('chef.topo').post(`/originals/${id}/lend`).send({ borrowerName: 'Étude de Me Kouassi', purpose: 'Signature de l’acte', dueAt: at(3) }).expect(201);
+    expect(third.body.currentLoan).toMatchObject({ holder: 'Étude de Me Kouassi', borrowerId: null });
+    await as('chef.topo').post(`/originals/${id}/return`).send({}).expect(201);
+    await as('chef.topo').post(`/originals/${id}/lost`).send({ reason: 'Introuvable lors de l’inventaire' }).expect(201);
+    expect((await as('agent2').post(`/originals/${id}/lend`).send({}).expect(409)).body.error).toBe('FILE_LOST');
+    expect((await as('chef.topo').post(`/originals/${id}/found`).send({ room: 'Archives', box: 'B12' }).expect(201)).body.status).toBe('EN_PLACE');
+    expect((await as('chef.topo').get(`/originals/${id}`).expect(200)).body.loans).toHaveLength(2);
+
+    // Un original sorti empêche la clôture du dossier (EF-WF-07).
+    const l4 = ctx.l4DossierId;
+    const f2 = await as('chef.topo').post(`/dossiers/${l4}/originals`).send({ label: 'Chemise unique', room: 'Archives' }).expect(201);
+    await as('chef.topo').post(`/originals/${f2.body.id}/lend`).send({}).expect(201);
+    expect((await as('chef.topo').get(`/dossiers/${l4}/state`).expect(200)).body.obligations.map((o: { code: string }) => o.code)).toContain('ORIGINALS_OUT');
+    await as('chef.topo').post(`/originals/${f2.body.id}/return`).send({}).expect(201);
+    expect((await as('chef.topo').get(`/dossiers/${l4}/originals`).expect(200)).body).toHaveLength(1);
+
+    const types = (await as('chef.topo').get(`/dossiers/${dossierId}/timeline`).expect(200)).body.map((e: { eventType: string }) => e.eventType);
+    expect(types).toEqual(expect.arrayContaining(['PHYSICAL_FILE.CREATED', 'PHYSICAL_FILE.LENT', 'PHYSICAL_FILE.RETURNED', 'PHYSICAL_LOAN.REMINDED', 'PHYSICAL_LOAN.ESCALATED', 'PHYSICAL_FILE.LOST', 'PHYSICAL_FILE.FOUND']));
+  });
+
+  it('CDC v2.2 §15.3 — registre du courrier : arrivée imputée, numérisation, rappels de réponse, départ en réponse avec preuve de dépôt', async () => {
+    const dossierId = ctx.dossierId;
+    const day = 86_400_000;
+    const at = (d: number) => new Date(Date.now() + d * day).toISOString();
+    const agent2Id = (await as('agent2').get('/auth/me').expect(200)).body.user.id;
+    await as('agent2').post('/mail').send({ direction: 'ARRIVEE', correspondent: 'X', subject: 'Y' }).expect(403);
+    const a = await as('chef.topo').post('/mail').send({ direction: 'ARRIVEE', correspondent: 'M. le Directeur', correspondentOrg: 'Direction du Cadastre', subject: 'Demande de pièces complémentaires', channel: 'MAIN_PROPRE', externalRef: 'DC/2026/0451', dossierId, assigneeId: agent2Id, responseRequired: true }).expect(201);
+    expect(a.body.number).toMatch(/^CA-\d{4}-\d{5}$/);
+    expect(a.body).toMatchObject({ status: 'A_TRAITER', responseRequired: true, overdue: false, next: ['EN_COURS', 'REPONDU', 'CLASSE'] });
+    expect(Math.round((new Date(a.body.responseDueAt).getTime() - new Date(a.body.date).getTime()) / day)).toBe(15);
+    const mine = await as('agent2').get('/mail?mine=true&pageSize=100').expect(200);
+    expect(mine.body.items.map((m: { id: string }) => m.id)).toContain(a.body.id);
+    expect((await as('agent2').get('/me/notifications?pageSize=100').expect(200)).body.items.some((n: { type: string }) => n.type === 'MAIL.ASSIGNED')).toBe(true);
+
+    // L'agent imputé prend en charge et numérise ; un passage hors circuit est refusé.
+    await as('agent2').post(`/mail/${a.body.id}/status`).send({ status: 'EN_COURS' }).expect(201);
+    expect((await as('agent2').post(`/mail/${a.body.id}/status`).send({ status: 'ENVOYE' }).expect(409)).body.error).toBe('INVALID_MAIL_TRANSITION');
+    const scan = await as('agent2').post(`/mail/${a.body.id}/attachments`).field('kind', 'SCAN').attach('file', Buffer.from('%PDF-1.4 courrier numérisé'), 'courrier.pdf').expect(201);
+    const att = scan.body.attachments[0];
+    expect(att).toMatchObject({ kind: 'SCAN', fileName: 'courrier.pdf' });
+    expect(att.sha256).toMatch(/^[0-9a-f]{64}$/);
+    const dl = await as('agent2').get(`/mail/${a.body.id}/attachments/${att.id}/download`).expect(200);
+    expect(dl.headers['content-disposition']).toContain('courrier.pdf');
+
+    // Périmètre : un agent d'une autre agence ne voit ni ce courrier ni un courrier confidentiel.
+    await as('agent.yam').get(`/mail/${a.body.id}`).expect(404);
+    const conf = await as('chef.topo').post('/mail').send({ direction: 'ARRIVEE', correspondent: 'Avocat', subject: 'Contentieux', confidential: true }).expect(201);
+    await as('agent.yam').get(`/mail/${conf.body.id}`).expect(404);
+    await as('chef.topo').get(`/mail/${conf.body.id}`).expect(200);
+
+    // Rappels : réponse bientôt due, puis en retard (à l'agent imputé).
+    await as('admin').post('/admin/mail/reminders').send({ at: at(14) }).expect(201);
+    expect((await as('agent2').get(`/mail/${a.body.id}`).expect(200)).body.reminderCount).toBe(1);
+    await as('admin').post('/admin/mail/reminders').send({ at: at(14.5) }).expect(201);
+    await as('admin').post('/admin/mail/reminders').send({ at: at(16) }).expect(201);
+    await as('admin').post('/admin/mail/reminders').send({ at: at(17) }).expect(201); // intervalle non écoulé
+    expect((await as('agent2').get(`/mail/${a.body.id}`).expect(200)).body.reminderCount).toBe(2);
+    expect((await as('agent2').get('/me/notifications?pageSize=100').expect(200)).body.items.some((n: { type: string }) => n.type === 'MAIL.RESPONSE_OVERDUE')).toBe(true);
+    expect((await as('agent2').get('/mail/summary').expect(200)).body.mine).toBeGreaterThanOrEqual(1);
+
+    // Départ en réponse, déposé au guichet avec décharge : l'arrivée passe à « Répondu ».
+    expect((await as('chef.topo').post('/mail').send({ direction: 'ARRIVEE', correspondent: 'X', subject: 'Y', replyToId: a.body.id }).expect(400)).body.error).toBe('REPLY_ON_DEPARTURE_ONLY');
+    const d = await as('chef.topo').post('/mail').send({ direction: 'DEPART', correspondent: 'M. le Directeur', correspondentOrg: 'Direction du Cadastre', subject: 'Transmission des pièces demandées', channel: 'DEPOT_GUICHET', dossierId, replyToId: a.body.id, proofRef: 'Décharge n° 45' }).expect(201);
+    expect(d.body.number).toMatch(/^CD-\d{4}-\d{5}$/);
+    expect(d.body).toMatchObject({ status: 'ENVOYE', replyTo: { id: a.body.id } });
+    expect(d.body.proofAt).toBeTruthy();
+    expect((await as('agent2').get(`/mail/${a.body.id}`).expect(200)).body).toMatchObject({ status: 'REPONDU', replies: [{ id: d.body.id }] });
+    await as('chef.topo').post(`/mail/${d.body.id}/attachments`).field('kind', 'PREUVE').attach('file', Buffer.from('décharge'), 'decharge.jpg').expect(201);
+    expect((await as('chef.topo').get(`/mail?dossierId=${dossierId}&direction=DEPART`).expect(200)).body.items.map((m: { id: string }) => m.id)).toContain(d.body.id);
+
+    // Un courrier attendant réponse empêche la clôture ; classé, il ne bloque plus.
+    const l4 = ctx.l4DossierId;
+    const pending = await as('chef.topo').post('/mail').send({ direction: 'ARRIVEE', correspondent: 'Riverain', subject: 'Réclamation', dossierId: l4, responseRequired: true }).expect(201);
+    expect((await as('chef.topo').get(`/dossiers/${l4}/state`).expect(200)).body.obligations.map((o: { code: string }) => o.code)).toContain('MAIL_AWAITING_REPLY');
+    await as('chef.topo').post(`/mail/${pending.body.id}/status`).send({ status: 'CLASSE', comment: 'Réponse orale lors du bornage' }).expect(201);
+
+    const types = (await as('chef.topo').get(`/dossiers/${dossierId}/timeline`).expect(200)).body.map((e: { eventType: string }) => e.eventType);
+    expect(types).toEqual(expect.arrayContaining(['MAIL.REGISTERED', 'MAIL.STATUS_CHANGED', 'MAIL.ATTACHED', 'MAIL.REMINDED']));
+    expect((await as('auditeur').get('/audit/verify').expect(200)).body.ok).toBe(true);
+  });
+
+  it('CDC v2.2 EF-FO-11 / 12 / 13 — bornage contradictoire : convocations, prévenance, carence, reconvocation, contestation (E22) et clôture', async () => {
+    const dossierId = ctx.dossierId;
+    const day = 86_400_000;
+    const p1 = (await as('chef.topo').post('/parties').send({ type: 'PERSONNE_PHYSIQUE', name: 'Kouamé', firstName: 'Aya', phone: '+225 07 01 02 03 04' }).expect(201)).body;
+    const p2 = (await as('chef.topo').post('/parties').send({ type: 'PERSONNE_PHYSIQUE', name: 'Bamba', firstName: 'Moussa', phone: '+225 07 05 06 07 08' }).expect(201)).body;
+    const dp1 = (await as('chef.topo').post(`/dossiers/${dossierId}/parties`).send({ partyId: p1.id, role: 'PROPRIETAIRE' }).expect(201)).body;
+    const dp2 = (await as('chef.topo').post(`/dossiers/${dossierId}/parties`).send({ partyId: p2.id, role: 'RIVERAIN' }).expect(201)).body;
+
+    // Séance 1 : délai de prévenance contrôlé (EF-FO-11), inscription au courrier départ.
+    const scheduled = new Date(Date.now() + 10 * day).toISOString();
+    const s1 = (await as('chef.topo').post(`/dossiers/${dossierId}/boundary-surveys`).send({ scheduledAt: scheduled, place: 'Parcelle Cocody', noticeDays: 8, dossierPartyIds: [dp1.id, dp2.id] }).expect(201)).body;
+    expect(s1.number).toMatch(/^BN-\d{4}-\d{5}$/);
+    expect(s1.round).toBe(1);
+    expect(s1.invitees).toHaveLength(2);
+    const [inv1, inv2] = s1.invitees as { id: string }[];
+
+    // Convocation trop tardive (< 8 j) refusée sans dérogation.
+    await as('chef.topo').post(`/boundary-surveys/${s1.id}/invitees/${inv1.id}/convoke`).send({ channel: 'RECOMMANDE', convokedAt: new Date(Date.now() + 5 * day).toISOString(), proof: 'AR-01', registerMail: true }).expect(201);
+    await as('chef.topo').post(`/boundary-surveys/${s1.id}/invitees/${inv2.id}/convoke`).send({ channel: 'MAIN_PROPRE', convokedAt: new Date().toISOString(), proof: 'Décharge' }).expect(201);
+    expect((await as('chef.topo').post(`/boundary-surveys/${s1.id}/convoke`).send({}).expect(409)).body.error).toBe('NOTICE_PERIOD_NOT_RESPECTED');
+    await as('chef.topo').post(`/boundary-surveys/${s1.id}/invitees/${inv1.id}/convoke`).send({ channel: 'RECOMMANDE', convokedAt: new Date().toISOString(), proof: 'AR-01' }).expect(201);
+    const convoked = (await as('chef.topo').post(`/boundary-surveys/${s1.id}/convoke`).send({}).expect(201)).body;
+    expect(convoked.status).toBe('CONVOQUE');
+    expect(convoked.invitees[0].mailItem?.number).toMatch(/^CD-\d{4}-\d{5}$/);
+
+    // Séance tenue avec 1 présent et 1 absent → PV de carence.
+    await as('chef.topo').post(`/boundary-surveys/${s1.id}/hold`).send({
+      attendance: [
+        { inviteeId: inv1.id, attendance: 'PRESENT', identityChecked: true },
+        { inviteeId: inv2.id, attendance: 'ABSENT' },
+      ],
+      markers: [{ label: 'B1', kind: 'POSEE', lat: 5.36, lng: -3.98 }],
+    }).expect(201);
+    await as('chef.topo').put(`/boundary-surveys/${s1.id}/minutes`).send({ minutes: 'Procès-verbal de bornage contradictoire — séance 1 : riverain Bamba absent.' }).expect(200);
+    // Seul un géomètre-expert (boundary.sign) peut signer le PV.
+    await as('chef.topo').post(`/boundary-surveys/${s1.id}/sign-surveyor`).expect(403);
+    await as('dir.technique').post(`/boundary-surveys/${s1.id}/sign-surveyor`).expect(201);
+    await as('chef.topo').post(`/boundary-surveys/${s1.id}/invitees/${inv1.id}/sign`).send({ decision: 'SIGNE', method: 'TABLETTE' }).expect(201);
+    const carence = (await as('chef.topo').post(`/boundary-surveys/${s1.id}/outcome`).send({ note: 'Riverain absent' }).expect(201)).body;
+    expect(carence.status).toBe('CARENCE');
+
+    // Séance 2 (reconvocation) : contestation du riverain → litige E22 automatique.
+    const s2 = (await as('chef.topo').post(`/boundary-surveys/${s1.id}/reconvene`).send({ scheduledAt: new Date(Date.now() + 20 * day).toISOString() }).expect(201)).body;
+    expect(s2.round).toBe(2);
+    expect(s2.previous.id).toBe(s1.id);
+    await as('chef.topo').post(`/boundary-surveys/${s2.id}/convoke`).send({ channel: 'RECOMMANDE', convokedAt: new Date().toISOString() }).expect(201);
+    const [r2i1, r2i2] = s2.invitees as { id: string }[];
+    await as('chef.topo').post(`/boundary-surveys/${s2.id}/hold`).send({
+      attendance: [
+        { inviteeId: r2i1.id, attendance: 'PRESENT', identityChecked: true },
+        { inviteeId: r2i2.id, attendance: 'PRESENT', identityChecked: true },
+      ],
+    }).expect(201);
+    await as('chef.topo').put(`/boundary-surveys/${s2.id}/minutes`).send({ minutes: 'Procès-verbal séance 2 : contestation sur la limite nord.' }).expect(200);
+    await as('chef.topo').post(`/boundary-surveys/${s2.id}/invitees/${r2i2.id}/sign`).send({ decision: 'CONTESTE', reason: 'Empiètement allégué sur la limite nord' }).expect(201);
+    const contested = (await as('chef.topo').post(`/boundary-surveys/${s2.id}/outcome`).send({}).expect(201)).body;
+    expect(contested.status).toBe('CONTESTE');
+    expect(await stateOf(dossierId)).toBe('LITIGE');
+
+    // Une séance ouverte bloque la clôture du dossier (EF-WF-07) ; close après PV signé, elle ne bloque plus.
+    const l4 = ctx.l4DossierId;
+    const p3 = (await as('chef.topo').post(`/dossiers/${l4}/parties`).send({ partyId: p1.id, role: 'PROPRIETAIRE' }).expect(201)).body;
+    const sb = (await as('chef.topo').post(`/dossiers/${l4}/boundary-surveys`).send({ scheduledAt: new Date(Date.now() + 10 * day).toISOString(), dossierPartyIds: [p3.id] }).expect(201)).body;
+    expect((await as('chef.topo').get(`/dossiers/${l4}/state`).expect(200)).body.obligations.map((o: { code: string }) => o.code)).toContain('OPEN_BOUNDARY');
+    await as('chef.topo').post(`/boundary-surveys/${sb.id}/convoke`).send({ channel: 'MAIN_PROPRE', convokedAt: new Date().toISOString() }).expect(201);
+    await as('chef.topo').post(`/boundary-surveys/${sb.id}/hold`).send({ attendance: [{ inviteeId: sb.invitees[0].id, attendance: 'PRESENT', identityChecked: true }] }).expect(201);
+    await as('chef.topo').put(`/boundary-surveys/${sb.id}/minutes`).send({ minutes: 'Procès-verbal conforme sans opposition.' }).expect(200);
+    await as('dir.technique').post(`/boundary-surveys/${sb.id}/sign-surveyor`).expect(201);
+    await as('chef.topo').post(`/boundary-surveys/${sb.id}/invitees/${sb.invitees[0].id}/sign`).send({ decision: 'SIGNE', method: 'PAPIER' }).expect(201);
+    expect((await as('chef.topo').post(`/boundary-surveys/${sb.id}/outcome`).send({}).expect(201)).body.status).toBe('PV_SIGNE');
+    expect((await as('chef.topo').post(`/boundary-surveys/${sb.id}/close`).send({}).expect(201)).body.status).toBe('CLOS');
+    expect((await as('chef.topo').get(`/dossiers/${l4}/state`).expect(200)).body.obligations.map((o: { code: string }) => o.code)).not.toContain('OPEN_BOUNDARY');
+  });
+
+  it('CDC v2.2 EF-WF-05 / EF-WF-07 — clôture, archivage par l’archiviste, réouverture en nouvelle instance', async () => {
+    const id = ctx.l4DossierId;
+    expect(await stateOf(id)).toBe('LIVRE');
+    const ov = await as('chef.topo').get(`/dossiers/${id}/state`).expect(200);
+    expect(ov.body.actions.map((a: { action: string }) => a.action)).toEqual(expect.arrayContaining(['CLOSE', 'ACCOMPANY', 'WARRANTY']));
+    expect(ov.body.obligations).toEqual([]);
+
+    const closed = await as('chef.topo').post(`/dossiers/${id}/state`).send({ action: 'CLOSE' }).expect(201);
+    expect(closed.body).toMatchObject({ state: 'CLOS', status: 'TERMINE' });
+    expect(closed.body.finalizedAt).toBeTruthy();
+    expect((await as('chef.topo').post(`/dossiers/${id}/state`).send({ action: 'ARCHIVE' }).expect(403)).body.error).toBe('FORBIDDEN');
+    const archived = await as('admin').post(`/dossiers/${id}/state`).send({ action: 'ARCHIVE' }).expect(201);
+    expect(archived.body).toMatchObject({ state: 'ARCHIVE', status: 'TERMINE' });
+    expect(archived.body.archivedAt).toBeTruthy();
+
+    // Archivage probant : bordereau de versement BV-AAAA-NNNNN scellé et vérifiable cryptographiquement.
+    const pkg = (await as('admin').get(`/dossiers/${id}/archive-package`).expect(200)).body;
+    expect(pkg.number).toMatch(/^BV-\d{4}-\d{5}$/);
+    expect(pkg.manifestSha256).toMatch(/^[0-9a-f]{64}$/);
+    const ver = (await as('admin').post(`/dossiers/${id}/archive-package/verify`).expect(201)).body;
+    expect(ver).toMatchObject({ ok: true, manifestValid: true, eventChainOk: true });
+    expect(ver.filesChecked).toBe(ver.filesValid);
+
+    // Le dossier archivé n'est pas modifié : la réouverture crée une nouvelle instance liée.
+    const instance = await as('admin').post(`/dossiers/${id}/reopen`).send({ reason: 'Contestation des limites par un voisin' }).expect(201);
+    expect(instance.body.id).not.toBe(id);
+    expect(instance.body.reopenedFromId).toBe(id);
+    expect(instance.body.reference).toMatch(/^ARC-[A-Z0-9]+-CDL-\d{4}-\d{5}$/);
+    expect(instance.body.state).toBe('EN_TRAITEMENT');
+    expect(instance.body.steps[0].status).toBe('ACTIVE');
+    const orig = await as('admin').get(`/dossiers/${id}/state`).expect(200);
+    expect(orig.body).toMatchObject({ state: 'ARCHIVE', canReopen: true, reopenCreatesInstance: true });
+    expect(orig.body.reopenings.map((r: { id: string }) => r.id)).toEqual([instance.body.id]);
+    expect((await as('auditeur').get('/audit/verify').expect(200)).body.ok).toBe(true);
+  });
+
+  it('CDC v2.2 SEC-01 & ADM-CB-06 — MFA TOTP (enrôlement, défi, code de secours, désactivation) et jours fériés ivoiriens', async () => {
+    // Calendrier des jours fériés ivoiriens (ADM-CB-06)
+    const seeded = (await as('admin').post('/holidays/seed').send({ year: 2027 }).expect(201)).body;
+    expect(seeded.items.length).toBeGreaterThanOrEqual(10);
+    expect(seeded.items.map((h: { date: string }) => h.date)).toContain('2027-08-07');
+    const custom = (await as('admin').post('/holidays').send({ date: '2027-03-10', name: 'Aïd el-Fitr (Korité)', category: 'RELIGIEUX' }).expect(201)).body;
+    await as('admin').delete(`/holidays/${custom.id}`).expect(200);
+
+    // Double authentification TOTP sur agent2 (SEC-01)
+    const setup = (await as('agent2').post('/auth/mfa/setup').expect(201)).body as { secret: string; otpauthUrl: string; setupToken: string };
+    expect(setup.otpauthUrl).toContain('otpauth://totp/');
+    const enabled = (await as('agent2').post('/auth/mfa/enable').send({ setupToken: setup.setupToken, code: totpAt(setup.secret), currentPassword: PASSWORD }).expect(201)).body as { enabled: boolean; recoveryCodes: string[] };
+    expect(enabled.enabled).toBe(true);
+    expect(enabled.recoveryCodes).toHaveLength(8);
+
+    // Connexion : défi MFA exigé, puis validation par TOTP et par code de secours.
+    const challenge = (await http.post('/auth/login').send({ tenant: TENANT, email: `agent2@${DOMAIN}`, password: PASSWORD }).expect(200)).body;
+    expect(challenge.mfaRequired).toBe(true);
+    expect(challenge.mfaToken).toBeTruthy();
+    await http.post('/auth/mfa/verify').send({ mfaToken: challenge.mfaToken, code: '000000' }).expect(401);
+    const verified = (await http.post('/auth/mfa/verify').send({ mfaToken: challenge.mfaToken, code: totpAt(setup.secret) }).expect(200)).body;
+    expect(verified.accessToken).toBeTruthy();
+
+    const ch2 = (await http.post('/auth/login').send({ tenant: TENANT, email: `agent2@${DOMAIN}`, password: PASSWORD }).expect(200)).body;
+    await http.post('/auth/mfa/verify').send({ mfaToken: ch2.mfaToken, code: enabled.recoveryCodes[0] }).expect(200);
+    expect((await as('agent2').get('/auth/mfa').expect(200)).body.recoveryRemaining).toBe(7);
+
+    // Désactivation propre pour ne pas impacter d'éventuelles exécutions suivantes.
+    await as('agent2').post('/auth/mfa/disable').send({ currentPassword: PASSWORD, code: totpAt(setup.secret) }).expect(201);
+    expect((await as('agent2').get('/auth/mfa').expect(200)).body.enabled).toBe(false);
+    expect((await as('auditeur').get('/audit/verify').expect(200)).body.ok).toBe(true);
   });
 });

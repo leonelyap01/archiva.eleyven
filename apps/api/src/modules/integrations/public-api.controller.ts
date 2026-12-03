@@ -11,6 +11,7 @@ import { AuthUser } from '../auth/auth.types';
 import { Public } from '../auth/decorators';
 import { DossiersService } from '../dossiers/dossiers.service';
 import { ReferentialsService } from '../referentials/referentials.service';
+import { STATES } from '../workflow/dossier-states';
 import { AccountingService } from './accounting.service';
 import { ApiKeyGuard, ApiRequest, RequireScope } from './api-key.guard';
 import { buildIcs, parseCalendarToken } from './integration-rules';
@@ -54,7 +55,7 @@ const requestSchema = z.object({
 const journalSchema = z.object({ from: isoDate, to: isoDate, format: z.enum(['csv', 'json']).default('json') });
 
 const dossierSelect = {
-  id: true, reference: true, title: true, status: true, priority: true, createdAt: true, updatedAt: true, qualifiedAt: true, dueAt: true, closedAt: true, cancelledAt: true,
+  id: true, reference: true, title: true, status: true, state: true, priority: true, createdAt: true, updatedAt: true, qualifiedAt: true, dueAt: true, closedAt: true, cancelledAt: true,
   landReference: true, locality: true, district: true,
   serviceType: { select: { code: true, name: true } },
   branch: { select: { code: true, name: true } },
@@ -73,6 +74,8 @@ function present(d: DossierRow, detail = false) {
     externalReference: d.origin?.partnerReference ?? d.origin?.notes?.match(/^Réf\. externe (.+)$/)?.[1] ?? null,
     title: d.title,
     status: d.status,
+    /** État CDC v2.2 (E01 à E25). */
+    state: { value: d.state, code: STATES[d.state].code, label: STATES[d.state].label },
     priority: d.priority,
     service: d.serviceType,
     branch: d.branch,
@@ -136,7 +139,7 @@ export class PublicApiController {
   @UseGuards(ApiKeyGuard)
   @RequireScope('dossiers:read')
   @ApiOperation({ summary: 'Suivre un dossier', description: 'Statut, avancement étape par étape et localisation foncière.' })
-  @ApiParam({ name: 'reference', example: 'SIG-SG-2026-00012' })
+  @ApiParam({ name: 'reference', example: 'ARC-GEX01-MOR-2026-00125' })
   async get(@Req() req: ApiRequest, @Param('reference') reference: string) {
     const d = await this.prisma.dossier.findFirst({ where: { reference: reference.toUpperCase(), ...this.partnerFilter(req) }, select: dossierSelect });
     if (!d) throw new NotFoundException({ error: 'NOT_FOUND', message: 'Dossier introuvable' });

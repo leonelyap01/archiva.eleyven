@@ -11,6 +11,10 @@ import { DocumentsModule } from './modules/documents/documents.module';
 import { FinanceModule } from './modules/finance/finance.module';
 import { QualityModule } from './modules/quality/quality.module';
 import { SigModule } from './modules/sig/sig.module';
+import { PartiesModule } from './modules/parties/parties.module';
+import { CoordinationModule } from './modules/coordination/coordination.module';
+import { RegistryModule } from './modules/registry/registry.module';
+import { BoundaryModule } from './modules/boundary/boundary.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
@@ -59,6 +63,10 @@ import { WorkflowModule } from './modules/workflow/workflow.module';
     QualityModule,
     FinanceModule,
     SigModule,
+    PartiesModule,
+    CoordinationModule,
+    RegistryModule,
+    BoundaryModule,
     PlatformModule,
   ],
   controllers: [HealthController],

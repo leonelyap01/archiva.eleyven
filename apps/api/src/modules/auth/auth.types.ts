@@ -14,6 +14,7 @@ export interface AuthUser {
   permissions: string[];
   sessionId: string;
   mustChangePassword: boolean;
+  mfaEnabled?: boolean;
   /** Code du cabinet de la session. */
   tenant: string;
 }

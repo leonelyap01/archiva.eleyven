@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Header, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { DossierStatus, LandObjectRole, LandObjectType, MapLayerType } from '@prisma/client';
+import { DossierStatus, LandObjectRole, LandObjectType, MapLayerType, ParcelNature } from '@prisma/client';
 import { z } from 'zod';
 import { money, optionalText, pagination, requiredText, uuid, ZodPipe } from '../../common/validation/zod';
 import { AuthUser } from '../auth/auth.types';
@@ -22,6 +22,17 @@ const objectSchema = z.object({
   locality: optionalText,
   declaredAreaSqm: money.nullable().optional(),
   notes: optionalText,
+  titleNumber: z.string().trim().max(60).nullable().optional(),
+  acdNumber: z.string().trim().max(60).nullable().optional(),
+  landCertificate: z.string().trim().max(60).nullable().optional(),
+  allocationLetter: z.string().trim().max(80).nullable().optional(),
+  blockNumber: z.string().trim().max(30).nullable().optional(),
+  lotNumber: z.string().trim().max(30).nullable().optional(),
+  cadastralRef: z.string().trim().max(80).nullable().optional(),
+  nature: z.nativeEnum(ParcelNature).nullable().optional(),
+  legalStatus: optionalText,
+  sourceCrs: z.string().trim().regex(/^[A-Za-z]+:[0-9A-Za-z_.-]+$/, 'Format attendu : EPSG:32630').max(30).nullable().optional(),
+  parentId: uuid.nullable().optional(),
   geometry: geometrySchema.nullable().optional(),
   source: optionalText,
   dossierId: uuid.nullable().optional(),
@@ -70,6 +81,14 @@ export class SigController {
 
   @Get('land-objects/:id') @RequirePermission('sig.read')
   get(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.sig.get(user, id); }
+
+  /** Alertes de cohérence de la fiche parcelle (EF-FO-03). */
+  @Get('land-objects/:id/alerts') @RequirePermission('sig.read')
+  alerts(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.sig.get(user, id).then((o) => o.alerts); }
+
+  /** Chronologie de la parcelle, toutes procédures confondues dans la limite des droits (EF-FO-02). */
+  @Get('land-objects/:id/timeline') @RequirePermission('sig.read')
+  timeline(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.sig.timeline(user, id); }
 
   @Patch('land-objects/:id') @RequirePermission('sig.edit')
   update(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(patchSchema)) body: z.infer<typeof patchSchema>) { return this.sig.update(user, id, body); }

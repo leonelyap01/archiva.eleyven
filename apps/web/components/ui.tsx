@@ -7,6 +7,8 @@ import type { ReactNode } from 'react';
 import {
   assignmentStatusClass,
   assignmentStatusLabel,
+  dossierStateInfo,
+  dossierStateToneClass,
   dossierStatusClass,
   dossierStatusLabel,
   flagClass,
@@ -17,7 +19,7 @@ import {
   priorityLabel,
   relativeTime,
 } from '@/lib/labels';
-import type { AssignmentStatus, DossierStatus, Flag, Priority, StepStatus } from '@/lib/types';
+import type { AssignmentStatus, DossierState, DossierStatus, Flag, Priority, StepStatus } from '@/lib/types';
 
 // --- Structure -------------------------------------------------------------------------
 
@@ -108,7 +110,18 @@ export function UserChip({ user, meta }: { user?: { firstName: string; lastName:
 
 export const Badge = ({ children, className }: { children: ReactNode; className?: string }) => <span className={clsx('badge', className)}>{children}</span>;
 export const DossierStatusBadge = ({ status }: { status: DossierStatus }) => <span className={clsx('badge', dossierStatusClass[status])}><span className="badge-dot" />{dossierStatusLabel[status]}</span>;
-export const AssignmentStatusBadge = ({ status }: { status: AssignmentStatus }) => <span className={clsx('badge', assignmentStatusClass[status])}><span className="badge-dot" />{assignmentStatusLabel[status]}</span>;
+/** État CDC v2.2 (E01–E25) ; `resumeState` affiche l'état sous-jacent d'une attente ou d'une suspension. */
+export const DossierStateBadge = ({ state, resumeState, compact }: { state: DossierState; resumeState?: DossierState | null; compact?: boolean }) => {
+  const info = dossierStateInfo[state];
+  const under = resumeState ? dossierStateInfo[resumeState] : null;
+  return (
+    <span className={clsx('badge', dossierStateToneClass[info.tone])} title={`${info.code} ${info.label}${under ? ` — reprise : ${under.code} ${under.label}` : ''}`}>
+      <span className="font-mono text-[10px] opacity-70">{info.code}</span>
+      {compact ? null : info.label}
+    </span>
+  );
+};
+export const AssignmentStatusBadge =({ status }: { status: AssignmentStatus }) => <span className={clsx('badge', assignmentStatusClass[status])}><span className="badge-dot" />{assignmentStatusLabel[status]}</span>;
 export const PriorityBadge = ({ priority, urgent }: { priority: Priority; urgent?: boolean }) => (
   <span className="inline-flex gap-1">
     {priority !== 'NORMALE' && <span className={clsx('badge', priorityClass[priority])}>{priorityLabel[priority]}</span>}

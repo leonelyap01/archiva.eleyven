@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { LandObjectRole, LandObjectType, MapLayerType, Prisma } from '@prisma/client';
+import { LandObjectRole, LandObjectType, MapLayerType, ParcelNature, Prisma } from '@prisma/client';
 import { diffStates, EventLogService, EventTypes } from '../../common/events/event-log.service';
 import { PrismaService, Tx } from '../../common/prisma/prisma.service';
 import { refSelect, userPublicSelect } from '../../common/selects';
@@ -7,6 +7,7 @@ import { paged, Pagination, skipTake } from '../../common/validation/zod';
 import { AuthUser } from '../auth/auth.types';
 import { ScopeService } from '../scope/scope.service';
 import { SettingsService } from '../settings/settings.service';
+import { DEFAULT_REF_PATTERNS, invalidRefs, normalizeOfficialRef, OfficialRefKind, ParcelAlert, parcelArchivaId, significantOverlap, sortAlerts } from './parcel-rules';
 import { Bbox, featureReference, GeoJSONFeature, GeoJSONGeometry, landTypeFromGeometry, normalizeFeatureCollection, toFeature, toFeatureCollection } from './geo-rules';
 
 const num = (d: Prisma.Decimal | number | null | undefined): number | null => (d === null || d === undefined ? null : Number(d));
@@ -30,13 +31,36 @@ export interface LandObjectInput {
   locality?: string | null;
   declaredAreaSqm?: number | null;
   notes?: string | null;
+  titleNumber?: string | null;
+  acdNumber?: string | null;
+  landCertificate?: string | null;
+  allocationLetter?: string | null;
+  blockNumber?: string | null;
+  lotNumber?: string | null;
+  cadastralRef?: string | null;
+  nature?: ParcelNature | null;
+  legalStatus?: string | null;
+  sourceCrs?: string | null;
+  parentId?: string | null;
   geometry?: GeoJSONGeometry | null;
   source?: string | null;
   dossierId?: string | null;
   role?: LandObjectRole | null;
 }
 
+const OFFICIAL_FIELDS: OfficialRefKind[] = ['titleNumber', 'acdNumber', 'landCertificate', 'allocationLetter', 'blockNumber', 'lotNumber', 'cadastralRef'];
+const ACTIVE_DOSSIER: Prisma.DossierWhereInput = { status: { in: ['EN_QUALIFICATION', 'EN_COURS'] } };
+
+/** Références officielles saisies, sous leur forme canonique (comparaisons et contrôles de doublons). */
+function normalizedRefs<T extends Partial<Record<OfficialRefKind, string | null | undefined>>>(input: T): Partial<Record<OfficialRefKind, string | null>> {
+  const out: Partial<Record<OfficialRefKind, string | null>> = {};
+  for (const f of OFFICIAL_FIELDS) if (input[f] !== undefined) out[f] = f === 'allocationLetter' || f === 'cadastralRef' ? (input[f]?.trim() || null) : normalizeOfficialRef(f, input[f]);
+  return out;
+}
+
 const objectInclude = {
+  parent: { select: { id: true, reference: true, archivaId: true } },
+  children: { where: { archivedAt: null }, select: { id: true, reference: true, archivaId: true, type: true }, orderBy: { reference: 'asc' } },
   createdBy: { select: userPublicSelect },
   archivedBy: { select: userPublicSelect },
   dossiers: { include: { dossier: { select: { id: true, reference: true, title: true, status: true } }, linkedBy: { select: userPublicSelect } }, orderBy: { linkedAt: 'asc' } },
@@ -89,9 +113,16 @@ export class SigService {
   async create(user: AuthUser, input: LandObjectInput) {
     if (input.dossierId) await this.scope.assertDossierAccess(user, input.dossierId);
     const inspection = input.geometry ? await this.inspect(this.prisma, input.geometry) : null;
+    if (input.parentId) await this.assertObjectAccess(user, input.parentId);
     const created = await this.prisma.$transaction(async (tx) => {
       const obj = await tx.landObject.create({
         data: {
+          archivaId: await this.nextArchivaId(tx),
+          ...normalizedRefs(input),
+          nature: input.nature ?? null,
+          legalStatus: input.legalStatus ?? null,
+          sourceCrs: input.sourceCrs ?? null,
+          parentId: input.parentId ?? null,
           reference: input.reference.trim(),
           type: input.type ?? (inspection ? landTypeFromGeometry(inspection.geometryType) : 'PARCELLE'),
           name: input.name ?? null,
@@ -104,7 +135,7 @@ export class SigService {
           createdById: user.id,
         },
       });
-      await this.events.append(tx, { eventType: EventTypes.LAND_OBJECT_CREATED, entityType: 'LAND_OBJECT', entityId: obj.id, dossierId: input.dossierId ?? null, newState: { reference: obj.reference, type: obj.type, name: obj.name, locality: obj.locality, declaredAreaSqm: input.declaredAreaSqm ?? null } });
+      await this.events.append(tx, { eventType: EventTypes.LAND_OBJECT_CREATED, entityType: 'LAND_OBJECT', entityId: obj.id, dossierId: input.dossierId ?? null, newState: { archivaId: obj.archivaId, reference: obj.reference, type: obj.type, name: obj.name, locality: obj.locality, declaredAreaSqm: input.declaredAreaSqm ?? null, titleNumber: obj.titleNumber, acdNumber: obj.acdNumber, landCertificate: obj.landCertificate, nature: obj.nature } });
       if (input.geometry) await this.addVersionInTx(tx, user, obj.id, input.geometry, inspection!, input.source ?? null, null, input.dossierId ?? null);
       if (input.dossierId) await this.linkInTx(tx, user, input.dossierId, obj.id, input.role ?? 'PRINCIPAL');
       return obj;
@@ -115,13 +146,17 @@ export class SigService {
   async get(user: AuthUser, id: string) {
     await this.assertObjectAccess(user, id);
     const obj = await this.prisma.landObject.findUniqueOrThrow({ where: { id }, include: objectInclude });
-    return this.serialize(obj);
+    return { ...this.serialize(obj), alerts: await this.alerts(user, id) };
   }
 
   async update(user: AuthUser, id: string, patch: Partial<Omit<LandObjectInput, 'geometry' | 'source' | 'dossierId' | 'role'>>) {
     const before = await this.assertObjectAccess(user, id);
     if (before.archivedAt) throw new ConflictException({ error: 'ARCHIVED', message: 'Objet foncier archivé' });
-    const data = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Prisma.LandObjectUpdateInput;
+    if (patch.parentId) {
+      if (patch.parentId === id) throw new BadRequestException({ error: 'INVALID_PARENT', message: 'Une parcelle ne peut pas être sa propre parcelle mère' });
+      await this.assertObjectAccess(user, patch.parentId);
+    }
+    const data = Object.fromEntries(Object.entries({ ...patch, ...normalizedRefs(patch) }).filter(([, v]) => v !== undefined)) as Prisma.LandObjectUncheckedUpdateInput;
     const diff = diffStates(before as unknown as Record<string, unknown>, data as Record<string, unknown>);
     await this.prisma.$transaction(async (tx) => {
       await tx.landObject.update({ where: { id }, data });
@@ -154,7 +189,99 @@ export class SigService {
   async listForDossier(user: AuthUser, dossierId: string) {
     await this.scope.assertDossierAccess(user, dossierId);
     const links = await this.prisma.dossierLandObject.findMany({ where: { dossierId }, include: { landObject: { include: { ...objectInclude, versions: { orderBy: { version: 'desc' }, take: 1, include: { createdBy: { select: userPublicSelect } } } } }, linkedBy: { select: userPublicSelect } }, orderBy: { linkedAt: 'asc' } });
-    return links.map((l) => ({ role: l.role, linkedAt: l.linkedAt, linkedBy: l.linkedBy, landObject: this.serialize(l.landObject) }));
+    return Promise.all(links.map(async (l) => ({ role: l.role, linkedAt: l.linkedAt, linkedBy: l.linkedBy, landObject: { ...this.serialize(l.landObject), alerts: await this.alerts(user, l.landObjectId) } })));
+  }
+
+  // --- Fiche parcelle : alertes de cohérence (EF-FO-03) et chronologie (EF-FO-02) ------------------
+
+  /**
+   * Alertes de cohérence d'une parcelle : même référence officielle sur une autre fiche, plusieurs procédures actives,
+   * litige déclaré, référence au format invalide, chevauchement d'emprises. Les dossiers hors du périmètre de
+   * l'utilisateur sont comptés sans être nommés.
+   */
+  async alerts(user: AuthUser, id: string): Promise<ParcelAlert[]> {
+    const obj = await this.prisma.landObject.findUniqueOrThrow({ where: { id }, select: { id: true, reference: true, archivaId: true, titleNumber: true, acdNumber: true, landCertificate: true, allocationLetter: true, blockNumber: true, lotNumber: true, cadastralRef: true, parentId: true, computedAreaSqm: true, archivedAt: true } });
+    const alerts: ParcelAlert[] = [];
+    const scope = await this.scope.forUser(user);
+    const visibleWhere = this.scope.dossierWhere(scope, user);
+    const name = async (ids: string[]) => {
+      const visible = await this.prisma.dossier.findMany({ where: { AND: [{ id: { in: ids } }, visibleWhere] }, select: { id: true, reference: true, title: true, state: true } });
+      return { visible, hidden: ids.length - visible.length };
+    };
+    const hiddenNote = (n: number) => (n ? ` (dont ${n} hors de votre périmètre)` : '');
+
+    // 1. Même référence officielle sur une autre fiche.
+    const refs = [['titleNumber', obj.titleNumber], ['acdNumber', obj.acdNumber], ['landCertificate', obj.landCertificate]].filter(([, v]) => v) as [OfficialRefKind, string][];
+    if (refs.length) {
+      const twins = await this.prisma.landObject.findMany({ where: { id: { not: id }, archivedAt: null, OR: refs.map(([f, v]) => ({ [f]: v })) }, select: { id: true, reference: true, archivaId: true } });
+      if (twins.length) alerts.push({ code: 'DUPLICATE_REFERENCE', severity: 'WARNING', message: `${twins.length} autre(s) fiche(s) parcelle porte(nt) la même référence officielle`, landObjects: twins });
+    }
+
+    // 2. Procédures concurrentes : plusieurs dossiers actifs sur la parcelle (liés, ou citant la même référence).
+    const linkedActive = await this.prisma.dossierLandObject.findMany({ where: { landObjectId: id, role: { in: ['PRINCIPAL', 'RESULTAT'] }, dossier: ACTIVE_DOSSIER }, select: { dossierId: true } });
+    const refStrings = [obj.reference, ...refs.map(([, v]) => v)].filter(Boolean);
+    const citing = await this.prisma.dossier.findMany({ where: { AND: [ACTIVE_DOSSIER, { OR: refStrings.map((r) => ({ landReference: { equals: r, mode: 'insensitive' as const } })) }] }, select: { id: true } });
+    const activeIds = [...new Set([...linkedActive.map((l) => l.dossierId), ...citing.map((c) => c.id)])];
+    if (activeIds.length > 1) {
+      const { visible, hidden } = await name(activeIds);
+      alerts.push({ code: 'CONCURRENT_PROCEDURE', severity: 'WARNING', message: `${activeIds.length} dossiers actifs concernent cette parcelle${hiddenNote(hidden)}`, dossiers: visible });
+    }
+
+    // 3. Litige déclaré sur un dossier de la parcelle (E22).
+    const disputed = await this.prisma.dossierLandObject.findMany({ where: { landObjectId: id, dossier: { state: 'LITIGE' } }, select: { dossierId: true } });
+    if (disputed.length) {
+      const { visible, hidden } = await name(disputed.map((d) => d.dossierId));
+      alerts.push({ code: 'DISPUTE', severity: 'CRITICAL', message: `Opposition ou litige déclaré sur ${disputed.length} dossier(s) de la parcelle${hiddenNote(hidden)} : actes de transfert et de délivrance à suspendre`, dossiers: visible });
+    }
+
+    // 4. Références au format invalide.
+    const patterns = { ...DEFAULT_REF_PATTERNS };
+    for (const f of ['titleNumber', 'acdNumber', 'landCertificate'] as const) {
+      const p = await this.settings.get<string>(`parcel.format.${f}`);
+      if (typeof p === 'string' && p.trim()) patterns[f] = p.trim();
+    }
+    const bad = invalidRefs({ titleNumber: obj.titleNumber, acdNumber: obj.acdNumber, landCertificate: obj.landCertificate, blockNumber: obj.blockNumber, lotNumber: obj.lotNumber }, patterns);
+    if (bad.length) alerts.push({ code: 'INVALID_FORMAT', severity: 'INFO', message: `Format inhabituel : ${bad.map((b) => `${b.label} « ${b.value} »`).join(', ')}` });
+
+    // 5. Chevauchement d'emprises avec une autre parcelle (hors parcelle mère et lots issus).
+    const overlaps = await this.prisma.$queryRaw<{ id: string; reference: string; archivaId: string | null; area: number | null; overlap: number }[]>`
+      SELECT o.id, o.reference, o."archivaId", o."computedAreaSqm"::float8 AS area,
+             ST_Area(ST_Intersection(o.geom, me.geom)::geography)::float8 AS overlap
+      FROM land_objects me JOIN land_objects o ON o.id <> me.id AND o.geom && me.geom
+      WHERE me.id = ${id}::uuid AND me.geom IS NOT NULL AND o.geom IS NOT NULL AND o."archivedAt" IS NULL
+        AND GeometryType(me.geom) IN ('POLYGON', 'MULTIPOLYGON') AND GeometryType(o.geom) IN ('POLYGON', 'MULTIPOLYGON')
+        AND o.type IN ('PARCELLE', 'LOT', 'EMPRISE')
+        AND (me."parentId" IS NULL OR o.id <> me."parentId") AND (o."parentId" IS NULL OR o."parentId" <> me.id)
+        AND ST_Intersects(o.geom, me.geom)
+      LIMIT 20`;
+    const myArea = num(obj.computedAreaSqm);
+    const significant = overlaps.filter((o) => significantOverlap(o.overlap, myArea, o.area));
+    if (significant.length) alerts.push({ code: 'OVERLAP', severity: 'WARNING', message: `L’emprise chevauche ${significant.length} autre(s) parcelle(s)`, landObjects: significant.map((o) => ({ id: o.id, reference: o.reference, archivaId: o.archivaId, overlapSqm: Math.round(o.overlap * 100) / 100 })) });
+
+    return sortAlerts(alerts);
+  }
+
+  /** Chronologie de la parcelle : ses propres événements et ceux des dossiers liés visibles par l'utilisateur. */
+  async timeline(user: AuthUser, id: string) {
+    await this.assertObjectAccess(user, id);
+    const links = await this.prisma.dossierLandObject.findMany({ where: { landObjectId: id }, select: { dossierId: true } });
+    const partyLinks = await this.prisma.dossierParty.findMany({ where: { landObjectId: id }, select: { dossierId: true } });
+    const allIds = [...new Set([...links, ...partyLinks].map((l) => l.dossierId))];
+    const scope = await this.scope.forUser(user);
+    const visible = allIds.length ? await this.prisma.dossier.findMany({ where: { AND: [{ id: { in: allIds } }, this.scope.dossierWhere(scope, user)] }, select: { id: true, reference: true, title: true } }) : [];
+    const byId = new Map(visible.map((d) => [d.id, d]));
+    const dossierTypes = ['DOSSIER.CREATED', 'DOSSIER.QUALIFIED', 'DOSSIER.STATE_CHANGED', 'DOSSIER.CANCELLED', 'DOSSIER.REOPENED', 'DOCUMENT.VALIDATED', 'PARTY.ADDED_TO_DOSSIER', 'PARTY.REMOVED_FROM_DOSSIER'];
+    const events = await this.prisma.event.findMany({
+      where: { OR: [{ entityType: 'LAND_OBJECT', entityId: id }, ...(visible.length ? [{ dossierId: { in: visible.map((d) => d.id) }, eventType: { in: dossierTypes } }] : [])] },
+      orderBy: { seq: 'asc' },
+      take: 1000,
+    });
+    const actorIds = [...new Set(events.map((e) => e.actorId).filter((a): a is string => !!a))];
+    const actors = new Map((await this.prisma.user.findMany({ where: { id: { in: actorIds } }, select: userPublicSelect })).map((u) => [u.id, u]));
+    return {
+      hiddenDossiers: allIds.length - visible.length,
+      events: events.map((e) => ({ id: e.id, seq: Number(e.seq), eventType: e.eventType, entityType: e.entityType, occurredAt: e.occurredAt, actor: e.actorId ? (actors.get(e.actorId) ?? null) : null, oldState: e.oldState, newState: e.newState, reason: e.reason, dossier: e.dossierId ? (byId.get(e.dossierId) ?? null) : null })),
+    };
   }
 
   async link(user: AuthUser, dossierId: string, landObjectId: string, role: LandObjectRole) {
@@ -187,13 +314,13 @@ export class SigService {
     if (q.type) conditions.push(Prisma.sql`lo.type = ${q.type}::"LandObjectType"`);
     if (q.q) {
       const like = `%${q.q}%`;
-      conditions.push(Prisma.sql`(lo.reference ILIKE ${like} OR lo.name ILIKE ${like} OR lo.locality ILIKE ${like} OR lo.district ILIKE ${like})`);
+      conditions.push(Prisma.sql`(lo.reference ILIKE ${like} OR lo.name ILIKE ${like} OR lo.locality ILIKE ${like} OR lo.district ILIKE ${like} OR lo."archivaId" ILIKE ${like} OR lo."titleNumber" ILIKE ${like} OR lo."acdNumber" ILIKE ${like} OR lo."landCertificate" ILIKE ${like} OR lo."cadastralRef" ILIKE ${like})`);
     }
     if (q.bbox) conditions.push(Prisma.sql`lo.geom IS NOT NULL AND ST_Intersects(lo.geom, ST_MakeEnvelope(${q.bbox[0]}, ${q.bbox[1]}, ${q.bbox[2]}, ${q.bbox[3]}, 4326))`);
     const where = Prisma.join(conditions, ' AND ');
     const { skip, take } = skipTake(q);
     const rows = await this.prisma.$queryRaw<SearchRow[]>`
-      SELECT lo.id, lo.reference, lo.type::text AS type, lo.name, lo.locality, lo.district, lo.department, lo.region,
+      SELECT lo.id, lo."archivaId", lo.reference, lo.type::text AS type, lo.nature::text AS nature, lo."titleNumber", lo."acdNumber", lo."landCertificate", lo.name, lo.locality, lo.district, lo.department, lo.region,
              lo."declaredAreaSqm"::float8 AS "declaredAreaSqm", lo."computedAreaSqm"::float8 AS "computedAreaSqm",
              lo."centroidLat"::float8 AS "centroidLat", lo."centroidLng"::float8 AS "centroidLng", lo."currentVersion", lo."archivedAt",
              ST_AsGeoJSON(lo.geom, 7)::json AS geojson,
@@ -281,6 +408,14 @@ export class SigService {
 
   // --- Internes ------------------------------------------------------------------------------
 
+  private async nextArchivaId(tx: Tx): Promise<string> {
+    const [row] = await tx.$queryRaw<{ lastValue: number }[]>`
+      INSERT INTO reference_sequences ("key", "lastValue") VALUES ('PARCEL', 1)
+      ON CONFLICT ("key") DO UPDATE SET "lastValue" = reference_sequences."lastValue" + 1
+      RETURNING "lastValue"`;
+    return parcelArchivaId(new Date().getUTCFullYear(), row.lastValue);
+  }
+
   private dossierProps(d: { id: string; reference: string; title: string; status: string; priority: string; urgent: boolean; locality: string | null; landReference: string | null; serviceType: { name: string }; branch: { code: string }; owner: { firstName: string; lastName: string } }) {
     return { dossierId: d.id, reference: d.reference, title: d.title, status: d.status, priority: d.priority, urgent: d.urgent, locality: d.locality, landReference: d.landReference, serviceType: d.serviceType.name, branch: d.branch.code, owner: `${d.owner.firstName} ${d.owner.lastName}` };
   }
@@ -329,7 +464,7 @@ export class SigService {
   }
 
   /** Visible si aucun dossier n'y est lié (référentiel en construction) ou si l'un des dossiers liés l'est. */
-  private async assertObjectAccess(user: AuthUser, id: string) {
+  async assertObjectAccess(user: AuthUser, id: string) {
     const obj = await this.prisma.landObject.findUnique({ where: { id }, include: { dossiers: { select: { dossierId: true } } } });
     if (!obj) throw new NotFoundException({ error: 'NOT_FOUND', message: 'Objet foncier introuvable' });
     const scope = await this.scope.forUser(user);
@@ -365,7 +500,12 @@ export class SigService {
 
 interface SearchRow {
   id: string;
+  archivaId: string | null;
   reference: string;
+  nature: string | null;
+  titleNumber: string | null;
+  acdNumber: string | null;
+  landCertificate: string | null;
   type: string;
   name: string | null;
   locality: string | null;

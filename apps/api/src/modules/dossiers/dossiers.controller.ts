@@ -5,6 +5,7 @@ import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth.types';
 import { CurrentUser, RequirePermission } from '../auth/decorators';
 import { ScopeService } from '../scope/scope.service';
+import { DossierStateService } from '../workflow/dossier-state.service';
 import {
   addChecklistItemSchema,
   checklistItemSchema,
@@ -13,6 +14,7 @@ import {
   listDossiersSchema,
   qualifySchema,
   reasonSchema,
+  stateActionSchema,
   updateDossierSchema,
 } from './dossiers.schemas';
 import { DossiersService } from './dossiers.service';
@@ -23,6 +25,7 @@ export class DossiersController {
     private readonly dossiers: DossiersService,
     private readonly audit: AuditService,
     private readonly scope: ScopeService,
+    private readonly states: DossierStateService,
   ) {}
 
   @Get()
@@ -54,6 +57,42 @@ export class DossiersController {
   async timeline(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     await this.scope.assertDossierAccess(user, id);
     return this.audit.timeline(id);
+  }
+
+  /** État CDC v2.2, historique des états et actions possibles pour l'utilisateur. */
+  @Get(':id/state')
+  @RequirePermission('dossier.read')
+  state(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.states.overview(user, id);
+  }
+
+  /** Action explicite sur l'état (réception, attente, suspension, litige, clôture, archivage…) ; la permission dépend de l'action. */
+  @Post(':id/state')
+  @RequirePermission('dossier.read')
+  stateAction(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(stateActionSchema)) body: z.infer<typeof stateActionSchema>) {
+    return this.dossiers.stateAction(user, id, body);
+  }
+
+  /** Préparation à l'archivage probant : contrôle PDF/A et durée de conservation. */
+  @Get(':id/archive-readiness')
+  @RequirePermission('dossier.read')
+  async archiveReadiness(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    const { docs: _d, versionStates: _v, ...summary } = await this.states.archiveReadiness(user, id);
+    return summary;
+  }
+
+  /** Bordereau de versement probant (BV-AAAA-NNNNN) d'un dossier archivé. */
+  @Get(':id/archive-package')
+  @RequirePermission('dossier.read')
+  archivePackage(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.states.getArchivePackage(user, id);
+  }
+
+  /** Vérification d'intégrité cryptographique du bordereau, des fichiers GED sur disque et de la chaîne d'audit. */
+  @Post(':id/archive-package/verify')
+  @RequirePermission('dossier.read')
+  verifyArchivePackage(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.states.verifyArchivePackage(user, id);
   }
 
   @Patch(':id')

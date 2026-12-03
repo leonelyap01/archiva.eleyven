@@ -1,4 +1,5 @@
 import { CostKind, PrismaClient, Severity } from '@prisma/client';
+import { ciDefaultHolidays } from '../settings/calendar-rules';
 import { cityCenter, COUNTRY, DEFAULT_MAP_CENTER } from './country-profile';
 
 /**
@@ -22,6 +23,8 @@ export const PERMISSIONS: [string, string, string][] = [
   ['dossier.qualify', 'M03', 'Valider la qualification'],
   ['dossier.cancel', 'M03', 'Annuler un dossier'],
   ['dossier.reopen', 'M03', 'Réouvrir un dossier'],
+  ['dossier.state', 'M03', 'Gérer les états d’exception et la clôture (attente, suspension, attente d’un tiers, litige, clos)'],
+  ['dossier.archive', 'M03', 'Archiver les dossiers clos'],
   ['workflow.assign', 'M04', 'Affecter des tâches et responsables d’étape'],
   ['workflow.reassign', 'M04', 'Réaffecter ou annuler une affectation'],
   ['workflow.execute', 'M04', 'Traiter ses affectations'],
@@ -52,6 +55,16 @@ export const PERMISSIONS: [string, string, string][] = [
   ['ai.insights', 'M13', 'Consulter risques, anomalies, tendances et synthèse quotidienne ; écarter un signal'],
   ['sig.read', 'M10', 'Consulter la carte et les objets fonciers'],
   ['sig.edit', 'M10', 'Créer et modifier les objets fonciers, géométries et liens'],
+  ['party.read', 'M03', 'Consulter le référentiel des parties (propriétaires, ayants droit, riverains…)'],
+  ['party.manage', 'M03', 'Enregistrer les parties d’un dossier et leurs justificatifs'],
+  ['milestone.manage', 'M03', 'Suivre les jalons externes (dépôts, instruction, décisions des organismes)'],
+  ['transmittal.manage', 'M03', 'Préparer, émettre et suivre les bordereaux de transmission'],
+  ['original.read', 'M08', 'Consulter les originaux papier, emprunter et rendre une chemise'],
+  ['original.manage', 'M08', 'Enregistrer les chemises, leur emplacement et les prêts à des tiers'],
+  ['mail.read', 'M15', 'Consulter le registre du courrier'],
+  ['mail.manage', 'M15', 'Enregistrer le courrier arrivée et départ, l’imputer et suivre les réponses'],
+  ['boundary.manage', 'M03', 'Préparer et conduire un bornage contradictoire : convocations, séance, feuille de présence, procès-verbal'],
+  ['boundary.sign', 'M03', 'Signer les procès-verbaux de bornage en qualité de géomètre-expert'],
 ];
 
 const DOC_ALL = ['document.read', 'document.upload', 'document.download', 'document.delete', 'document.validate', 'document.confidential'];
@@ -60,30 +73,36 @@ const FIN_ALL = ['finance.read', 'finance.budget', 'finance.cost', 'finance.time
 const SIG_ALL = ['sig.read', 'sig.edit'];
 const REPORT_ALL = ['reporting.view', 'reporting.export'];
 const AI_ALL = ['ai.use', 'ai.insights'];
+const PARTY_ALL = ['party.read', 'party.manage'];
+const COORD_ALL = ['milestone.manage', 'transmittal.manage'];
+const ORIGINAL_ALL = ['original.read', 'original.manage'];
+const MAIL_ALL = ['mail.read', 'mail.manage'];
 
 export const ROLES: Record<string, { name: string; description: string; permissions: string[] }> = {
   ADMIN: { name: 'Administrateur fonctionnel', description: 'Toutes les permissions', permissions: PERMISSIONS.map((p) => p[0]) },
   DIRECTION: {
     name: 'Direction',
     description: 'Pilotage, arbitrage, validation',
-    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'dossier.reopen', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, ...FIN_ALL, ...SIG_ALL, ...REPORT_ALL, ...AI_ALL],
+    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'dossier.reopen', 'dossier.state', 'dossier.archive', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, ...FIN_ALL, ...SIG_ALL, ...REPORT_ALL, ...AI_ALL, ...PARTY_ALL, ...COORD_ALL, ...ORIGINAL_ALL, ...MAIL_ALL, 'boundary.manage'],
   },
   MANAGER: {
     name: 'Responsable d’équipe (N+1 / N+2)',
     description: 'Supervise, affecte, contrôle',
-    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, 'finance.read', 'finance.budget', 'finance.cost', 'finance.time', 'finance.report', ...SIG_ALL, ...REPORT_ALL, ...AI_ALL],
+    permissions: ['user.read', 'referential.read', 'dossier.create', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.cancel', 'dossier.state', 'workflow.assign', 'workflow.reassign', 'workflow.execute', 'workflow.control', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, 'finance.read', 'finance.budget', 'finance.cost', 'finance.time', 'finance.report', ...SIG_ALL, ...REPORT_ALL, ...AI_ALL, ...PARTY_ALL, ...COORD_ALL, ...ORIGINAL_ALL, ...MAIL_ALL, 'boundary.manage'],
   },
   GEOMETRE_EXPERT: {
     name: 'Géomètre-Expert',
     description: 'Valide les livrables réglementés',
-    permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.update', 'dossier.qualify', 'workflow.assign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, 'finance.read', 'finance.cost', 'finance.time', ...SIG_ALL, 'reporting.view', ...AI_ALL],
+    permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.update', 'dossier.qualify', 'dossier.state', 'workflow.assign', 'workflow.execute', 'workflow.control', 'workflow.validate', 'supervision.view', 'supervision.attention', 'audit.read', ...DOC_ALL, 'finance.read', 'finance.cost', 'finance.time', ...SIG_ALL, 'reporting.view', ...AI_ALL, ...PARTY_ALL, ...COORD_ALL, ...ORIGINAL_ALL, 'mail.read', 'boundary.manage', 'boundary.sign'],
   },
-  CONTROLEUR: { name: 'Contrôleur qualité', description: 'Contrôle les travaux soumis', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', 'workflow.control', 'audit.read', ...DOC_BASIC, 'sig.read', 'reporting.view', 'ai.use'] },
-  AGENT: { name: 'Agent / technicien', description: 'Traite ses affectations', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', ...DOC_BASIC, ...SIG_ALL, 'reporting.view', 'ai.use'] },
-  COMMERCIAL: { name: 'Commercial', description: 'Crée dossiers, clients, origines, factures', permissions: ['user.read', 'referential.read', 'referential.manage', 'dossier.create', 'dossier.read', 'dossier.update', ...DOC_BASIC, 'finance.read', 'finance.invoice', 'sig.read', 'reporting.view', 'ai.use'] },
+  CONTROLEUR: { name: 'Contrôleur qualité', description: 'Contrôle les travaux soumis', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', 'workflow.control', 'audit.read', ...DOC_BASIC, 'sig.read', 'reporting.view', 'ai.use', 'party.read', 'original.read', 'mail.read'] },
+  AGENT: { name: 'Agent / technicien', description: 'Traite ses affectations', permissions: ['user.read', 'referential.read', 'dossier.read', 'workflow.execute', ...DOC_BASIC, ...SIG_ALL, 'reporting.view', 'ai.use', ...PARTY_ALL, ...COORD_ALL, 'original.read', 'mail.read', 'boundary.manage'] },
+  COMMERCIAL: { name: 'Commercial', description: 'Crée dossiers, clients, origines, factures', permissions: ['user.read', 'referential.read', 'referential.manage', 'dossier.create', 'dossier.read', 'dossier.update', ...DOC_BASIC, 'finance.read', 'finance.invoice', 'sig.read', 'reporting.view', 'ai.use', ...PARTY_ALL, 'transmittal.manage', ...ORIGINAL_ALL, ...MAIL_ALL] },
   COMPTABLE: { name: 'Comptable', description: 'Facturation, encaissements, export comptable', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'document.read', 'document.download', 'finance.read', 'finance.cost', 'finance.invoice', 'finance.payment', 'finance.report', 'finance.export', 'sig.read', ...REPORT_ALL, ...AI_ALL] },
   INTEGRATION: { name: 'Intégration (compte technique)', description: 'Compte de service d’une clé d’API : droits limités ensuite par les portées de la clé', permissions: ['referential.read', 'referential.manage', 'dossier.read', 'dossier.read_all', 'dossier.create', 'finance.read', 'finance.export'] },
-  AUDITEUR: { name: 'Auditeur', description: 'Lecture globale et audit', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'audit.read', 'audit.verify', 'document.read', 'document.download', 'document.confidential', 'finance.read', 'finance.report', 'finance.export', 'sig.read', ...REPORT_ALL, ...AI_ALL] },
+  ARCHIVISTE: { name: 'Archiviste', description: 'Clôture, archivage et communication des dossiers (CDC v2.2 §5.1)', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'dossier.archive', 'audit.read', 'document.read', 'document.download', 'sig.read', 'party.read', ...ORIGINAL_ALL, 'mail.read'] },
+  ASSISTANT_ADMIN: { name: 'Assistant(e) administratif(ve)', description: 'Courrier, originaux papier, bordereaux et convocations (CDC v2.2 §5.1) ; ne modifie pas le contenu technique et ne signe pas', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', ...DOC_BASIC, 'sig.read', 'party.read', 'transmittal.manage', ...ORIGINAL_ALL, ...MAIL_ALL, 'boundary.manage'] },
+  AUDITEUR: { name: 'Auditeur', description: 'Lecture globale et audit', permissions: ['user.read', 'referential.read', 'dossier.read', 'dossier.read_all', 'audit.read', 'audit.verify', 'document.read', 'document.download', 'document.confidential', 'finance.read', 'finance.report', 'finance.export', 'sig.read', ...REPORT_ALL, ...AI_ALL, 'party.read', 'original.read', 'mail.read'] },
 };
 
 export const DEFAULT_SETTING_VALUES: [string, unknown, string][] = [
@@ -178,9 +197,11 @@ export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?
   });
 
   const services: ReferenceData['services'] = {};
-  const service = async (code: string, name: string, defaultSlaDays: number, wf: string, checklist: [string, boolean][], requiredDocumentClassCodes: string[], previousNames: string[] = []) => {
+  const service = async (code: string, refCode: string, name: string, defaultSlaDays: number, wf: string, checklist: [string, boolean][], requiredDocumentClassCodes: string[], previousNames: string[] = []) => {
     const existing = await prisma.serviceType.findUnique({ where: { code } });
-    const st = existing ?? (await prisma.serviceType.create({ data: { code, name, defaultSlaDays, workflowTemplateId: wf, requiredDocumentClassCodes } }));
+    const st = existing ?? (await prisma.serviceType.create({ data: { code, refCode, name, defaultSlaDays, workflowTemplateId: wf, requiredDocumentClassCodes } }));
+    // Code court de numérotation (§7.3) : renseigné s'il manque, jamais modifié ensuite (références déjà émises).
+    if (existing && !existing.refCode) await prisma.serviceType.update({ where: { id: st.id }, data: { refCode } });
     // Un cabinet peut avoir adapté sa checklist : on ne l'écrase que lors de la création.
     if (!existing) await prisma.serviceChecklistItem.createMany({ data: checklist.map(([label, mandatory], i) => ({ serviceTypeId: st.id, label, mandatory, position: i + 1 })) });
     // Libellé renommé dans le catalogue : suivi seulement si le cabinet ne l'avait pas personnalisé.
@@ -193,11 +214,11 @@ export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?
   const title: [string, boolean] = ['Titre de propriété (TF, ACD, lettre d’attribution, certificat foncier) ou acte de vente', true];
   const extract: [string, boolean] = ['Extrait topographique / plan de situation', false];
   const technical = ['PLAN_TOPO', 'PV_BORNAGE', 'CALCULS'];
-  await service('MORCELLEMENT', 'Dossier technique de morcellement', 45, standard.id, [identity, title, ['Autorisation de morcellement (ministère en charge de la construction / Domaine urbain)', true], ['État foncier récent', true], ['Projet de morcellement du demandeur (plan de masse)', false], extract], technical, ['Morcellement']);
-  await service('FUSION', 'Dossier technique de fusion', 45, standard.id, [identity, ['Titres de propriété de toutes les parcelles à fusionner', true], ['État foncier récent de chaque parcelle', true], ['Accord de tous les titulaires (si titulaires différents)', true], extract], technical);
-  await service('IMMATRICULATION', 'Dossier technique d’immatriculation', 120, standard.id, [identity, ['Pièce d’origine du droit (ACD, lettre d’attribution, certificat foncier, attestation villageoise…)', true], ['État foncier / certificat de non-litige', true], ['Quittances des droits et frais', true], extract], technical, ['Immatriculation foncière (titre foncier)']);
-  await service('COPROPRIETE', 'Dossier technique de copropriété', 60, standard.id, [identity, title, ['Permis de construire et plans architecturaux (niveaux, façades)', true], ['Projet d’état descriptif de division et de règlement de copropriété', false], extract], ['PLAN_TOPO', 'TABLEAU_LOTS', 'CALCULS']);
-  await service('CERT_LOCALISATION', 'Certificat de localisation', 10, simple.id, [identity, ['Référence foncière ou titre de la parcelle', true], ['Localisation du site (plan de situation, coordonnées, repères)', true]], ['PLAN_TOPO', 'CERTIFICAT']);
+  await service('MORCELLEMENT', 'MOR', 'Dossier technique de morcellement', 45, standard.id, [identity, title, ['Autorisation de morcellement (ministère en charge de la construction / Domaine urbain)', true], ['État foncier récent', true], ['Projet de morcellement du demandeur (plan de masse)', false], extract], technical, ['Morcellement']);
+  await service('FUSION', 'FUS', 'Dossier technique de fusion', 45, standard.id, [identity, ['Titres de propriété de toutes les parcelles à fusionner', true], ['État foncier récent de chaque parcelle', true], ['Accord de tous les titulaires (si titulaires différents)', true], extract], technical);
+  await service('IMMATRICULATION', 'IMM', 'Dossier technique d’immatriculation', 120, standard.id, [identity, ['Pièce d’origine du droit (ACD, lettre d’attribution, certificat foncier, attestation villageoise…)', true], ['État foncier / certificat de non-litige', true], ['Quittances des droits et frais', true], extract], technical, ['Immatriculation foncière (titre foncier)']);
+  await service('COPROPRIETE', 'COP', 'Dossier technique de copropriété', 60, standard.id, [identity, title, ['Permis de construire et plans architecturaux (niveaux, façades)', true], ['Projet d’état descriptif de division et de règlement de copropriété', false], extract], ['PLAN_TOPO', 'TABLEAU_LOTS', 'CALCULS']);
+  await service('CERT_LOCALISATION', 'CDL', 'Certificat de localisation', 10, simple.id, [identity, ['Référence foncière ou titre de la parcelle', true], ['Localisation du site (plan de situation, coordonnées, repères)', true]], ['PLAN_TOPO', 'CERTIFICAT']);
 
   // Catalogue v2 (2026-09) : les prestations du catalogue initial absentes des types de dossiers sont désactivées une
   // seule fois — les dossiers existants les conservent et l'administration peut les réactiver.
@@ -273,6 +294,15 @@ export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?
   ];
   for (const [code, name, url, attribution, position] of LAYERS) {
     await prisma.mapLayer.upsert({ where: { code }, create: { code, name, type: 'XYZ', url, attribution, isBaseLayer: true, position, maxZoom: 19 }, update: {} });
+  }
+
+  log('Jours fériés ivoiriens (ADM-CB-06)');
+  const currentYear = new Date().getUTCFullYear();
+  for (const y of [currentYear, currentYear + 1]) {
+    for (const h of ciDefaultHolidays(y)) {
+      const dt = new Date(`${h.date}T00:00:00Z`);
+      await prisma.holiday.upsert({ where: { date: dt }, create: { date: dt, name: h.name, category: h.category, active: true }, update: {} });
+    }
   }
 
   return { roleIds, workflows: { standard: standard.id, simple: simple.id }, services };

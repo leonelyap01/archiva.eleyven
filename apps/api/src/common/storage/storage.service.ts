@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { createReadStream } from 'node:fs';
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { loadEnv } from '../../config/env';
 import { currentTenant } from '../tenancy/tenant-context';
@@ -33,6 +33,10 @@ export class StorageService {
 
   stream(key: string) {
     return createReadStream(this.pathFor(key));
+  }
+
+  async read(key: string): Promise<Buffer> {
+    return readFile(this.pathFor(key));
   }
 
   /** Répertoire du cabinet courant. */

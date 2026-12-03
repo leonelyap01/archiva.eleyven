@@ -1,6 +1,6 @@
 'use client';
 
-import { Building2, CheckCircle2, Lock, Mail } from 'lucide-react';
+import { Building2, CheckCircle2, KeyRound, Lock, Mail } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useEffect, useState } from 'react';
@@ -17,6 +17,8 @@ function LoginForm() {
   const [tenant, setTenant] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const reason = params.get('raison');
@@ -34,26 +36,46 @@ function LoginForm() {
     if (reason) void api('/auth/clear', { method: 'POST' }).catch(() => undefined);
   }, [params, reason]);
 
+  const finishLogin = (user: AuthUser) => {
+    const next = params.get('next');
+    router.replace(user.mustChangePassword ? '/account/password?forced=1' : next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
+    router.refresh();
+  };
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ user: AuthUser }>('/auth/login', { method: 'POST', json: { tenant: hostTenant ? undefined : tenant.trim().toLowerCase(), email, password } });
-      const next = params.get('next');
-      router.replace(res.user.mustChangePassword ? '/account/password?forced=1' : next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
-      router.refresh();
+      if (mfaToken) {
+        const res = await api<{ user: AuthUser }>('/auth/mfa/verify', { method: 'POST', json: { mfaToken, code: mfaCode.trim() } });
+        finishLogin(res.user);
+        return;
+      }
+      const res = await api<{ mfaRequired?: boolean; mfaToken?: string; user?: AuthUser }>('/auth/login', {
+        method: 'POST',
+        json: { tenant: hostTenant ? undefined : tenant.trim().toLowerCase(), email, password },
+      });
+      if (res.mfaRequired && res.mfaToken) {
+        setMfaToken(res.mfaToken);
+        setMfaCode('');
+        return;
+      }
+      if (res.user) finishLogin(res.user);
     } catch (err) {
       const e = err as ApiError;
       const code = e.body?.error ?? '';
+      if (code === 'MFA_TOKEN_EXPIRED' || code === 'MFA_TOKEN_INVALID') setMfaToken(null);
       setError(
         e.status === 423
           ? 'Compte temporairement verrouillé après plusieurs échecs. Réessayez dans quelques minutes.'
           : e.status === 429
             ? 'Trop de tentatives. Patientez une minute.'
-            : e.status === 401
-              ? 'Adresse e-mail ou mot de passe incorrect.'
-              : (TENANT_ERRORS[code] ?? e.message ?? 'Connexion impossible'),
+            : code === 'INVALID_MFA_CODE'
+              ? 'Code de vérification incorrect (saisissez le code à 6 chiffres ou un code de secours).'
+              : e.status === 401
+                ? 'Adresse e-mail ou mot de passe incorrect.'
+                : (TENANT_ERRORS[code] ?? e.message ?? 'Connexion impossible'),
       );
     } finally {
       setBusy(false);
@@ -71,33 +93,51 @@ function LoginForm() {
       </div>
       {reason && !error && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status">{TENANT_ERRORS[reason] ?? 'Votre session a été fermée.'}</p>}
       <div className="space-y-4">
-        {!hostTenant && (
+        {mfaToken ? (
           <label className="block">
-            <span className="label">Code cabinet</span>
+            <span className="label">Code d’authentification forte (MFA)</span>
             <span className="relative block">
-              <Building2 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-              <input className="input pl-9 lowercase" required autoComplete="organization" autoCapitalize="none" spellCheck={false} value={tenant} onChange={(e) => setTenant(e.target.value)} placeholder="ex. cabinet-kouassi" pattern="[a-zA-Z][a-zA-Z0-9\-]{2,39}" title="Code fourni à l’ouverture de votre espace" />
+              <KeyRound className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+              <input className="input pl-9 font-mono tracking-[0.2em]" required autoFocus autoComplete="one-time-code" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} placeholder="000000 ou XXXX-XXXX" />
             </span>
-            <span className="mt-1 block text-[11px] text-slate-400">Communiqué dans l’e-mail d’ouverture de votre espace.</span>
+            <span className="mt-1 block text-[11px] text-slate-500">Saisissez le code à 6 chiffres de votre application d’authentification, ou un code de secours.</span>
           </label>
+        ) : (
+          <>
+            {!hostTenant && (
+              <label className="block">
+                <span className="label">Code cabinet</span>
+                <span className="relative block">
+                  <Building2 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+                  <input className="input pl-9 lowercase" required autoComplete="organization" autoCapitalize="none" spellCheck={false} value={tenant} onChange={(e) => setTenant(e.target.value)} placeholder="ex. cabinet-kouassi" pattern="[a-zA-Z][a-zA-Z0-9\-]{2,39}" title="Code fourni à l’ouverture de votre espace" />
+                </span>
+                <span className="mt-1 block text-[11px] text-slate-400">Communiqué dans l’e-mail d’ouverture de votre espace.</span>
+              </label>
+            )}
+            <label className="block">
+              <span className="label">Adresse e-mail</span>
+              <span className="relative block">
+                <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+                <input className="input pl-9" type="email" autoComplete="username" required autoFocus={!!hostTenant || !!tenant} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="prenom.nom@cabinet.ci" />
+              </span>
+            </label>
+            <label className="block">
+              <span className="label">Mot de passe</span>
+              <span className="relative block">
+                <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+                <input className="input pl-9" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••••" />
+              </span>
+            </label>
+          </>
         )}
-        <label className="block">
-          <span className="label">Adresse e-mail</span>
-          <span className="relative block">
-            <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-            <input className="input pl-9" type="email" autoComplete="username" required autoFocus={!!hostTenant || !!tenant} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="prenom.nom@cabinet.ci" />
-          </span>
-        </label>
-        <label className="block">
-          <span className="label">Mot de passe</span>
-          <span className="relative block">
-            <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-            <input className="input pl-9" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••••" />
-          </span>
-        </label>
       </div>
       {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{error}</p>}
-      <button className="btn-primary h-10 w-full" disabled={busy}>{busy ? 'Connexion…' : 'Se connecter'}</button>
+      <button className="btn-primary h-10 w-full" disabled={busy}>{busy ? 'Vérification…' : mfaToken ? 'Valider le code' : 'Se connecter'}</button>
+      {mfaToken && (
+        <button type="button" className="btn-ghost h-9 w-full text-xs" onClick={() => { setMfaToken(null); setMfaCode(''); setError(null); }}>
+          Revenir à l’écran d’identification
+        </button>
+      )}
       <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm text-slate-600">
         Votre cabinet n’a pas encore d’espace ? <Link href="/inscription" className="link font-medium">Inscrire mon cabinet</Link>
       </div>
