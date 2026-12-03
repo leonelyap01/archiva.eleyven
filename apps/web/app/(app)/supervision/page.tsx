@@ -91,7 +91,7 @@ export default function SupervisionPage() {
       {tab === 'escalations' && <Escalations />}
       {tab === 'team' && <Team />}
       {tab === 'budget' && (
-        <Card title="Budget à risque" subtitle="Dossiers en cours dont le coût projeté (réel + engagé restant) atteint le seuil d’alerte (CDC §10, §14)" padded={false}>
+        <Card title="Budget à risque" subtitle="Dossiers en cours dont le coût projeté (réel + engagé restant) atteint le seuil d’alerte" padded={false}>
           <table className="w-full">
             <thead><tr><th className="th">Dossier</th><th className="th text-right">Budget</th><th className="th text-right">Projeté</th><th className="th text-right">Consommation</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
@@ -125,7 +125,7 @@ function Escalations() {
     onError: (e) => toast.error(e),
   });
   return (
-    <Card title="Escalades" subtitle="Dépassements de seuil détectés par la surveillance planifiée, remontés niveau par niveau (matrice §17)" padded={false}
+    <Card title="Escalades" subtitle="Dépassements de seuil détectés par la surveillance planifiée, remontés niveau par niveau" padded={false}
       actions={<div className="flex gap-1"><button type="button" className={clsx('btn-sm', active ? 'btn-primary' : 'btn-secondary')} onClick={() => { setActive(true); setPage(1); }}>Ouvertes</button><button type="button" className={clsx('btn-sm', !active ? 'btn-primary' : 'btn-secondary')} onClick={() => { setActive(false); setPage(1); }}>Résolues</button></div>}>
       {list.isLoading ? <Skeleton rows={5} className="p-5" /> : !list.data?.items.length ? <Empty icon={CheckCheck}>{active ? 'Aucune escalade ouverte.' : 'Aucune escalade résolue.'}</Empty> : (
         <div className="overflow-x-auto">

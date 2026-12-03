@@ -19,7 +19,7 @@ export default function AuditPage() {
 
   return (
     <>
-      <PageHeader title="Journal d’audit" subtitle="Événements horodatés serveur, append-only, chaînés par empreinte SHA-256 (CDC §21)"
+      <PageHeader title="Journal d’audit" subtitle="Événements horodatés serveur, en ajout seul, chaînés par empreinte SHA-256"
         actions={verify.data && (verify.data.ok
           ? <span className="badge h-9 border-emerald-200 bg-emerald-50 px-3 text-emerald-800"><ShieldCheck className="h-4 w-4" /> Chaîne intègre — {verify.data.checked.toLocaleString('fr-FR')} événements vérifiés</span>
           : <span className="badge h-9 border-red-200 bg-red-50 px-3 text-red-800"><ShieldX className="h-4 w-4" /> Rupture de chaîne à l’événement #{verify.data.brokenSeq}</span>)} />

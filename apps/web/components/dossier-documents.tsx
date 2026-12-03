@@ -107,7 +107,7 @@ export function DossierDocuments({ dossierId, steps, open }: Props) {
         )}
       </Modal>
 
-      <Modal title="Supprimer le document" description="Suppression logique : le document et ses versions restent conservés et tracés (RM-013)." open={!!remove} onClose={() => setRemove(null)}
+      <Modal title="Supprimer le document" description="Suppression logique : le document et ses versions restent conservés et tracés." open={!!remove} onClose={() => setRemove(null)}
         footer={<><button type="button" className="btn-secondary" onClick={() => setRemove(null)}>Fermer</button><button type="button" className="btn-danger" disabled={!reason.trim() || del.isPending} onClick={() => del.mutate()}>Supprimer</button></>}>
         <p className="mb-3 text-sm text-slate-600">{remove?.title}</p>
         <Field label="Motif" required><textarea className="input" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus /></Field>
@@ -143,7 +143,7 @@ function UploadModal({ open, documentId, dossierId, steps, classes, observations
   const submit = (e: FormEvent) => { e.preventDefault(); if (file) m.mutate(); };
   const valid = !!file && (documentId ? true : !!f.title && !!f.classCode);
   return (
-    <Modal title={documentId ? 'Nouvelle version' : 'Déposer un document'} description={documentId ? 'La version précédente est conservée intacte (RM-008).' : 'Classification et métadonnées obligatoires (CDC §13).'} open={open} onClose={onClose}
+    <Modal title={documentId ? 'Nouvelle version' : 'Déposer un document'} description={documentId ? 'La version précédente est conservée intacte.' : 'Classification et métadonnées obligatoires.'} open={open} onClose={onClose}
       footer={<><button type="button" className="btn-secondary" onClick={onClose}>Fermer</button><button className="btn-primary" form="upload-form" disabled={!valid || m.isPending}><Upload className="h-4 w-4" /> {m.isPending ? 'Envoi…' : 'Déposer'}</button></>}>
       <form id="upload-form" onSubmit={submit} className="space-y-4">
         <Field label="Fichier" required>

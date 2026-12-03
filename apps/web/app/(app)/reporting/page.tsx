@@ -164,7 +164,7 @@ function Reporting() {
     <>
       <PageHeader
         title="Reporting et performance"
-        subtitle={s ? <span className="flex flex-wrap items-center gap-x-2"><span>{SCOPE_LABEL[s.scope.level]}</span><span className="text-slate-300">·</span><span>du {fmtDate(s.period.from)} au {fmtDate(s.period.to)}</span></span> : 'Indicateurs clés du cabinet (CDC §18)'}
+        subtitle={s ? <span className="flex flex-wrap items-center gap-x-2"><span>{SCOPE_LABEL[s.scope.level]}</span><span className="text-slate-300">·</span><span>du {fmtDate(s.period.from)} au {fmtDate(s.period.to)}</span></span> : 'Indicateurs clés d’activité et de performance'}
         actions={
           <>
             <button type="button" className="btn-ghost" onClick={() => { summary.refetch(); breakdown.refetch(); }} title="Actualiser"><RefreshCw className={clsx('h-4 w-4', summary.isFetching && 'animate-spin')} /></button>

@@ -110,7 +110,7 @@ export default function AccountSecurityPage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
         title="Double authentification (MFA)"
-        subtitle="Sécurisez votre compte avec une application d’authentification TOTP (Google Authenticator, FreeOTP, Aegis, Microsoft Authenticator — SEC-01)."
+        subtitle="Sécurisez votre compte avec une application d’authentification TOTP (Google Authenticator, FreeOTP, Aegis, Microsoft Authenticator)."
       />
 
       {status.isLoading ? (

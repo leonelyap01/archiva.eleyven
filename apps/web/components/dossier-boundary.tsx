@@ -115,7 +115,7 @@ export function DossierBoundary({ dossier }: { dossier: Dossier360 }) {
             <Plus className="h-3.5 w-3.5" /> Nouvelle séance de bornage
           </button>
         )}
-        <span className="text-xs text-slate-500">Convocations (prévenance) → Séance & bornes → PV & signatures → Clôture, carence ou litige (E22)</span>
+        <span className="text-xs text-slate-500">Convocations (prévenance) → Séance & bornes → PV & signatures → Clôture, carence ou litige</span>
       </div>
 
       {list.isLoading ? (
@@ -304,9 +304,9 @@ function SurveyCard({
                 <thead className="bg-slate-50 text-[11px] text-slate-500 uppercase">
                   <tr>
                     <th className="px-3 py-2">Partie & qualité</th>
-                    <th className="px-3 py-2">Convocation (EF-FO-11)</th>
+                    <th className="px-3 py-2">Convocation</th>
                     <th className="px-3 py-2">Présence</th>
-                    <th className="px-3 py-2">Signature PV (EF-FO-12/13)</th>
+                    <th className="px-3 py-2">Signature PV</th>
                     <th className="px-3 py-2 text-right">Actions</th>
                   </tr>
                 </thead>

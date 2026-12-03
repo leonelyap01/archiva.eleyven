@@ -109,7 +109,7 @@ function Users() {
           </div>
         )}
       </Card>
-      <Card title="Rôles et permissions" subtitle="Matrice RBAC (CDC §22) — un rôle regroupe des permissions ; un utilisateur cumule ses rôles">
+      <Card title="Rôles et permissions" subtitle="Un rôle regroupe des permissions ; un utilisateur cumule ses rôles">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {roles.data?.map((r) => (
             <div key={r.id} className="rounded-lg border border-slate-200 p-3 text-sm">
@@ -190,7 +190,7 @@ function Referentials() {
           <button className="btn-primary" disabled={createClass.isPending}><Plus className="h-4 w-4" /> Classe</button>
         </form>
       </Card>
-      <Card title="Catégories de coûts" subtitle="Axes analytiques du budget et des écritures (CDC §14)" padded={false} className="lg:col-span-2">
+      <Card title="Catégories de coûts" subtitle="Axes analytiques du budget et des écritures" padded={false} className="lg:col-span-2">
         <div className="flex flex-wrap gap-2 p-4">
           {costCats.data?.map((c) => <span key={c.id} className={clsx('badge', c.active ? 'border-slate-200 bg-white text-slate-700' : 'border-slate-200 bg-slate-100 text-slate-400')}><span className="font-mono">{c.code}</span> · {c.name} <span className="text-slate-400">({costKindLabel[c.kind]})</span></span>)}
         </div>
@@ -201,7 +201,7 @@ function Referentials() {
           <button className="btn-primary" disabled={createCostCat.isPending}><Plus className="h-4 w-4" /> Catégorie</button>
         </form>
       </Card>
-      <Card title="Couches cartographiques" subtitle="Fonds de plan (XYZ) et superpositions affichés sur la carte SIG (CDC §16)" padded={false} className="lg:col-span-2">
+      <Card title="Couches cartographiques" subtitle="Fonds de plan (XYZ) et superpositions affichés sur la carte SIG" padded={false} className="lg:col-span-2">
         <table className="w-full">
           <thead><tr><th className="th">Code</th><th className="th">Nom</th><th className="th">Type</th><th className="th">URL</th><th className="th">Fond</th><th className="th">Active</th></tr></thead>
           <tbody className="divide-y divide-slate-100">
@@ -255,7 +255,7 @@ function Settings() {
   return (
     <div className="space-y-6">
       {groups.map(([prefix, title]) => (
-        <Card key={prefix} title={title} subtitle={prefix === 'numbering.' ? 'Format ARC-[CABINET]-[TYPE]-[AAAA]-[N°] (CDC §7.3). Verrouillée dès qu’un dossier a été numéroté (ADM-CB-08).' : undefined} padded={false}>
+        <Card key={prefix} title={title} subtitle={prefix === 'numbering.' ? 'Format ARC-[CABINET]-[TYPE]-[AAAA]-[N°]. Verrouillée dès qu’un dossier a été numéroté.' : undefined} padded={false}>
           <table className="w-full">
             <thead><tr><th className="th">Paramètre</th><th className="th">Description</th><th className="th w-32">Valeur</th><th className="th w-24">Défaut</th><th className="th">Modifié</th></tr></thead>
             <tbody className="divide-y divide-slate-100">

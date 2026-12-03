@@ -37,7 +37,7 @@ export default function FinancePage() {
 
   return (
     <>
-      <PageHeader title="Finances et rentabilité" subtitle="Centre de coûts par dossier, facturation, encaissements et marge (CDC §14–15)"
+      <PageHeader title="Finances et rentabilité" subtitle="Centre de coûts par dossier, facturation, encaissements et marge"
         actions={<div className="flex items-center gap-2"><input className="input w-36" type="date" value={range.from ?? ''} onChange={(e) => setRange({ ...range, from: e.target.value || undefined })} aria-label="Du" /><input className="input w-36" type="date" value={range.to ?? ''} onChange={(e) => setRange({ ...range, to: e.target.value || undefined })} aria-label="Au" />{can('finance.export') && <a className="btn-secondary" href={`/api/finance/export/invoices.csv${qs(range)}`}><Download className="h-4 w-4" /> Export CSV</a>}</div>} />
 
       {can('finance.report') && (

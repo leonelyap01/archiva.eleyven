@@ -51,7 +51,7 @@ function Registry() {
             <optgroup label="Regroupements">
               {STATE_GROUPS.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
             </optgroup>
-            <optgroup label="États (CDC §6.2)">
+            <optgroup label="États détaillés">
               {ALL_DOSSIER_STATES.map((s) => <option key={s} value={s}>{dossierStateInfo[s].code} {dossierStateInfo[s].label}</option>)}
             </optgroup>
           </select>

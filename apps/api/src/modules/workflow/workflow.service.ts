@@ -492,7 +492,7 @@ export class WorkflowService {
     if (remaining === 0 && dossier.status === 'EN_COURS') {
       const closure = await this.evaluateClosure(tx, dossier.id);
       if (!closure.ready) {
-        throw new ConflictException({ error: 'CLOSURE_PREREQUISITES', message: 'Prérequis de clôture non satisfaits (RM-012) : documents exigés ou observations bloquantes', missingDocuments: closure.missingDocuments, blockingObservations: closure.blockingObservations });
+        throw new ConflictException({ error: 'CLOSURE_PREREQUISITES', message: 'Prérequis de clôture non satisfaits : documents exigés ou observations bloquantes', missingDocuments: closure.missingDocuments, blockingObservations: closure.blockingObservations });
       }
       await tx.dossier.update({ where: { id: dossier.id }, data: { status: 'TERMINE', closedAt: now, lastActivityAt: now, version: { increment: 1 } } });
       await this.events.append(tx, { eventType: EventTypes.DOSSIER_CLOSED, entityType: 'DOSSIER', entityId: dossier.id, dossierId: dossier.id, oldState: { status: 'EN_COURS' }, newState: { status: 'TERMINE' } });

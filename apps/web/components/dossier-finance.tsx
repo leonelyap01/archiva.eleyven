@@ -68,7 +68,7 @@ function FullFinance({ dossier }: { dossier: Dossier360 }) {
         </div>
       )}
 
-      <Card title="Budget par catégorie" subtitle="Prévisionnel, révisé, engagé et réel — toute modification est auditée (RM-011)" padded={false} actions={can('finance.budget') && open && <button type="button" className="btn-secondary btn-sm" onClick={() => setModal('budget')}>Définir / réviser</button>}>
+      <Card title="Budget par catégorie" subtitle="Prévisionnel, révisé, engagé et réel — toute modification est auditée" padded={false} actions={can('finance.budget') && open && <button type="button" className="btn-secondary btn-sm" onClick={() => setModal('budget')}>Définir / réviser</button>}>
         {s.byCategory.length === 0 ? <Empty icon={Wallet}>Aucun budget défini.</Empty> : (
           <table className="w-full">
             <thead><tr><th className="th">Catégorie</th><th className="th text-right">Prévisionnel</th><th className="th text-right">Révisé</th><th className="th text-right">Engagé</th><th className="th text-right">Réel</th><th className="th text-right">Écart</th></tr></thead>
@@ -208,7 +208,7 @@ function BudgetModal({ open, onClose, dossierId, lines, onDone }: { open: boolea
           ))}
         </tbody>
       </table>
-      <Field label="Motif de la modification" className="mt-4" hint="Tracé dans le journal d’audit (RM-011)."><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      <Field label="Motif de la modification" className="mt-4" hint="Tracé dans le journal d’audit."><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </Modal>
   );
 }

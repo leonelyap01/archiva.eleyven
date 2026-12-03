@@ -49,7 +49,7 @@ export function DossierQuality({ dossier }: { dossier: Dossier360 }) {
   return (
     <div className="space-y-6">
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card title="Prérequis de clôture (RM-012)" className="lg:col-span-1">
+        <Card title="Prérequis de clôture" className="lg:col-span-1">
           {closure.isLoading ? <Skeleton rows={2} /> : closure.data && (
             <div className="space-y-3 text-sm">
               <div className={clsx('flex items-center gap-2 rounded-lg px-3 py-2 font-medium', closure.data.ready ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900')}>
@@ -126,7 +126,7 @@ export function DossierQuality({ dossier }: { dossier: Dossier360 }) {
       </Card>
 
       <Modal title={dialog?.kind === 'correct' ? `Correction — ${dialog.obs.code}` : dialog?.kind === 'verify' ? `Contre-contrôle — ${dialog.obs.code}` : `Clôturer — ${dialog?.obs.code ?? ''}`}
-        description={dialog?.kind === 'correct' ? 'Décrivez l’action corrective et rattachez la version produite (CDC §12).' : dialog?.kind === 'verify' ? 'Un refus rouvre l’observation avec un commentaire obligatoire.' : 'Motif obligatoire ; la clôture d’une observation non vérifiée vaut acceptation en l’état.'}
+        description={dialog?.kind === 'correct' ? 'Décrivez l’action corrective et rattachez la version produite.' : dialog?.kind === 'verify' ? 'Un refus rouvre l’observation avec un commentaire obligatoire.' : 'Motif obligatoire ; la clôture d’une observation non vérifiée vaut acceptation en l’état.'}
         open={!!dialog} onClose={close}
         footer={<><button type="button" className="btn-secondary" onClick={close}>Fermer</button><button type="button" className="btn-primary" disabled={!valid || act.isPending} onClick={() => act.mutate()}>Confirmer</button></>}>
         {dialog && (

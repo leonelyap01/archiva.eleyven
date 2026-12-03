@@ -24,9 +24,9 @@ export const HOLDER_ACTIONS: Record<AssignmentStatus, { action: Action; label: s
 
 const TITLES: Record<Dialog['kind'], { title: string; description: string }> = {
   transition: { title: 'Motif obligatoire', description: 'Le motif est horodaté et notifié au responsable d’étape.' },
-  control: { title: 'Décision de contrôle', description: 'Un commentaire est obligatoire en cas de non-conformité (RM-007).' },
-  validate: { title: 'Décision de validation', description: 'La décision est liée à votre compte et horodatée (RM-014).' },
-  reassign: { title: 'Réaffecter', description: 'L’affectation actuelle est close et conservée dans l’historique (RM-005).' },
+  control: { title: 'Décision de contrôle', description: 'Un commentaire est obligatoire en cas de non-conformité.' },
+  validate: { title: 'Décision de validation', description: 'La décision est liée à votre compte et horodatée.' },
+  reassign: { title: 'Réaffecter', description: 'L’affectation actuelle est close et conservée dans l’historique.' },
   attention: { title: 'Attirer l’attention', description: 'Le collaborateur reçoit une notification tracée avec priorité.' },
 };
 

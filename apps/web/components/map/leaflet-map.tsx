@@ -3,11 +3,17 @@
 import 'leaflet/dist/leaflet.css';
 import L, { type LatLngExpression } from 'leaflet';
 import { useEffect, useMemo, useState } from 'react';
-import { CircleMarker, GeoJSON, LayersControl, MapContainer, Polygon, Polyline, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { CircleMarker, GeoJSON, LayersControl, MapContainer, Marker, Polygon, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import { dossierStatusColor } from '@/lib/labels';
 import type { DossierStatus, GeoFeature, GeoFeatureCollection, GeoGeometry, MapLayer } from '@/lib/types';
 
 export type DrawMode = 'polygon' | 'point' | null;
+
+export interface MapPin {
+  lat: number;
+  lng: number;
+  label?: string;
+}
 
 export interface LeafletMapProps {
   center: [number, number];
@@ -18,15 +24,30 @@ export interface LeafletMapProps {
   onSelect?: (feature: GeoFeature) => void;
   onMoveEnd?: (bbox: string) => void;
   fitToData?: boolean;
-  flyTo?: { lat: number; lng: number; zoom?: number } | null;
+  flyTo?: { lat: number; lng: number; zoom?: number; seq?: number } | null;
+  marker?: MapPin | null;
+  onMapClick?: (lat: number, lng: number) => void;
   draw?: DrawMode;
   onDrawComplete?: (geometry: GeoGeometry) => void;
   onDrawCancel?: () => void;
   className?: string;
 }
 
-/** Carte Leaflet (fond paramétrable, entités GeoJSON, sélection, emprise courante, dessin polygone / point). */
-export function LeafletMap({ center, zoom, layers, data, selectedId, onSelect, onMoveEnd, fitToData, flyTo, draw, onDrawComplete, onDrawCancel, className }: LeafletMapProps) {
+const SITE_PIN_ICON = L.divIcon({
+  className: 'archiva-site-pin',
+  html: `<div style="position:relative;width:28px;height:36px;display:flex;align-items:center;justify-content:center;">
+    <svg viewBox="0 0 28 36" width="28" height="36" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 2px 4px rgba(15,23,42,0.35));">
+      <path d="M14 1C7.373 1 2 6.373 2 13c0 8.5 12 21 12 21s12-12.5 12-21C26 6.373 20.627 1 14 1Z" fill="#2450d6" stroke="#ffffff" stroke-width="2"/>
+      <circle cx="14" cy="13" r="4.5" fill="#ffffff"/>
+    </svg>
+  </div>`,
+  iconSize: [28, 36],
+  iconAnchor: [14, 35],
+  tooltipAnchor: [0, -34],
+});
+
+/** Carte Leaflet (fond paramétrable, entités GeoJSON, sélection, emprise courante, pointage et dessin). */
+export function LeafletMap({ center, zoom, layers, data, selectedId, onSelect, onMoveEnd, fitToData, flyTo, marker, onMapClick, draw, onDrawComplete, onDrawCancel, className }: LeafletMapProps) {
   const bases = layers.filter((l) => l.isBaseLayer && l.active);
   const overlays = layers.filter((l) => !l.isBaseLayer && l.active);
   const dataKey = useMemo(() => (data ? `${data.features.length}:${data.features.map((f) => f.id ?? '').join('|')}:${selectedId ?? ''}` : 'empty'), [data, selectedId]);
@@ -61,7 +82,12 @@ export function LeafletMap({ center, zoom, layers, data, selectedId, onSelect, o
             }}
           />
         )}
-        <MapEvents onMoveEnd={onMoveEnd} />
+        {marker && (
+          <Marker position={[marker.lat, marker.lng]} icon={SITE_PIN_ICON}>
+            {marker.label && <Tooltip direction="top" permanent>{marker.label}</Tooltip>}
+          </Marker>
+        )}
+        <MapEvents onMoveEnd={onMoveEnd} onMapClick={draw ? undefined : onMapClick} />
         {fitToData && <FitBounds data={data ?? null} />}
         {flyTo && <FlyTo target={flyTo} />}
         {draw && <DrawTool mode={draw} onComplete={onDrawComplete} onCancel={onDrawCancel} />}
@@ -77,14 +103,25 @@ function styleFor(f: GeoFeature | undefined, selectedId?: string | null): L.Path
   return { color: selected ? '#dc2626' : color, weight: selected ? 3 : 2, fillColor: color, fillOpacity: selected ? 0.35 : 0.2, opacity: 0.9 };
 }
 
-function MapEvents({ onMoveEnd }: { onMoveEnd?: (bbox: string) => void }) {
+function MapEvents({ onMoveEnd, onMapClick }: { onMoveEnd?: (bbox: string) => void; onMapClick?: (lat: number, lng: number) => void }) {
   const map = useMapEvents({
     moveend: () => {
       if (!onMoveEnd) return;
       const b = map.getBounds();
       onMoveEnd(`${b.getWest().toFixed(6)},${b.getSouth().toFixed(6)},${b.getEast().toFixed(6)},${b.getNorth().toFixed(6)}`);
     },
+    click: (e) => {
+      if (onMapClick) onMapClick(e.latlng.lat, e.latlng.lng);
+    },
   });
+  useEffect(() => {
+    if (!onMapClick) return;
+    const el = map.getContainer();
+    el.style.cursor = 'crosshair';
+    return () => {
+      el.style.cursor = '';
+    };
+  }, [map, onMapClick]);
   useEffect(() => {
     if (!onMoveEnd) return;
     const b = map.getBounds();
@@ -116,11 +153,11 @@ function FitBounds({ data }: { data: GeoFeatureCollection | null }) {
   return null;
 }
 
-function FlyTo({ target }: { target: { lat: number; lng: number; zoom?: number } }) {
+function FlyTo({ target }: { target: { lat: number; lng: number; zoom?: number; seq?: number } }) {
   const map = useMap();
   useEffect(() => {
     map.flyTo([target.lat, target.lng], target.zoom ?? Math.max(map.getZoom(), 16), { duration: 0.6 });
-  }, [map, target]);
+  }, [map, target.lat, target.lng, target.zoom, target.seq]);
   return null;
 }
 

@@ -1,25 +1,42 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { Crosshair, LocateFixed, MapPin, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
+import { DynamicMap } from '@/components/map/dynamic-map';
 import { useToast } from '@/components/toast';
-import { Card, ErrorBox, Field, PageHeader } from '@/components/ui';
+import { Card, ErrorBox, Field, PageHeader, Skeleton } from '@/components/ui';
 import { api, ApiError, qs } from '@/lib/api';
-import { useMe } from '@/lib/auth';
-import { originLabel, priorityLabel } from '@/lib/labels';
-import type { OriginCode, Paged, Priority, Ref, UserPublic } from '@/lib/types';
+import { useCan, useMe } from '@/lib/auth';
 import { ADMIN_LABELS } from '@/lib/country';
+import { originLabel, priorityLabel } from '@/lib/labels';
+import type { MapConfig, MapLayer, OriginCode, Paged, Priority, Ref, UserPublic } from '@/lib/types';
 
 interface OrgUnit extends Ref { type: string; branchId?: string | null }
+
+const DEFAULT_CENTER: [number, number] = [5.359952, -4.008256];
+const FALLBACK_LAYERS: MapLayer[] = [
+  { id: 'osm', code: 'OSM', name: 'Plan (OpenStreetMap)', type: 'XYZ', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap', isBaseLayer: true, opacity: 1, position: 0, minZoom: 0, maxZoom: 19, active: true },
+  { id: 'sat', code: 'ESRI_SAT', name: 'Satellite', type: 'XYZ', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attribution: '© Esri', isBaseLayer: true, opacity: 1, position: 1, minZoom: 0, maxZoom: 19, active: true },
+];
+
+function parseCoord(raw?: string): number | null {
+  if (!raw || !raw.trim()) return null;
+  const n = Number(raw.trim().replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+}
 
 export default function NewDossierPage() {
   const router = useRouter();
   const toast = useToast();
   const { user } = useMe();
+  const can = useCan();
   const [f, setF] = useState<Record<string, string>>({ priority: 'NORMALE', originCode: 'CLIENT', branchId: user.branchId ?? '', orgUnitId: user.orgUnitId ?? '' });
   const [urgent, setUrgent] = useState(false);
   const [ignoreDuplicates, setIgnoreDuplicates] = useState(false);
+  const [flySeq, setFlySeq] = useState(0);
+  const [locating, setLocating] = useState(false);
   const set = (k: string) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   const clients = useQuery({ queryKey: ['clients', f.clientQ], queryFn: () => api<Paged<{ id: string; code: string; name: string; firstName?: string | null }>>(`/clients${qs({ q: f.clientQ, pageSize: 20, active: 'true' })}`) });
@@ -29,6 +46,60 @@ export default function NewDossierPage() {
   const partners = useQuery({ queryKey: ['partners'], queryFn: () => api<Paged<Ref>>('/partners?pageSize=100&active=true'), enabled: f.originCode === 'PARTENAIRE' });
   const referrers = useQuery({ queryKey: ['referrers'], queryFn: () => api<Paged<Ref>>('/referrers?pageSize=100&active=true'), enabled: f.originCode === 'APPORTEUR' });
   const users = useQuery({ queryKey: ['users', 'active'], queryFn: () => api<Paged<UserPublic>>('/users?pageSize=200&active=true') });
+  const mapConfig = useQuery({ queryKey: ['map', 'config'], queryFn: () => api<MapConfig>('/map/config'), enabled: can('sig.read'), staleTime: 300_000, retry: false });
+
+  const parsedLat = parseCoord(f.latitude);
+  const parsedLng = parseCoord(f.longitude);
+  const validLat = parsedLat !== null && parsedLat >= -90 && parsedLat <= 90;
+  const validLng = parsedLng !== null && parsedLng >= -180 && parsedLng <= 180;
+  const hasValidCoords = validLat && validLng;
+  const coordIssue = useMemo(() => {
+    const hasLatText = !!f.latitude?.trim();
+    const hasLngText = !!f.longitude?.trim();
+    if (!hasLatText && !hasLngText) return null;
+    if (hasLatText && !validLat) return 'Latitude invalide (attendue entre -90 et 90, ex. 5.359952).';
+    if (hasLngText && !validLng) return 'Longitude invalide (attendue entre -180 et 180, ex. -4.008256).';
+    if (hasLatText !== hasLngText) return 'Renseignez les deux coordonnées (latitude et longitude) pour positionner le site.';
+    return null;
+  }, [f.latitude, f.longitude, validLat, validLng]);
+
+  const mapLayers = mapConfig.data?.layers?.length ? mapConfig.data.layers : FALLBACK_LAYERS;
+  const mapCenter: [number, number] = mapConfig.data ? [mapConfig.data.center.lat, mapConfig.data.center.lng] : DEFAULT_CENTER;
+  const mapZoom = mapConfig.data?.zoom ?? 12;
+
+  function onCoordChange(field: 'latitude' | 'longitude', raw: string) {
+    // Prise en charge du copier-coller direct depuis Google Maps (« 5.359952, -4.008256 »)
+    const pair = raw.trim().match(/^(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)$/);
+    if (pair) {
+      setF((s) => ({ ...s, latitude: pair[1].replace(',', '.'), longitude: pair[2].replace(',', '.') }));
+      return;
+    }
+    setF((s) => ({ ...s, [field]: raw }));
+  }
+
+  function pickOnMap(lat: number, lng: number) {
+    setF((s) => ({ ...s, latitude: lat.toFixed(6), longitude: lng.toFixed(6) }));
+  }
+
+  function locateMe() {
+    if (!navigator.geolocation) {
+      toast.error({ message: 'La géolocalisation n’est pas disponible sur ce navigateur.' });
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setF((s) => ({ ...s, latitude: pos.coords.latitude.toFixed(6), longitude: pos.coords.longitude.toFixed(6) }));
+        setFlySeq((n) => n + 1);
+        setLocating(false);
+      },
+      () => {
+        toast.error({ message: 'Impossible d’obtenir votre position GPS (vérifiez l’autorisation du navigateur).' });
+        setLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  }
 
   const create = useMutation({
     mutationFn: (body: unknown) => api<{ id: string; reference: string }>('/dossiers', { method: 'POST', json: body }),
@@ -45,12 +116,12 @@ export default function NewDossierPage() {
     if (code === 'RECOMMANDATION') { origin.recommendedByName = f.recommendedByName; origin.relationship = f.relationship || undefined; }
     if (code === 'PARTENAIRE') { origin.partnerId = f.partnerId; origin.partnerReference = f.partnerReference || undefined; }
     if (code === 'APPORTEUR') { origin.referrerId = f.referrerId; origin.referrerReference = f.referrerReference || undefined; }
-    const num = (v?: string) => (v ? Number(v) : undefined);
+    const num = (v?: string) => (v && v.trim() ? Number(v.trim().replace(',', '.')) : undefined);
     create.mutate({
       title: f.title, description: f.description || undefined, clientId: f.clientId, serviceTypeId: f.serviceTypeId, branchId: f.branchId, orgUnitId: f.orgUnitId,
       ownerId: f.ownerId || undefined, priority: f.priority, urgent, origin,
       landReference: f.landReference || undefined, region: f.region || undefined, department: f.department || undefined, district: f.district || undefined, locality: f.locality || undefined,
-      latitude: num(f.latitude), longitude: num(f.longitude), areaSqm: num(f.areaSqm),
+      latitude: hasValidCoords ? parsedLat : undefined, longitude: hasValidCoords ? parsedLng : undefined, areaSqm: num(f.areaSqm),
       estimatedCost: num(f.estimatedCost), estimatedDelayDays: num(f.estimatedDelayDays), quotedPrice: num(f.quotedPrice),
       dueAt: f.dueAt ? new Date(f.dueAt).toISOString() : undefined, ignoreDuplicates,
     });
@@ -63,7 +134,7 @@ export default function NewDossierPage() {
 
   return (
     <form onSubmit={submit} className="mx-auto max-w-4xl">
-      <PageHeader title="Nouveau dossier" subtitle="Création et capture de l’origine (CDC §7.1–7.2). La qualification se fait ensuite sur la fiche du dossier." crumbs={[{ label: 'Dossiers', href: '/dossiers' }, { label: 'Nouveau' }]} />
+      <PageHeader title="Nouveau dossier" subtitle="Création du dossier et capture de son origine. La qualification se fait ensuite sur la fiche du dossier." crumbs={[{ label: 'Dossiers', href: '/dossiers' }, { label: 'Nouveau' }]} />
       <ErrorBox error={create.error} />
       {isDuplicate && (
         <label className="mb-4 flex items-start gap-3 rounded-lg border border-orange-300 bg-orange-50 px-4 py-3 text-sm text-orange-900">
@@ -111,7 +182,7 @@ export default function NewDossierPage() {
           </div>
         </Card>
 
-        <Card title="Origine du dossier" subtitle="Obligatoire (RM-001) : permet de mesurer activité et rentabilité par provenance">
+        <Card title="Origine du dossier" subtitle="Obligatoire : permet de mesurer activité et rentabilité par provenance">
           <div className="grid gap-4 md:grid-cols-2">
             <Field label="Origine" required><select className="input" value={f.originCode} onChange={set('originCode')}>{(Object.keys(originLabel) as OriginCode[]).map((o) => <option key={o} value={o}>{originLabel[o]}</option>)}</select></Field>
             {(code === 'SIEGE' || code === 'INTERNE') && <Field label="Service / direction à l’origine" required><select className="input" required value={f.originOrgUnitId ?? ''} onChange={set('originOrgUnitId')}><option value="">Sélectionner…</option>{units.data?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>}
@@ -126,7 +197,7 @@ export default function NewDossierPage() {
           </div>
         </Card>
 
-        <Card title="Localisation et objet foncier" subtitle="Préparation de la composante SIG (lot L6)">
+        <Card title="Localisation et objet foncier" subtitle="Saisissez les coordonnées géographiques ou cliquez sur la carte pour positionner le site">
           <div className="grid gap-4 md:grid-cols-3">
             <Field label="Référence foncière (TF, ACD, certificat foncier, lot…)"><input className="input" value={f.landReference ?? ''} onChange={set('landReference')} /></Field>
             <Field label={ADMIN_LABELS.region}><input className="input" value={f.region ?? ''} onChange={set('region')} /></Field>
@@ -134,8 +205,58 @@ export default function NewDossierPage() {
             <Field label={ADMIN_LABELS.district}><input className="input" value={f.district ?? ''} onChange={set('district')} /></Field>
             <Field label={ADMIN_LABELS.locality}><input className="input" value={f.locality ?? ''} onChange={set('locality')} /></Field>
             <Field label="Superficie (m²)"><input className="input" type="number" min="0" step="0.01" value={f.areaSqm ?? ''} onChange={set('areaSqm')} /></Field>
-            <Field label="Latitude"><input className="input" type="number" step="any" value={f.latitude ?? ''} onChange={set('latitude')} /></Field>
-            <Field label="Longitude"><input className="input" type="number" step="any" value={f.longitude ?? ''} onChange={set('longitude')} /></Field>
+            <Field label="Latitude" hint="Ex. 5.359952 (ou collez « lat, lng »)">
+              <input className="input font-mono" type="text" inputMode="decimal" value={f.latitude ?? ''} onChange={(e) => onCoordChange('latitude', e.target.value)} placeholder="5.359952" />
+            </Field>
+            <Field label="Longitude" hint="Ex. -4.008256">
+              <input className="input font-mono" type="text" inputMode="decimal" value={f.longitude ?? ''} onChange={(e) => onCoordChange('longitude', e.target.value)} placeholder="-4.008256" />
+            </Field>
+            <div className="flex flex-wrap items-end gap-2 pb-1">
+              <button type="button" className="btn-secondary btn-sm" onClick={locateMe} disabled={locating}>
+                <LocateFixed className="h-4 w-4" /> {locating ? 'Localisation…' : 'Ma position'}
+              </button>
+              {hasValidCoords && (
+                <>
+                  <button type="button" className="btn-ghost btn-sm" onClick={() => setFlySeq((n) => n + 1)} title="Recentrer sur le site">
+                    <Crosshair className="h-4 w-4" /> Recentrer
+                  </button>
+                  <button type="button" className="btn-ghost btn-sm text-slate-500" onClick={() => setF((s) => ({ ...s, latitude: '', longitude: '' }))} title="Effacer les coordonnées">
+                    <X className="h-4 w-4" /> Effacer
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {coordIssue && <p className="mt-3 text-sm text-amber-700" role="alert">{coordIssue}</p>}
+
+          <div className="mt-4 overflow-hidden rounded-xl border border-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-3.5 py-2 text-xs text-slate-600">
+              {hasValidCoords ? (
+                <span className="flex items-center gap-1.5 font-medium text-brand-700">
+                  <MapPin className="h-3.5 w-3.5" aria-hidden />
+                  Site positionné : <span className="font-mono">{parsedLat.toFixed(6)}, {parsedLng.toFixed(6)}</span>
+                </span>
+              ) : (
+                <span className="flex items-center gap-1.5 text-slate-500">
+                  <MapPin className="h-3.5 w-3.5" aria-hidden />
+                  Cliquez sur la carte ou saisissez latitude / longitude pour voir le site (vue Plan ou Satellite en haut à droite).
+                </span>
+              )}
+            </div>
+            {can('sig.read') && mapConfig.isLoading ? (
+              <div className="p-5"><Skeleton rows={5} /></div>
+            ) : (
+              <DynamicMap
+                center={mapCenter}
+                zoom={mapZoom}
+                layers={mapLayers}
+                marker={hasValidCoords ? { lat: parsedLat, lng: parsedLng, label: [f.landReference, f.locality].filter(Boolean).join(' · ') || `${parsedLat.toFixed(5)}, ${parsedLng.toFixed(5)}` } : null}
+                flyTo={hasValidCoords ? { lat: parsedLat, lng: parsedLng, zoom: 16, seq: flySeq } : null}
+                onMapClick={pickOnMap}
+                className="h-[360px] w-full"
+              />
+            )}
           </div>
         </Card>
 

@@ -33,7 +33,7 @@ export function DossierMilestones({ dossier }: { dossier: Dossier360 }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         {canManage && <button type="button" className="btn-primary btn-sm" onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Nouveau jalon externe</button>}
-        {atThirdParty.length > 0 && <span className="badge border-sky-200 bg-sky-50 text-sky-800"><Clock className="h-3 w-3" /> {atThirdParty.length} démarche(s) chez un tiers : dossier en attente d’un tiers (E21)</span>}
+        {atThirdParty.length > 0 && <span className="badge border-sky-200 bg-sky-50 text-sky-800"><Clock className="h-3 w-3" /> {atThirdParty.length} démarche(s) chez un tiers : dossier en attente d’un tiers</span>}
       </div>
       <Card title="Jalons externes" subtitle="Dépôts, instruction et décisions des organismes ; le temps passé chez le tiers est décompté à part" padded={false}>
         {list.isLoading ? <Skeleton rows={3} className="p-5" /> : !list.data?.length ? <Empty icon={Landmark}>Aucune démarche externe suivie pour ce dossier.</Empty> : (
@@ -103,7 +103,7 @@ function CreateModal({ open, dossier, onClose, onDone }: { open: boolean; dossie
     <Modal title="Nouveau jalon externe" description="Démarche auprès d’un organisme : objet, dépôt, délai de réponse ; choisissez un jalon du catalogue normalisé ou décrivez-le." open={open} onClose={onClose} size="lg"
       footer={<><button type="button" className="btn-secondary" onClick={onClose}>Fermer</button><button type="button" className="btn-primary" disabled={!ready || m.isPending} onClick={() => m.mutate()}>Enregistrer</button></>}>
       <div className="space-y-4">
-        <Field label="Jalon du catalogue (EF-SY-19)">
+        <Field label="Jalon du catalogue">
           <select className="input" value={f.code ?? ''} onChange={set('code')}>
             <option value="">Jalon libre</option>
             {(['URBAIN', 'RURAL', 'LOTISSEMENT', 'CONSTRUCTION'] as const).map((track) => (

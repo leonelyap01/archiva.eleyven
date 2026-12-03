@@ -59,7 +59,7 @@ export function DossierLandTab({ dossier }: { dossier: Dossier360 }) {
         {config.data ? <DynamicMap center={center} zoom={data.features.length ? 16 : config.data.zoom} layers={config.data.layers} data={data} selectedId={selected} onSelect={(f) => setSelected(String(f.id))} fitToData={data.features.length > 0} draw={draw} onDrawComplete={onDrawComplete} onDrawCancel={() => { setDraw(null); setPending(null); }} className="h-[460px] w-full" /> : <Skeleton rows={5} className="p-5" />}
       </Card>
 
-      <Card title="Objets fonciers du dossier" subtitle="Parcelles, lots, îlots et points rattachés — géométries versionnées (CDC §16)" padded={false}>
+      <Card title="Objets fonciers du dossier" subtitle="Parcelles, lots, îlots et points rattachés — géométries versionnées" padded={false}>
         {links.isLoading ? <Skeleton rows={3} className="p-5" /> : !links.data?.length ? <Empty icon={MapPinned}>Aucun objet foncier rattaché. {canEdit ? 'Dessinez une parcelle, liez un objet existant ou importez un GeoJSON.' : ''}</Empty> : (
           <ul className="divide-y divide-slate-100">
             {links.data.map((l) => {

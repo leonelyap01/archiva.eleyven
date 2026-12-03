@@ -89,7 +89,7 @@ export function DossierStates({ dossierId, overview }: { dossierId: string; over
         </Card>
 
         {o.durations && (
-          <Card title="Répartition des délais" subtitle="Le temps passé chez les tiers ou en litige n’est pas imputé au cabinet (CDC §29.4)">
+          <Card title="Répartition des délais" subtitle="Le temps passé chez les tiers ou en litige n’est pas imputé au cabinet">
             <dl className="grid grid-cols-2 gap-3 text-sm">
               {([['Délai interne', o.durations.internalMs, 'text-slate-900'], ['Chez les tiers', o.durations.thirdPartyMs, 'text-sky-800'], ['En litige', o.durations.disputeMs, 'text-red-800'], ['Suspendu', o.durations.suspendedMs, 'text-amber-800']] as const).map(([l, ms, c]) => (
                 <div key={l} className="rounded-lg border border-slate-200 px-3 py-2"><dt className="text-xs text-slate-500">{l}</dt><dd className={clsx('font-semibold', c)}>{fmtDuration(ms)}</dd></div>
@@ -98,7 +98,7 @@ export function DossierStates({ dossierId, overview }: { dossierId: string; over
           </Card>
         )}
 
-        <Card title="Actions sur l’état" subtitle={info.tone === 'closed' && !o.actions.length ? 'Aucune action possible dans cet état' : 'Transitions autorisées par le tableau des états (CDC §6.2)'}>
+        <Card title="Actions sur l’état" subtitle={info.tone === 'closed' && !o.actions.length ? 'Aucune action possible dans cet état' : 'Transitions autorisées selon le cycle de vie du dossier'}>
           {o.actions.length === 0 ? (
             <Empty>Aucune action disponible pour vous dans cet état.</Empty>
           ) : (
@@ -119,14 +119,14 @@ export function DossierStates({ dossierId, overview }: { dossierId: string; over
           )}
           {closeBlocked && (
             <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-              <div className="mb-1 flex items-center gap-1.5 font-medium"><AlertTriangle className="h-4 w-4" /> Clôture impossible (EF-WF-07)</div>
+              <div className="mb-1 flex items-center gap-1.5 font-medium"><AlertTriangle className="h-4 w-4" /> Clôture impossible</div>
               <ul className="list-disc pl-5">
                 {o.obligations.map((ob) => <li key={ob.code}>{ob.label} : {ob.count}</li>)}
               </ul>
             </div>
           )}
           {o.canCancel && o.cancelVia && o.cancelVia.length > 1 && (
-            <p className="mt-4 text-xs text-slate-500">L’annulation passera par une suspension tracée (E17 → E19).</p>
+            <p className="mt-4 text-xs text-slate-500">L’annulation passera par une suspension tracée.</p>
           )}
         </Card>
 
@@ -221,7 +221,7 @@ function ProbatoryArchiveCard({ dossierId, state }: { dossierId: string; state: 
   if (state === 'CLOS') {
     const r = readiness.data;
     return (
-      <Card title={<span className="flex items-center gap-2"><Archive className="h-4 w-4 text-slate-400" /> Préparation archivage probant</span>} subtitle="Contrôle PDF/A et durée légale avant versement (E16)">
+      <Card title={<span className="flex items-center gap-2"><Archive className="h-4 w-4 text-slate-400" /> Préparation archivage probant</span>} subtitle="Contrôle PDF/A et durée légale avant versement">
         {readiness.isLoading ? <Skeleton rows={2} /> : !r ? null : (
           <div className="space-y-2 text-xs text-slate-700">
             <div>Pièces actives : <strong>{r.documentCount}</strong> ({r.versionCount} versions) · Conservation : <strong>{r.retentionYears} ans</strong></div>
@@ -243,7 +243,7 @@ function ProbatoryArchiveCard({ dossierId, state }: { dossierId: string; state: 
   const p = pkg.data;
   return (
     <Card title={<span className="flex items-center gap-2"><Archive className="h-4 w-4 text-emerald-600" /> Bordereau de versement probant</span>} subtitle={p ? `Scellé le ${fmtDateTime(p.sealedAt)}` : 'Archive scellée'}>
-      {pkg.isLoading ? <Skeleton rows={3} /> : !p ? <p className="text-xs text-slate-500">Aucun bordereau de versement enregistré (archive antérieure à la v2.2).</p> : (
+      {pkg.isLoading ? <Skeleton rows={3} /> : !p ? <p className="text-xs text-slate-500">Aucun bordereau de versement enregistré pour cette archive.</p> : (
         <div className="space-y-3 text-xs text-slate-700">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-mono text-sm font-semibold text-slate-900">{p.number}</span>
