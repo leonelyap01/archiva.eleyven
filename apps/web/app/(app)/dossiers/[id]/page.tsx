@@ -22,7 +22,7 @@ import { DossierStates } from '@/components/dossier-states';
 import { useToast } from '@/components/toast';
 import { AssignmentStatusBadge, Avatar, Card, DossierStateBadge, DueDate, Empty, ErrorBox, Field, Modal, PageHeader, PriorityBadge, Skeleton, Stepper, Tabs, UserChip } from '@/components/ui';
 import { api, qs } from '@/lib/api';
-import { useCan } from '@/lib/auth';
+import { useCan, useMe } from '@/lib/auth';
 import { dossierStateInfo, eventTypeLabel, fmtDateTime, fmtMoney, fullName, originLabel, relativeTime, roleLabel, stepStatusLabel } from '@/lib/labels';
 import type { AssignmentRole, Dossier360, DossierStateOverview, Paged, Step, TimelineEvent, UserPublic } from '@/lib/types';
 
@@ -32,6 +32,9 @@ function DossierView() {
   const router = useRouter();
   const qc = useQueryClient();
   const can = useCan();
+  const { tenant } = useMe();
+  const hasSig = tenant.modules?.sig !== false;
+  const hasBoundary = tenant.modules?.boundary !== false;
   const toast = useToast();
   const tab = sp.get('tab') ?? 'synthese';
   const [modal, setModal] = useState<'qualify' | 'cancel' | 'reopen' | null>(null);
@@ -111,7 +114,7 @@ function DossierView() {
         </div>
       </Card>
 
-      <Tabs current={tab} hrefFor={(k) => `/dossiers/${id}${qs({ tab: k })}`} tabs={[{ key: 'synthese', label: 'Synthèse' }, { key: 'workflow', label: 'Workflow & responsabilités', count: x.steps.reduce((n, s) => n + s.assignments.filter((a) => a.active).length, 0) }, { key: 'documents', label: 'Documents' }, { key: 'qualite', label: 'Qualité' }, { key: 'finance', label: 'Finances' }, { key: 'foncier', label: 'Foncier & carte' }, ...(can('party.read') ? [{ key: 'parties', label: 'Parties' }] : []), { key: 'bornage', label: 'Bornage' }, { key: 'jalons', label: 'Jalons externes' }, { key: 'bordereaux', label: 'Bordereaux' }, ...(can('original.read') ? [{ key: 'originaux', label: 'Originaux' }] : []), ...(can('mail.read') ? [{ key: 'courrier', label: 'Courrier' }] : []), { key: 'etats', label: 'États', count: overview?.history.length }, { key: 'timeline', label: 'Chronologie' }]} />
+      <Tabs current={tab} hrefFor={(k) => `/dossiers/${id}${qs({ tab: k })}`} tabs={[{ key: 'synthese', label: 'Synthèse' }, { key: 'workflow', label: 'Workflow & responsabilités', count: x.steps.reduce((n, s) => n + s.assignments.filter((a) => a.active).length, 0) }, { key: 'documents', label: 'Documents' }, { key: 'qualite', label: 'Qualité' }, { key: 'finance', label: 'Finances' }, ...(hasSig ? [{ key: 'foncier', label: 'Foncier & carte' }] : []), ...(can('party.read') ? [{ key: 'parties', label: 'Parties' }] : []), ...(hasBoundary ? [{ key: 'bornage', label: 'Bornage' }] : []), { key: 'jalons', label: 'Jalons externes' }, { key: 'bordereaux', label: 'Bordereaux' }, ...(can('original.read') ? [{ key: 'originaux', label: 'Originaux' }] : []), ...(can('mail.read') ? [{ key: 'courrier', label: 'Courrier' }] : []), { key: 'etats', label: 'États', count: overview?.history.length }, { key: 'timeline', label: 'Chronologie' }]} />
 
       {tab === 'synthese' && can('ai.use') && <div className="mb-6"><AiSummaryCard dossierId={id} /></div>}
       {tab === 'synthese' && <Synthese x={x} canEdit={open && can('dossier.update')} onChecklist={(itemId, checked) => act.mutate({ path: `/dossiers/${id}/checklist/${itemId}`, method: 'PATCH', body: { checked } })} onAdd={(label) => act.mutate({ path: `/dossiers/${id}/checklist`, body: { label, mandatory: true } })} />}
@@ -119,9 +122,9 @@ function DossierView() {
       {tab === 'documents' && <DossierDocuments dossierId={id} steps={x.steps} open={open} />}
       {tab === 'qualite' && <DossierQuality dossier={x} />}
       {tab === 'finance' && <DossierFinanceTab dossier={x} />}
-      {tab === 'foncier' && <DossierLandTab dossier={x} />}
+      {tab === 'foncier' && hasSig && <DossierLandTab dossier={x} />}
       {tab === 'parties' && can('party.read') && <DossierParties dossier={x} />}
-      {tab === 'bornage' && <DossierBoundary dossier={x} />}
+      {tab === 'bornage' && hasBoundary && <DossierBoundary dossier={x} />}
       {tab === 'jalons' && <DossierMilestones dossier={x} />}
       {tab === 'bordereaux' && <DossierTransmittals dossier={x} />}
       {tab === 'originaux' && can('original.read') && <DossierOriginals dossierId={x.id} />}

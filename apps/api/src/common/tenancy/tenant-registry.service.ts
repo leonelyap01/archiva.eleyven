@@ -13,6 +13,7 @@ export function toTenantContext(t: Tenant): TenantContext {
     id: t.id,
     slug: t.slug,
     name: t.name,
+    sector: t.sector,
     dbName: t.dbName,
     status: t.status,
     plan: t.plan,

@@ -9,6 +9,7 @@ import { QuotaService } from '../../common/tenancy/quota.service';
 import { currentTenant } from '../../common/tenancy/tenant-context';
 import { TenantRegistry } from '../../common/tenancy/tenant-registry.service';
 import { daysLeft, PLANS } from '../platform/tenant-rules';
+import { sectorProfile } from '../platform/sector-profiles';
 import { ScopeService } from '../scope/scope.service';
 import { AuthService, TokenPair } from './auth.service';
 import { AuthUser } from './auth.types';
@@ -148,9 +149,13 @@ export class AuthController {
     const t = currentTenant();
     const row = await this.tenants.findBySlug(t.slug);
     const now = new Date();
+    const profile = sectorProfile(t.sector);
     return {
       slug: t.slug,
       name: t.name,
+      sector: profile.code,
+      sectorLabel: profile.label,
+      modules: profile.modules,
       city: t.city,
       plan: t.plan,
       planLabel: PLANS[t.plan].label,

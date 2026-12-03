@@ -3,7 +3,7 @@ import { PrismaClient as PlatformPrismaClient } from '.prisma/platform-client';
 import { loadEnv } from '../../config/env';
 
 export { Prisma as PlatformPrisma } from '.prisma/platform-client';
-export type { Plan, Tenant, TenantStatus, PlatformUser } from '.prisma/platform-client';
+export type { BusinessSector, Plan, Tenant, TenantStatus, PlatformUser } from '.prisma/platform-client';
 
 /** Client de la base « plateforme » (registre des cabinets, opérateurs, audit plateforme). */
 @Injectable()

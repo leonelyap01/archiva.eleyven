@@ -1,6 +1,7 @@
 import { CostKind, PrismaClient, Severity } from '@prisma/client';
 import { ciDefaultHolidays } from '../settings/calendar-rules';
 import { cityCenter, COUNTRY, DEFAULT_MAP_CENTER } from './country-profile';
+import { SectorCode, sectorProfile, sectorServiceTemplates } from './sector-profiles';
 
 /**
  * Données de référence d'un cabinet (base « tenant ») : permissions, rôles, workflows, prestations,
@@ -145,8 +146,9 @@ export interface ReferenceData {
   services: Record<string, { id: string; defaultSlaDays: number | null }>;
 }
 
-export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?: string | null; log?: (msg: string) => void } = {}): Promise<ReferenceData> {
+export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?: string | null; sector?: SectorCode | null; log?: (msg: string) => void } = {}): Promise<ReferenceData> {
   const log = opts.log ?? (() => undefined);
+  const profile = sectorProfile(opts.sector);
 
   log('Permissions & rôles');
   for (const [code, module, description] of PERMISSIONS) {
@@ -154,7 +156,8 @@ export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?
   }
   const roleIds: Record<string, string> = {};
   for (const [code, r] of Object.entries(ROLES)) {
-    const role = await prisma.role.upsert({ where: { code }, create: { code, name: r.name, description: r.description, system: code === 'ADMIN' }, update: { name: r.name, description: r.description } });
+    const roleName = code === 'GEOMETRE_EXPERT' ? profile.signerRoleName : r.name;
+    const role = await prisma.role.upsert({ where: { code }, create: { code, name: roleName, description: r.description, system: code === 'ADMIN' }, update: { name: roleName, description: r.description } });
     roleIds[code] = role.id;
     // Les rôles standards sont réalignés à chaque version ; un cabinet peut créer ses propres rôles à côté.
     await prisma.rolePermission.deleteMany({ where: { roleId: role.id } });
@@ -208,24 +211,17 @@ export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?
     else if (existing.name !== name && previousNames.includes(existing.name)) await prisma.serviceType.update({ where: { id: st.id }, data: { name } });
     services[code] = { id: st.id, defaultSlaDays: st.defaultSlaDays };
   };
-  // Types de dossiers : dossiers techniques (déposés au Cadastre / à la Conservation foncière) et certificat de localisation.
-  // Pièces usuelles en Côte d'Ivoire ; chaque cabinet adapte ces listes dans l'administration.
-  const identity: [string, boolean] = ['Pièce d’identité du demandeur (CNI, passeport) ou statuts et RCCM', true];
-  const title: [string, boolean] = ['Titre de propriété (TF, ACD, lettre d’attribution, certificat foncier) ou acte de vente', true];
-  const extract: [string, boolean] = ['Extrait topographique / plan de situation', false];
-  const technical = ['PLAN_TOPO', 'PV_BORNAGE', 'CALCULS'];
-  await service('MORCELLEMENT', 'MOR', 'Dossier technique de morcellement', 45, standard.id, [identity, title, ['Autorisation de morcellement (ministère en charge de la construction / Domaine urbain)', true], ['État foncier récent', true], ['Projet de morcellement du demandeur (plan de masse)', false], extract], technical, ['Morcellement']);
-  await service('FUSION', 'FUS', 'Dossier technique de fusion', 45, standard.id, [identity, ['Titres de propriété de toutes les parcelles à fusionner', true], ['État foncier récent de chaque parcelle', true], ['Accord de tous les titulaires (si titulaires différents)', true], extract], technical);
-  await service('IMMATRICULATION', 'IMM', 'Dossier technique d’immatriculation', 120, standard.id, [identity, ['Pièce d’origine du droit (ACD, lettre d’attribution, certificat foncier, attestation villageoise…)', true], ['État foncier / certificat de non-litige', true], ['Quittances des droits et frais', true], extract], technical, ['Immatriculation foncière (titre foncier)']);
-  await service('COPROPRIETE', 'COP', 'Dossier technique de copropriété', 60, standard.id, [identity, title, ['Permis de construire et plans architecturaux (niveaux, façades)', true], ['Projet d’état descriptif de division et de règlement de copropriété', false], extract], ['PLAN_TOPO', 'TABLEAU_LOTS', 'CALCULS']);
-  await service('CERT_LOCALISATION', 'CDL', 'Certificat de localisation', 10, simple.id, [identity, ['Référence foncière ou titre de la parcelle', true], ['Localisation du site (plan de situation, coordonnées, repères)', true]], ['PLAN_TOPO', 'CERTIFICAT']);
+  // Catalogue de types de dossiers adapté au profil métier (Foncier, BTP/Archi, Juridique, Générique).
+  for (const tpl of sectorServiceTemplates(profile.code)) {
+    await service(tpl.code, tpl.refCode, tpl.name, tpl.defaultSlaDays, tpl.workflow === 'standard' ? standard.id : simple.id, tpl.checklist, tpl.requiredDocumentClassCodes, tpl.previousNames ?? []);
+  }
 
   // Catalogue v2 (2026-09) : les prestations du catalogue initial absentes des types de dossiers sont désactivées une
   // seule fois — les dossiers existants les conservent et l'administration peut les réactiver.
   const CATALOGUE_KEY = 'referentiels.catalogue_version';
   const CATALOGUE_VERSION = 2;
   const catalogue = await prisma.setting.findUnique({ where: { key: CATALOGUE_KEY } });
-  if (Number(catalogue?.value ?? 1) < CATALOGUE_VERSION) {
+  if (profile.code === 'FONCIER' && Number(catalogue?.value ?? 1) < CATALOGUE_VERSION) {
     await prisma.serviceType.updateMany({ where: { code: { in: ['BORNAGE', 'LOTISSEMENT', 'LEVE_TOPO', 'ACD', 'CERTIFICAT_FONCIER'] } }, data: { active: false } });
     await prisma.setting.upsert({ where: { key: CATALOGUE_KEY }, create: { key: CATALOGUE_KEY, value: CATALOGUE_VERSION, description: 'Référentiels : version du catalogue de prestations appliquée par la plateforme (interne)' }, update: { value: CATALOGUE_VERSION } });
   }
@@ -234,7 +230,11 @@ export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?
   const DOC_CLASSES: [string, string, number | null, boolean][] = [
     ['PIECE_IDENTITE', 'Pièce d’identité', 10, true],
     ['TITRE_PROPRIETE', 'Titre de propriété (TF, ACD, certificat foncier, lettre d’attribution) / acte', null, true],
+    ['CONTRAT_ACTE', 'Contrat, acte ou pièce juridique', 30, true],
     ['PLAN_SITUATION', 'Extrait topographique / plan de situation', null, false],
+    ['PLAN_ETUDE', 'Plan architectural / d’étude technique', 30, false],
+    ['DOSSIER_TECHNIQUE', 'Dossier technique / mémoire / étude', 30, false],
+    ['PROCES_VERBAL', 'Procès-verbal / constat / réception', 30, false],
     ['PV_BORNAGE', 'Procès-verbal de bornage', null, false],
     ['PLAN_TOPO', 'Plan topographique / de bornage', null, false],
     ['CALCULS', 'Notes de calcul et coordonnées', null, false],

@@ -30,12 +30,12 @@ export default function TenantsPage() {
 
   return (
     <>
-      <PageHeader title="Cabinets" subtitle="Inscriptions, abonnements et état des espaces de chaque cabinet de Géomètre-Expert" />
+      <PageHeader title="Organisations & Cabinets" subtitle="Inscriptions, secteurs métier, abonnements et état des espaces clients ARCHIVA" />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi icon={Hourglass} tone="amber" value={n(s.PENDING)} label="Inscriptions à valider" onClick={() => setStatus('PENDING')} active={status === 'PENDING'} />
-        <Kpi icon={CircleCheck} tone="brand" value={n(s.ACTIVE)} label="Cabinets actifs" hint={Object.entries(stats.data?.activeByPlan ?? {}).map(([k, v]) => `${v} ${k.toLowerCase()}`).join(' · ') || undefined} onClick={() => setStatus('ACTIVE')} active={status === 'ACTIVE'} />
+        <Kpi icon={CircleCheck} tone="brand" value={n(s.ACTIVE)} label="Espaces actifs" hint={Object.entries(stats.data?.activeByPlan ?? {}).map(([k, v]) => `${v} ${k.toLowerCase()}`).join(' · ') || undefined} onClick={() => setStatus('ACTIVE')} active={status === 'ACTIVE'} />
         <Kpi icon={AlertTriangle} tone="red" value={n(stats.data?.expiringSoon)} label="Échéances proches" hint="Essai ≤ 7 j · abonnement ≤ 15 j" />
-        <Kpi icon={PauseCircle} tone="slate" value={n(s.SUSPENDED)} label="Cabinets suspendus" onClick={() => setStatus('SUSPENDED')} active={status === 'SUSPENDED'} />
+        <Kpi icon={PauseCircle} tone="slate" value={n(s.SUSPENDED)} label="Espaces suspendus" onClick={() => setStatus('SUSPENDED')} active={status === 'SUSPENDED'} />
       </div>
 
       <section className="card">
@@ -62,7 +62,7 @@ export default function TenantsPage() {
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr><th className="th">Cabinet</th><th className="th">N° Ordre</th><th className="th">Gérant</th><th className="th">Formule</th><th className="th">Échéance</th><th className="th">Statut</th><th className="th">Inscrit le</th></tr>
+                <tr><th className="th">Organisation</th><th className="th">Secteur</th><th className="th">N° Ordre / Agr.</th><th className="th">Administrateur</th><th className="th">Formule</th><th className="th">Échéance</th><th className="th">Statut</th><th className="th">Inscrit le</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {list.data.map((t) => {
@@ -74,6 +74,7 @@ export default function TenantsPage() {
                         <Link href={`/plateforme/cabinets/${t.id}`} className="font-medium text-slate-900 hover:underline">{t.name}</Link>
                         <div className="text-xs text-slate-500"><span className="font-mono">{t.slug}</span>{t.city ? ` · ${t.city}` : ''}</div>
                       </td>
+                      <td className="td text-xs"><span className="badge badge-slate">{t.sectorLabel ?? t.sector}</span></td>
                       <td className="td font-mono text-xs">{t.orderNumber ?? '—'}</td>
                       <td className="td"><div>{t.adminName ?? '—'}</div><div className="text-xs text-slate-500">{t.adminEmail ?? t.contactEmail}</div></td>
                       <td className="td">{t.planLabel}{t.maxUsers ? <div className="text-xs text-slate-500">{t.maxUsers} util.</div> : null}</td>

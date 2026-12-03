@@ -13,14 +13,14 @@ import { NotificationBell } from './notification-bell';
 import { Avatar } from './ui';
 import { BrandLogo } from './brand-logo';
 
-const NAV = [
+const NAV: { href: string; label: string; icon: typeof LayoutDashboard; permission?: string; module?: 'sig' | 'field' }[] = [
   { href: '/', label: 'Tableau de bord', icon: LayoutDashboard },
   { href: '/dossiers', label: 'Dossiers', icon: FolderKanban, permission: 'dossier.read' },
-  { href: '/terrain', label: 'Terrain', icon: MapPinned, permission: 'workflow.execute' },
+  { href: '/terrain', label: 'Terrain', icon: MapPinned, permission: 'workflow.execute', module: 'field' },
   { href: '/supervision', label: 'Control Tower', icon: Radar, permission: 'supervision.view' },
   { href: '/reporting', label: 'Reporting', icon: BarChart3, permission: 'reporting.view' },
   { href: '/assistant', label: 'Assistant IA', icon: Sparkles, permission: 'ai.use' },
-  { href: '/carte', label: 'Carte', icon: Map, permission: 'sig.read' },
+  { href: '/carte', label: 'Carte', icon: Map, permission: 'sig.read', module: 'sig' },
   { href: '/parties', label: 'Parties', icon: Users, permission: 'party.read' },
   { href: '/courrier', label: 'Courrier', icon: Mail, permission: 'mail.read' },
   { href: '/originaux', label: 'Originaux', icon: Archive, permission: 'original.read' },
@@ -54,7 +54,7 @@ export function Shell({ children }: { children: ReactNode }) {
     router.refresh();
   }
 
-  const items = NAV.filter((n) => !n.permission || can(n.permission));
+  const items = NAV.filter((n) => (!n.permission || can(n.permission)) && (!n.module || tenant.modules?.[n.module] !== false));
   const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
 
   const sidebar = (

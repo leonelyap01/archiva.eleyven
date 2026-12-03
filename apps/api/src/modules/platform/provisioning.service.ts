@@ -7,6 +7,7 @@ import { StorageService } from '../../common/storage/storage.service';
 import { TenantDatabases } from '../../common/tenancy/tenant-databases.service';
 import { TenantRegistry, toTenantContext } from '../../common/tenancy/tenant-registry.service';
 import { loadEnv } from '../../config/env';
+import { sectorProfile } from './sector-profiles';
 import { bootstrapReferenceData, ensureCabinetAdmin, ensureCabinetStructure } from './tenant-bootstrap';
 import { migrateTenantDatabase } from './tenant-migrator';
 import { dbNameFor } from './tenant-rules';
@@ -64,14 +65,15 @@ export class ProvisioningService implements OnModuleDestroy {
 
       const client = this.databases.client(dbName);
       const signup = (tenant.signup ?? null) as SignupData | null;
-      const ref = await bootstrapReferenceData(client, { city: tenant.city });
+      const profile = sectorProfile(tenant.sector);
+      const ref = await bootstrapReferenceData(client, { city: tenant.city, sector: tenant.sector });
       const structure = await ensureCabinetStructure(client, { city: tenant.city, address: tenant.address, phone: tenant.phone });
       let adminUserId = signup?.adminUserId;
       if (signup?.admin && !adminUserId) {
         if (!signup.admin.passwordHash) throw new Error('Mot de passe administrateur absent des données d’inscription');
         adminUserId = await ensureCabinetAdmin(
           client,
-          { email: signup.admin.email, firstName: signup.admin.firstName, lastName: signup.admin.lastName, phone: signup.admin.phone ?? null, passwordHash: signup.admin.passwordHash, mustChangePassword: false },
+          { email: signup.admin.email, firstName: signup.admin.firstName, lastName: signup.admin.lastName, phone: signup.admin.phone ?? null, jobTitle: profile.adminJobTitle, passwordHash: signup.admin.passwordHash, mustChangePassword: false },
           structure,
           ref.roleIds,
         );

@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { hash as argonHash } from '@node-rs/argon2';
-import { PlatformPrisma, PlatformPrismaService, type Plan, type Tenant, type TenantStatus } from '../../common/platform/platform-prisma.service';
+import { PlatformPrisma, PlatformPrismaService, type BusinessSector, type Plan, type Tenant, type TenantStatus } from '../../common/platform/platform-prisma.service';
 import { TenantDatabases } from '../../common/tenancy/tenant-databases.service';
 import { EventLogService, EventTypes } from '../../common/events/event-log.service';
 import { TenantRegistry, toTenantContext } from '../../common/tenancy/tenant-registry.service';
@@ -11,13 +11,15 @@ import { PlatformEventsService, PlatformEventTypes } from './platform-events.ser
 import { PlatformMailer } from './platform-mailer.service';
 import { COUNTRY } from './country-profile';
 import { ProvisioningService, SignupData } from './provisioning.service';
+import { sectorProfile } from './sector-profiles';
 import { daysLeft, PLANS, slugError, suggestSlug } from './tenant-rules';
 
 const DAY = 86_400_000;
 
 export interface SignupInput {
   slug: string;
-  cabinet: { name: string; legalName?: string | null; orderNumber: string; taxNumber?: string | null; tradeRegister?: string | null; city: string; address?: string | null; phone: string; email: string };
+  sector?: BusinessSector;
+  cabinet: { name: string; legalName?: string | null; orderNumber?: string | null; taxNumber?: string | null; tradeRegister?: string | null; city: string; address?: string | null; phone: string; email: string };
   plan: Plan;
   admin: { firstName: string; lastName: string; email: string; phone?: string | null; password: string };
 }
@@ -25,6 +27,7 @@ export interface SignupInput {
 export interface TenantPatch {
   name?: string;
   legalName?: string | null;
+  sector?: BusinessSector;
   orderNumber?: string | null;
   taxNumber?: string | null;
   tradeRegister?: string | null;
@@ -78,9 +81,16 @@ export class TenantsService {
     const error = slugError(slug);
     if (error) throw new BadRequestException({ error: 'INVALID_SLUG', message: error });
     assertPasswordPolicy(input.admin.password);
-    const orderNumber = input.cabinet.orderNumber.trim();
-    const duplicate = await this.platform.tenant.findFirst({ where: { orderNumber: { equals: orderNumber, mode: 'insensitive' }, status: { notIn: ['REJECTED', 'ARCHIVED'] } }, select: { id: true } });
-    if (duplicate) throw new ConflictException({ error: 'ORDER_NUMBER_TAKEN', message: 'Un cabinet est déjà inscrit (ou en cours d’inscription) avec ce numéro d’inscription à l’Ordre' });
+    const sector: BusinessSector = input.sector ?? 'FONCIER';
+    const profile = sectorProfile(sector);
+    const orderNumber = input.cabinet.orderNumber?.trim() || null;
+    if (profile.orderRequired && !orderNumber) {
+      throw new BadRequestException({ error: 'ORDER_NUMBER_REQUIRED', message: `Le ${profile.orderLabel.toLowerCase()} est obligatoire pour le secteur ${profile.label}` });
+    }
+    if (orderNumber) {
+      const duplicate = await this.platform.tenant.findFirst({ where: { orderNumber: { equals: orderNumber, mode: 'insensitive' }, status: { notIn: ['REJECTED', 'ARCHIVED'] } }, select: { id: true } });
+      if (duplicate) throw new ConflictException({ error: 'ORDER_NUMBER_TAKEN', message: 'Une organisation est déjà inscrite (ou en cours d’inscription) avec ce numéro d’ordre ou d’agrément' });
+    }
 
     const signup: SignupData = {
       requestedPlan: input.plan,
@@ -101,6 +111,7 @@ export class TenantsService {
             slug,
             name: input.cabinet.name.trim(),
             legalName: input.cabinet.legalName ?? null,
+            sector,
             orderNumber,
             taxNumber: input.cabinet.taxNumber ?? null,
             tradeRegister: input.cabinet.tradeRegister ?? null,
@@ -119,13 +130,13 @@ export class TenantsService {
           entityType: 'TENANT',
           entityId: created.id,
           actorId: null,
-          newState: { slug, name: created.name, orderNumber, city: created.city, plan: input.plan, admin: signup.admin.email },
+          newState: { slug, name: created.name, sector, orderNumber, city: created.city, plan: input.plan, admin: signup.admin.email },
         });
         return created;
       });
     } catch (err) {
       if (err instanceof PlatformPrisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        throw new ConflictException({ error: 'SLUG_TAKEN', message: 'Ce code cabinet est déjà utilisé' });
+        throw new ConflictException({ error: 'SLUG_TAKEN', message: 'Ce code d’espace est déjà utilisé' });
       }
       throw err;
     }
@@ -134,14 +145,15 @@ export class TenantsService {
     void this.mailer.send(
       operators.map((o) => o.email),
       `Nouvelle inscription : ${tenant.name}`,
-      `Le cabinet « ${tenant.name} » (${tenant.city}) demande l’ouverture d’un espace ARCHIVA.\nN° Ordre : ${orderNumber}\nCode demandé : ${slug}\nFormule : ${PLANS[input.plan].label}\n\nÀ vérifier puis valider dans la console : ${appUrl(this.env, `/plateforme/cabinets/${tenant.id}`)}`,
+      `L’organisation « ${tenant.name} » (${tenant.city}) demande l’ouverture d’un espace ARCHIVA.\nSecteur : ${profile.label}${orderNumber ? `\nN° Ordre / agrément : ${orderNumber}` : ''}\nCode demandé : ${slug}\nFormule : ${PLANS[input.plan].label}\n\nÀ vérifier puis valider dans la console : ${appUrl(this.env, `/plateforme/cabinets/${tenant.id}`)}`,
     );
+    const checkHint = orderNumber ? `Notre équipe vérifie les informations fournies (n° ${orderNumber})` : 'Notre équipe vérifie les informations de votre organisation';
     void this.mailer.send(
       [tenant.contactEmail, signup.admin.email],
       'Demande d’inscription reçue',
-      `Bonjour ${signup.admin.firstName},\n\nNous avons bien reçu la demande d’ouverture de l’espace ARCHIVA du cabinet « ${tenant.name} ».\nNotre équipe vérifie votre inscription au tableau de l’${COUNTRY.orderName} (n° ${orderNumber}) ; vous recevrez un e-mail dès l’activation de votre espace.`,
+      `Bonjour ${signup.admin.firstName},\n\nNous avons bien reçu la demande d’ouverture de l’espace ARCHIVA pour « ${tenant.name} » (${profile.label}).\n${checkHint} ; vous recevrez un e-mail dès l’activation de votre espace.`,
     );
-    return { id: tenant.id, slug: tenant.slug, status: tenant.status, message: 'Inscription enregistrée : elle sera activée après vérification de votre inscription à l’Ordre.' };
+    return { id: tenant.id, slug: tenant.slug, sector, status: tenant.status, message: 'Inscription enregistrée : elle sera activée après validation par notre équipe.' };
   }
 
   // --- Console -------------------------------------------------------------------
@@ -335,7 +347,7 @@ export class TenantsService {
   async update(id: string, patch: TenantPatch) {
     const before = await this.find(id);
     const data: PlatformPrisma.TenantUpdateInput = {};
-    for (const key of ['name', 'legalName', 'orderNumber', 'taxNumber', 'tradeRegister', 'city', 'address', 'phone', 'contactEmail', 'maxUsers', 'storageQuotaMb', 'trialEndsAt', 'paidUntil', 'notes'] as const) {
+    for (const key of ['name', 'legalName', 'sector', 'orderNumber', 'taxNumber', 'tradeRegister', 'city', 'address', 'phone', 'contactEmail', 'maxUsers', 'storageQuotaMb', 'trialEndsAt', 'paidUntil', 'notes'] as const) {
       if (patch[key] !== undefined) (data as Record<string, unknown>)[key] = patch[key];
     }
     if (patch.plan && patch.plan !== before.plan) {
@@ -368,8 +380,11 @@ export class TenantsService {
     const now = new Date();
     const { signup: _signup, ...rest } = t;
     const admin = (t.signup as SignupData | null)?.admin;
+    const profile = sectorProfile(t.sector);
     return {
       ...rest,
+      sectorLabel: profile.label,
+      modules: profile.modules,
       adminEmail: admin?.email ?? null,
       adminName: admin ? `${admin.firstName} ${admin.lastName}` : null,
       planLabel: PLANS[t.plan].label,

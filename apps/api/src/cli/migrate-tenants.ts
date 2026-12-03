@@ -31,7 +31,7 @@ async function main() {
         await migrateTenantDatabase(url, env.TENANT_SCHEMA_PATH);
         const client = new PrismaClient({ datasourceUrl: url });
         try {
-          await bootstrapReferenceData(client, { city: t.city });
+          await bootstrapReferenceData(client, { city: t.city, sector: t.sector });
         } finally {
           await client.$disconnect();
         }

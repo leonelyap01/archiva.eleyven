@@ -31,15 +31,24 @@ enum Plan {
   ENTREPRISE
 }
 
-/// Cabinet de Géomètre-Expert abonné.
+/// Profil métier / secteur d'activité de l'organisation abonnée (ARCHIVA v2.2 multi-métiers).
+enum BusinessSector {
+  FONCIER
+  BTP_ARCHITECTURE
+  NOTARIAT_JURIDIQUE
+  GENERIQUE
+}
+
+/// Organisation abonnée (cabinet, bureau d'études, étude notariale, entreprise, administration…).
 model Tenant {
-  id                String       @id @default(uuid()) @db.Uuid
+  id                String         @id @default(uuid()) @db.Uuid
   /// Identifiant public : code de connexion et sous-domaine (ex. cabinet-kouassi.archiva.ci).
-  slug              String       @unique @db.VarChar(40)
+  slug              String         @unique @db.VarChar(40)
   name              String
   legalName         String?
-  /// Numéro d'inscription au tableau de l'Ordre des Géomètres-Experts de Côte d'Ivoire.
-  orderNumber       String?      @db.VarChar(60)
+  sector            BusinessSector @default(FONCIER)
+  /// Numéro d'inscription à un ordre professionnel ou d'agrément (obligatoire pour FONCIER / OGECI, facultatif sinon).
+  orderNumber       String?        @db.VarChar(60)
   /// N° de compte contribuable (NCC).
   taxNumber         String?      @db.VarChar(60)
   /// Registre du commerce et du crédit mobilier (RCCM).

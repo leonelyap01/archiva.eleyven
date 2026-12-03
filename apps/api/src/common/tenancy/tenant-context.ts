@@ -3,12 +3,14 @@ import { RequestContextStore } from '../context/request-context';
 
 export type PlanCode = 'ESSAI' | 'ESSENTIEL' | 'PROFESSIONNEL' | 'ENTREPRISE';
 export type TenantStatusCode = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'REJECTED' | 'ARCHIVED';
+export type BusinessSectorCode = 'FONCIER' | 'BTP_ARCHITECTURE' | 'NOTARIAT_JURIDIQUE' | 'GENERIQUE';
 
-/** Cabinet courant, tel que résolu depuis le registre de la plateforme. */
+/** Organisation courante, telle que résolue depuis le registre de la plateforme. */
 export interface TenantContext {
   id: string;
   slug: string;
   name: string;
+  sector: BusinessSectorCode;
   dbName: string;
   status: TenantStatusCode;
   plan: PlanCode;

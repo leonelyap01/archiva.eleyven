@@ -11,9 +11,11 @@ import { OperatorsService } from './operators.service';
 import { CurrentOperator, PLATFORM_COOKIE, PLATFORM_TOKEN_TTL, PlatformAuthGuard, PlatformAuthService, PlatformOperator, PlatformPublic } from './platform-auth';
 import { PlatformEventsService } from './platform-events.service';
 import { PLANS } from './tenant-rules';
+import { SECTOR_LIST } from './sector-profiles';
 import { TenantsService } from './tenants.service';
 
 const PLAN = z.enum(['ESSAI', 'ESSENTIEL', 'PROFESSIONNEL', 'ENTREPRISE']);
+const SECTOR = z.enum(['FONCIER', 'BTP_ARCHITECTURE', 'NOTARIAT_JURIDIQUE', 'GENERIQUE']);
 const STATUS = z.enum(['PENDING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'ARCHIVED']);
 const phone = z.string().trim().min(6).max(30);
 const text = (max = 200) => z.string().trim().min(1).max(max);
@@ -23,10 +25,11 @@ const TEST = process.env.NODE_ENV === 'test';
 const signupSchema = z.object({
   slug: z.string().trim().toLowerCase().min(4).max(40),
   plan: PLAN.default('ESSAI'),
+  sector: SECTOR.default('FONCIER'),
   cabinet: z.object({
     name: text(),
     legalName: optional(),
-    orderNumber: text(60),
+    orderNumber: optional(60),
     taxNumber: optional(60),
     tradeRegister: optional(60),
     city: text(100),
@@ -52,6 +55,7 @@ const patchSchema = z
   .object({
     name: text().optional(),
     legalName: optional().optional(),
+    sector: SECTOR.optional(),
     orderNumber: optional(60).optional(),
     taxNumber: optional(60).optional(),
     tradeRegister: optional(60).optional(),
@@ -98,6 +102,12 @@ export class PlatformController {
   @Get('plans')
   plans() {
     return Object.entries(PLANS).map(([code, p]) => ({ code, ...p }));
+  }
+
+  @PlatformPublic()
+  @Get('sectors')
+  sectors() {
+    return SECTOR_LIST;
   }
 
   @PlatformPublic()

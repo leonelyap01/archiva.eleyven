@@ -1,4 +1,4 @@
-import type { Plan, TenantAccess, TenantStatus } from './types';
+import type { BusinessSector, Plan, SectorModules, TenantAccess, TenantStatus } from './types';
 
 export interface Operator {
   id: string;
@@ -15,6 +15,9 @@ export interface TenantRow {
   slug: string;
   name: string;
   legalName: string | null;
+  sector: BusinessSector;
+  sectorLabel?: string;
+  modules?: SectorModules;
   orderNumber: string | null;
   taxNumber: string | null;
   tradeRegister: string | null;
@@ -74,6 +77,13 @@ export const PLAN_OPTIONS: { code: Plan; label: string }[] = [
   { code: 'ESSENTIEL', label: 'Essentiel' },
   { code: 'PROFESSIONNEL', label: 'Professionnel' },
   { code: 'ENTREPRISE', label: 'Entreprise' },
+];
+
+export const SECTOR_OPTIONS: { code: BusinessSector; label: string }[] = [
+  { code: 'FONCIER', label: 'Foncier & Géomètre-Expert' },
+  { code: 'BTP_ARCHITECTURE', label: 'Architecture, Urbanisme & BTP' },
+  { code: 'NOTARIAT_JURIDIQUE', label: 'Notariat, Droit & Conseil' },
+  { code: 'GENERIQUE', label: 'Entreprise, Cabinet ou Administration' },
 ];
 
 export const tenantStatusLabel: Record<TenantStatus, string> = {

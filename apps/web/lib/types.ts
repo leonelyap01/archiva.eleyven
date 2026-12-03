@@ -38,13 +38,23 @@ export interface AuthUser extends UserPublic {
 }
 
 export type Plan = 'ESSAI' | 'ESSENTIEL' | 'PROFESSIONNEL' | 'ENTREPRISE';
+export type BusinessSector = 'FONCIER' | 'BTP_ARCHITECTURE' | 'NOTARIAT_JURIDIQUE' | 'GENERIQUE';
 export type TenantStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'REJECTED' | 'ARCHIVED';
 export type TenantAccess = 'OK' | 'PENDING' | 'SUSPENDED' | 'REJECTED' | 'ARCHIVED' | 'NOT_PROVISIONED' | 'TRIAL_EXPIRED' | 'SUBSCRIPTION_EXPIRED';
 
-/** Cabinet de l'utilisateur connecté. */
+export interface SectorModules {
+  sig: boolean;
+  boundary: boolean;
+  field: boolean;
+}
+
+/** Organisation de l'utilisateur connecté. */
 export interface TenantSummary {
   slug: string;
   name: string;
+  sector?: BusinessSector;
+  sectorLabel?: string;
+  modules?: SectorModules;
   city: string | null;
   plan: Plan;
   planLabel: string;

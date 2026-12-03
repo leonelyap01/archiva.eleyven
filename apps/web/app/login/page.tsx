@@ -89,7 +89,7 @@ function LoginForm() {
       </div>
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Connexion</h1>
-        <p className="mt-1 text-sm text-slate-500">{hostTenant ? <>Espace du cabinet <strong className="text-slate-700">{hostName ?? hostTenant}</strong>.</> : 'Accédez à l’espace ARCHIVA de votre cabinet.'}</p>
+        <p className="mt-1 text-sm text-slate-500">{hostTenant ? <>Espace <strong className="text-slate-700">{hostName ?? hostTenant}</strong>.</> : 'Accédez à l’espace ARCHIVA de votre organisation.'}</p>
       </div>
       {reason && !error && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status">{TENANT_ERRORS[reason] ?? 'Votre session a été fermée.'}</p>}
       <div className="space-y-4">
@@ -106,10 +106,10 @@ function LoginForm() {
           <>
             {!hostTenant && (
               <label className="block">
-                <span className="label">Code cabinet</span>
+                <span className="label">Code espace (organisation / cabinet)</span>
                 <span className="relative block">
                   <Building2 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-                  <input className="input pl-9 lowercase" required autoComplete="organization" autoCapitalize="none" spellCheck={false} value={tenant} onChange={(e) => setTenant(e.target.value)} placeholder="ex. cabinet-kouassi" pattern="[a-zA-Z][a-zA-Z0-9\-]{2,39}" title="Code fourni à l’ouverture de votre espace" />
+                  <input className="input pl-9 lowercase" required autoComplete="organization" autoCapitalize="none" spellCheck={false} value={tenant} onChange={(e) => setTenant(e.target.value)} placeholder="ex. kouassi-associes" pattern="[a-zA-Z][a-zA-Z0-9\-]{2,39}" title="Code fourni à l’ouverture de votre espace" />
                 </span>
                 <span className="mt-1 block text-[11px] text-slate-400">Communiqué dans l’e-mail d’ouverture de votre espace.</span>
               </label>
@@ -139,7 +139,7 @@ function LoginForm() {
         </button>
       )}
       <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm text-slate-600">
-        Votre cabinet n’a pas encore d’espace ? <Link href="/inscription" className="link font-medium">Inscrire mon cabinet</Link>
+        Votre organisation n’a pas encore d’espace ? <Link href="/inscription" className="link font-medium">Créer mon espace</Link>
       </div>
       <p className="text-center text-xs text-slate-400">Accès réservé aux collaborateurs habilités. Toute connexion est journalisée.</p>
     </form>

@@ -9,8 +9,8 @@ import { TempPassword } from '@/components/temp-password';
 import { useToast } from '@/components/toast';
 import { Card, ErrorBox, Field, Kpi, Modal, PageHeader, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
-import { accessLabel, fmtDate, PLAN_OPTIONS, platformEventLabel, tenantStatusClass, tenantStatusLabel, toDateInput, type PlatformEvent, type TenantDetail } from '@/lib/platform';
-import type { Plan } from '@/lib/types';
+import { accessLabel, fmtDate, PLAN_OPTIONS, platformEventLabel, SECTOR_OPTIONS, tenantStatusClass, tenantStatusLabel, toDateInput, type PlatformEvent, type TenantDetail } from '@/lib/platform';
+import type { BusinessSector, Plan } from '@/lib/types';
 
 type Decision = 'reject' | 'suspend' | 'archive' | 'reset-admin-access' | null;
 const DECISIONS: Record<Exclude<Decision, null>, { title: string; label: string; description: string }> = {
@@ -67,8 +67,8 @@ export default function TenantDetailPage() {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: 'Cabinets', href: '/plateforme' }, { label: t.name }]}
-        title={<span className="flex flex-wrap items-center gap-3">{t.name}<span className={clsx('badge', tenantStatusClass[t.status])}><span className="badge-dot" />{tenantStatusLabel[t.status]}</span></span>}
+        crumbs={[{ label: 'Organisations', href: '/plateforme' }, { label: t.name }]}
+        title={<span className="flex flex-wrap items-center gap-3">{t.name}<span className={clsx('badge', tenantStatusClass[t.status])}><span className="badge-dot" />{tenantStatusLabel[t.status]}</span><span className="badge badge-slate">{t.sectorLabel ?? t.sector}</span></span>}
         subtitle={<><span className="font-mono">{t.slug}</span> · {t.city ?? '—'} · inscrit le {fmtDate(t.createdAt)}</>}
         actions={
           <div className="flex flex-wrap gap-2">
@@ -86,7 +86,14 @@ export default function TenantDetailPage() {
       {t.status === 'PENDING' && (
         <section className="card mb-6 border-amber-200 bg-amber-50/60 p-5">
           <h2 className="font-semibold text-amber-900">Inscription à valider</h2>
-          <p className="mt-1 text-sm text-amber-900/80">Vérifiez le n° d’inscription <strong className="font-mono">{t.orderNumber}</strong> au tableau de l’Ordre des Géomètres-Experts de Côte d’Ivoire avant de valider. La validation crée la base du cabinet, l’initialise et ouvre le compte du gérant ({t.adminEmail}).</p>
+          <p className="mt-1 text-sm text-amber-900/80">
+            {t.sector === 'FONCIER' && t.orderNumber ? (
+              <>Vérifiez le n° d’inscription <strong className="font-mono">{t.orderNumber}</strong> au tableau de l’Ordre des Géomètres-Experts avant de valider. </>
+            ) : (
+              <>Vérifiez l’identité de l’organisation (<strong>{t.sectorLabel ?? t.sector}</strong>{t.orderNumber ? <> · réf. <strong className="font-mono">{t.orderNumber}</strong></> : null}) avant de valider. </>
+            )}
+            La validation crée la base dédiée, initialise le catalogue du secteur et ouvre le compte administrateur ({t.adminEmail}).
+          </p>
           {t.provisioningError && <p className="mt-3 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm text-red-700">Dernière tentative en échec : {t.provisioningError}</p>}
           <div className="mt-4 flex flex-wrap items-end gap-3">
             <Field label={`Formule${requested ? ` (demandée : ${PLAN_OPTIONS.find((p) => p.code === requested)?.label})` : ''}`}>
@@ -229,24 +236,29 @@ function PlanForm({ tenant: t, onSaved }: { tenant: TenantDetail; onSaved: (d: T
 
 function IdentityForm({ tenant: t, onSaved }: { tenant: TenantDetail; onSaved: (d: TenantDetail) => void }) {
   const toast = useToast();
-  const [form, setForm] = useState({ name: '', legalName: '', orderNumber: '', taxNumber: '', tradeRegister: '', city: '', address: '', phone: '', contactEmail: '' });
+  const [form, setForm] = useState({ name: '', legalName: '', sector: 'FONCIER' as BusinessSector, orderNumber: '', taxNumber: '', tradeRegister: '', city: '', address: '', phone: '', contactEmail: '' });
   useEffect(() => {
-    setForm({ name: t.name, legalName: t.legalName ?? '', orderNumber: t.orderNumber ?? '', taxNumber: t.taxNumber ?? '', tradeRegister: t.tradeRegister ?? '', city: t.city ?? '', address: t.address ?? '', phone: t.phone ?? '', contactEmail: t.contactEmail });
+    setForm({ name: t.name, legalName: t.legalName ?? '', sector: t.sector ?? 'FONCIER', orderNumber: t.orderNumber ?? '', taxNumber: t.taxNumber ?? '', tradeRegister: t.tradeRegister ?? '', city: t.city ?? '', address: t.address ?? '', phone: t.phone ?? '', contactEmail: t.contactEmail });
   }, [t]);
   const save = useMutation({
     mutationFn: () => api<TenantDetail>(`/platform/tenants/${t.id}`, { method: 'PATCH', json: { ...form, legalName: form.legalName || null, orderNumber: form.orderNumber || null, taxNumber: form.taxNumber || null, tradeRegister: form.tradeRegister || null, city: form.city || null, address: form.address || null, phone: form.phone || null } }),
-    onSuccess: (d) => { onSaved(d); toast.success('Fiche du cabinet enregistrée'); },
+    onSuccess: (d) => { onSaved(d); toast.success('Fiche enregistrée'); },
     onError: (e) => toast.error(e),
   });
-  const field = (key: keyof typeof form, label: string, props: Record<string, unknown> = {}) => (
+  const field = (key: Exclude<keyof typeof form, 'sector'>, label: string, props: Record<string, unknown> = {}) => (
     <Field label={label}><input className="input" value={form[key]} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} {...props} /></Field>
   );
   return (
-    <Card title="Fiche du cabinet" subtitle={`Gérant : ${t.adminName ?? '—'} (${t.adminEmail ?? '—'})`}>
+    <Card title="Fiche de l’organisation" subtitle={`Administrateur : ${t.adminName ?? '—'} (${t.adminEmail ?? '—'})`}>
       <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         {field('name', 'Nom', { required: true })}
         {field('legalName', 'Raison sociale')}
-        {field('orderNumber', 'N° Ordre (OGECI)')}
+        <Field label="Secteur d’activité">
+          <select className="input" value={form.sector} onChange={(e) => setForm((f) => ({ ...f, sector: e.target.value as BusinessSector }))}>
+            {SECTOR_OPTIONS.map((s) => <option key={s.code} value={s.code}>{s.label}</option>)}
+          </select>
+        </Field>
+        {field('orderNumber', 'N° Ordre / Agrément')}
         {field('taxNumber', 'N° compte contribuable (NCC)')}
         {field('tradeRegister', 'RCCM')}
         {field('city', 'Ville')}
