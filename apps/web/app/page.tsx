@@ -7,9 +7,12 @@ import {
   Coins,
   Database,
   FileCheck2,
+  Headphones,
   KeyRound,
   Lock,
+  Mail,
   MapPinned,
+  PhoneCall,
   QrCode,
   Radar,
   ShieldCheck,
@@ -19,6 +22,7 @@ import {
 import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { BrandLogo } from '@/components/brand-logo';
+import { LandingHeader } from '@/components/landing-header';
 import { LandingSectors } from '@/components/landing-sectors';
 
 const FEATURES = [
@@ -137,51 +141,18 @@ export default async function HomePage() {
   const signedIn = Boolean(store.get('sigtaf_at')?.value || store.get('sigtaf_rt')?.value);
 
   return (
-    <div className="min-h-screen bg-white text-slate-900">
-      {/* Header */}
-      <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex h-18 max-w-7xl items-center gap-6 px-4 sm:px-6 lg:px-8">
-          <Link href="/" className="flex shrink-0 items-center" aria-label="ARCHIVA — Accueil">
-            <BrandLogo variant="mark" theme="light" className="h-9 w-auto max-w-[165px]" />
-          </Link>
-
-          <nav className="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex" aria-label="Navigation principale">
-            <a href="#metiers" className="transition hover:text-brand-700">Métiers</a>
-            <a href="#fonctionnalites" className="transition hover:text-brand-700">Fonctionnalités</a>
-            <a href="#securite" className="transition hover:text-brand-700">Sécurité</a>
-            <a href="#formules" className="transition hover:text-brand-700">Formules</a>
-          </nav>
-
-          <div className="ml-auto flex items-center gap-2.5">
-            {signedIn ? (
-              <Link href="/dashboard" className="btn-primary">
-                Accéder à mon espace <ArrowRight className="h-4 w-4" />
-              </Link>
-            ) : (
-              <>
-                <Link href="/login" className="btn-ghost">
-                  Se connecter
-                </Link>
-                <Link href="/inscription" className="btn-primary">
-                  <span className="hidden sm:inline">Essai gratuit 30 j</span>
-                  <span className="sm:hidden">S’inscrire</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen overflow-x-clip bg-white text-slate-900">
+      <LandingHeader signedIn={signedIn} />
 
       <main>
         {/* Hero */}
         <section className="relative overflow-hidden bg-ink-950 text-white">
           <div
-            className="pointer-events-none absolute -top-40 -right-32 h-[540px] w-[540px] rounded-full bg-brand-600/30 blur-3xl"
+            className="pointer-events-none absolute -top-40 -right-32 h-[420px] w-[420px] rounded-full bg-brand-600/30 blur-3xl sm:h-[540px] sm:w-[540px]"
             aria-hidden
           />
           <div
-            className="pointer-events-none absolute -bottom-44 -left-24 h-[460px] w-[460px] rounded-full bg-gold-500/15 blur-3xl"
+            className="pointer-events-none absolute -bottom-44 -left-24 h-[360px] w-[360px] rounded-full bg-gold-500/15 blur-3xl sm:h-[460px] sm:w-[460px]"
             aria-hidden
           />
           <div
@@ -193,39 +164,40 @@ export default async function HomePage() {
             aria-hidden
           />
 
-          <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-[1.1fr_0.9fr] lg:px-8">
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-brand-400/30 bg-brand-950/80 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-gold-400">
-                <span className="h-2 w-2 rounded-full bg-gold-400" aria-hidden />
-                PLATEFORME SAAS MULTI-MÉTIERS · BASE DÉDIÉE PAR CLIENT
+          <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 md:py-22 lg:grid-cols-[1.08fr_0.92fr] lg:gap-12 lg:px-8">
+            <div className="min-w-0">
+              <div className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-full border border-brand-400/30 bg-brand-950/80 px-3.5 py-1.5 text-[11px] font-semibold tracking-wide text-gold-400 sm:text-xs">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-gold-400" aria-hidden />
+                <span>ARCHIVA · UN PRODUIT</span>
+                <img src="/brand/eleyven-logo.png" alt="ELEYVEN" className="h-3.5 w-auto object-contain sm:h-4" />
               </div>
 
-              <h1 className="mt-6 text-4xl leading-[1.12] font-semibold tracking-tight text-white sm:text-5xl">
+              <h1 className="mt-5 text-3xl leading-[1.15] font-semibold tracking-tight text-white sm:mt-6 sm:text-4xl lg:text-5xl">
                 Chaque dossier, chaque décision, chaque minute —{' '}
                 <span className="text-gold-400">tracés.</span>
               </h1>
 
-              <p className="mt-5 max-w-2xl text-lg leading-relaxed text-slate-300">
+              <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-300 sm:mt-5 sm:text-lg">
                 ARCHIVA réunit gestion de dossiers 360°, GED à valeur probante, cartographie SIG, contrôle qualité, finances SYSCOHADA et archivage légal dans un espace sécurisé dédié à votre organisation.
               </p>
 
-              <div className="mt-8 flex flex-wrap items-center gap-3.5">
+              <div className="mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3.5">
                 <Link
                   href="/inscription"
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-gold-500 px-6 text-base font-semibold text-ink-950 shadow-sm transition hover:bg-gold-400"
+                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gold-500 px-6 text-base font-semibold text-ink-950 shadow-sm transition hover:bg-gold-400 sm:w-auto"
                 >
                   Ouvrir mon espace — Essai 30 j
-                  <ArrowRight className="h-4.5 w-4.5" />
+                  <ArrowRight className="h-4.5 w-4.5 shrink-0" />
                 </Link>
                 <Link
                   href={signedIn ? '/dashboard' : '/login'}
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/5 px-6 text-base font-medium text-white backdrop-blur transition hover:bg-white/10"
+                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/5 px-6 text-base font-medium text-white backdrop-blur transition hover:bg-white/10 sm:w-auto"
                 >
                   {signedIn ? 'Accéder à mon espace' : 'Connexion espace client'}
                 </Link>
               </div>
 
-              <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2.5 text-sm text-slate-300">
+              <div className="mt-7 grid grid-cols-1 gap-2.5 text-sm text-slate-300 sm:mt-8 sm:flex sm:flex-wrap sm:gap-x-6 sm:gap-y-2.5">
                 {[
                   'Base PostgreSQL isolée',
                   '4 secteurs préconfigurés',
@@ -233,29 +205,29 @@ export default async function HomePage() {
                   'Sans engagement',
                 ].map((item) => (
                   <span key={item} className="flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-brand-400" aria-hidden />
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-400" aria-hidden />
                     {item}
                   </span>
                 ))}
               </div>
             </div>
 
-            {/* Executive Dossier 360° Live Preview Card */}
-            <div className="relative">
-              <div className="rounded-2xl border border-white/15 bg-ink-900/90 p-5 shadow-pop backdrop-blur sm:p-6">
-                <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-4">
-                  <div>
-                    <p className="font-mono text-xs font-semibold text-brand-300">ARC-GEX01-BOR-2026-00125</p>
-                    <p className="mt-0.5 text-base font-semibold text-white">Bornage contradictoire — Cocody Angré</p>
+            {/* Executive Dossier 360° Preview Card */}
+            <div className="relative min-w-0">
+              <div className="rounded-2xl border border-white/15 bg-ink-900/90 p-4 shadow-pop backdrop-blur sm:p-6">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 pb-4">
+                  <div className="min-w-0">
+                    <p className="truncate font-mono text-xs font-semibold text-brand-300">ARC-GEX01-BOR-2026-00125</p>
+                    <p className="mt-0.5 text-sm font-semibold text-white sm:text-base">Bornage contradictoire — Cocody Angré</p>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-300">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-300">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                     En cours
                   </span>
                 </div>
 
-                {/* Progress steps */}
-                <div className="mt-4 grid grid-cols-4 gap-2 text-center text-xs">
+                {/* Progress steps: 2x2 on mobile, 4-col on sm+ */}
+                <div className="mt-4 grid grid-cols-2 gap-2 text-center text-xs sm:grid-cols-4">
                   {[
                     { label: 'Qualification', done: true },
                     { label: 'Terrain & SIG', done: true },
@@ -278,10 +250,10 @@ export default async function HomePage() {
                 </div>
 
                 {/* Info rows */}
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3.5">
                     <div className="flex items-center gap-2 text-xs text-slate-400">
-                      <MapPinned className="h-3.5 w-3.5 text-brand-300" aria-hidden />
+                      <MapPinned className="h-3.5 w-3.5 shrink-0 text-brand-300" aria-hidden />
                       Localisation & Parcelle
                     </div>
                     <p className="mt-1.5 font-mono text-sm font-semibold text-white">5.389412, -3.987124</p>
@@ -289,7 +261,7 @@ export default async function HomePage() {
                   </div>
                   <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3.5">
                     <div className="flex items-center gap-2 text-xs text-slate-400">
-                      <Radar className="h-3.5 w-3.5 text-gold-400" aria-hidden />
+                      <Radar className="h-3.5 w-3.5 shrink-0 text-gold-400" aria-hidden />
                       Délai & SLA (jours ouvrés)
                     </div>
                     <p className="mt-1.5 text-sm font-semibold text-white">J-4 avant échéance</p>
@@ -300,11 +272,13 @@ export default async function HomePage() {
                 {/* Document & Archive row */}
                 <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-3.5">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="flex items-center gap-2 font-medium text-white">
-                      <Archive className="h-4 w-4 text-emerald-400" aria-hidden />
-                      PV_Bornage_Contradictoire_v3.pdf
+                    <span className="flex min-w-0 items-center gap-2 font-medium text-white">
+                      <Archive className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden />
+                      <span className="truncate">PV_Bornage_Contradictoire_v3.pdf</span>
                     </span>
-                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-300">PDF/A ✓</span>
+                    <span className="shrink-0 rounded bg-emerald-500/20 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-300">
+                      PDF/A ✓
+                    </span>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2 font-mono text-[11px] text-slate-400">
                     <span>SHA-256 : 9f8a4c…31b2</span>
@@ -318,7 +292,7 @@ export default async function HomePage() {
 
         {/* Key metrics bar */}
         <section className="border-b border-slate-200 bg-slate-50">
-          <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 py-8 sm:px-6 lg:grid-cols-4 lg:px-8">
+          <div className="mx-auto grid max-w-7xl grid-cols-2 gap-5 px-4 py-7 sm:gap-6 sm:px-6 sm:py-8 lg:grid-cols-4 lg:px-8">
             {[
               { value: '100 %', label: 'Base de données isolée par organisation' },
               { value: '4 métiers', label: 'Foncier, BTP, Juridique & Générique' },
@@ -326,47 +300,47 @@ export default async function HomePage() {
               { value: '30 jours', label: 'Essai gratuit complet sans engagement' },
             ].map((m) => (
               <div key={m.label} className="text-center lg:text-left">
-                <div className="text-2xl font-bold tracking-tight text-brand-700 sm:text-3xl">{m.value}</div>
-                <div className="mt-1 text-sm text-slate-600">{m.label}</div>
+                <div className="text-xl font-bold tracking-tight text-brand-700 sm:text-3xl">{m.value}</div>
+                <div className="mt-1 text-xs text-slate-600 sm:text-sm">{m.label}</div>
               </div>
             ))}
           </div>
         </section>
 
         {/* Multi-sector showcase */}
-        <section id="metiers" className="scroll-mt-20 bg-white py-20">
+        <section id="metiers" className="scroll-mt-18 bg-white py-14 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-3xl text-center">
               <p className="text-xs font-semibold tracking-widest text-brand-600 uppercase">Une plateforme, plusieurs métiers</p>
-              <h2 className="mt-2 text-3xl font-semibold tracking-tight text-ink-950 sm:text-4xl">
+              <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink-950 sm:text-4xl">
                 Configurée automatiquement pour votre secteur d’activité
               </h2>
-              <p className="mt-3 text-base text-slate-600">
+              <p className="mt-3 text-sm text-slate-600 sm:text-base">
                 Sélectionnez votre domaine à l’inscription : ARCHIVA précharge vos types de dossiers, vos rôles et active les modules adaptés à votre métier.
               </p>
             </div>
-            <div className="mt-10">
+            <div className="mt-8 sm:mt-10">
               <LandingSectors />
             </div>
           </div>
         </section>
 
         {/* Features Bento Grid */}
-        <section id="fonctionnalites" className="scroll-mt-20 border-y border-slate-200 bg-slate-50 py-20">
+        <section id="fonctionnalites" className="scroll-mt-18 border-y border-slate-200 bg-slate-50 py-14 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-3xl text-center">
               <p className="text-xs font-semibold tracking-widest text-brand-600 uppercase">Tout-en-un</p>
-              <h2 className="mt-2 text-3xl font-semibold tracking-tight text-ink-950 sm:text-4xl">
+              <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink-950 sm:text-4xl">
                 Remplacez vos tableurs, dossiers partagés et classeurs isolés
               </h2>
-              <p className="mt-3 text-base text-slate-600">
+              <p className="mt-3 text-sm text-slate-600 sm:text-base">
                 Un seul espace pour coordonner vos équipes, prouver vos remises, suivre vos marges et archiver dans les règles de l’art.
               </p>
             </div>
 
-            <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-10 grid grid-cols-1 gap-5 sm:mt-12 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
               {FEATURES.map((f) => (
-                <article key={f.title} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-card transition hover:border-brand-200">
+                <article key={f.title} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-card transition hover:border-brand-200 sm:p-6">
                   <span className={`inline-flex h-11 w-11 items-center justify-center rounded-xl ${f.tone}`}>
                     <f.icon className="h-5 w-5" aria-hidden />
                   </span>
@@ -379,20 +353,20 @@ export default async function HomePage() {
         </section>
 
         {/* Security & Sovereignty */}
-        <section id="securite" className="scroll-mt-20 bg-ink-950 py-20 text-white">
+        <section id="securite" className="scroll-mt-18 bg-ink-950 py-14 text-white sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="grid items-start gap-12 lg:grid-cols-[0.95fr_1.05fr]">
+            <div className="grid items-start gap-10 lg:grid-cols-[0.95fr_1.05fr] lg:gap-12">
               <div>
                 <p className="text-xs font-semibold tracking-widest text-gold-400 uppercase">Sécurité & Souveraineté</p>
-                <h2 className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+                <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-4xl">
                   Conçue pour les dossiers confidentiels et les exigences d’audit
                 </h2>
-                <p className="mt-4 text-base leading-relaxed text-slate-300">
+                <p className="mt-4 text-sm leading-relaxed text-slate-300 sm:text-base">
                   Vos actes, plans, pièces d’identité et données financières méritent un niveau d’isolation et de preuve irréprochable. ARCHIVA applique les meilleurs standards de cloisonnement et de traçabilité dès le premier jour.
                 </p>
-                <div className="mt-8 rounded-2xl border border-white/10 bg-white/5 p-5">
+                <div className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-5 sm:mt-8">
                   <div className="flex items-center gap-3">
-                    <BarChart3 className="h-5 w-5 text-gold-400" aria-hidden />
+                    <BarChart3 className="h-5 w-5 shrink-0 text-gold-400" aria-hidden />
                     <span className="font-semibold text-white">Prêt pour les audits & contrôles qualité</span>
                   </div>
                   <p className="mt-2 text-sm text-slate-300">
@@ -401,7 +375,7 @@ export default async function HomePage() {
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {SECURITY_PILLARS.map((p) => (
                   <div key={p.title} className="rounded-2xl border border-white/10 bg-ink-900/90 p-5">
                     <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600/25 text-gold-400">
@@ -417,26 +391,26 @@ export default async function HomePage() {
         </section>
 
         {/* Plans & Onboarding */}
-        <section id="formules" className="scroll-mt-20 bg-white py-20">
+        <section id="formules" className="scroll-mt-18 bg-white py-14 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-3xl text-center">
               <p className="text-xs font-semibold tracking-widest text-brand-600 uppercase">Formules évolutives</p>
-              <h2 className="mt-2 text-3xl font-semibold tracking-tight text-ink-950 sm:text-4xl">
+              <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink-950 sm:text-4xl">
                 Démarrez gratuitement, évoluez au rythme de votre équipe
               </h2>
-              <p className="mt-3 text-base text-slate-600">
+              <p className="mt-3 text-sm text-slate-600 sm:text-base">
                 La formule définitive et les modalités de facturation sont confirmées avec notre équipe lors de l’activation de votre espace.
               </p>
             </div>
 
-            <div className="mt-12 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
+            <div className="mt-10 grid grid-cols-1 gap-5 sm:mt-12 sm:grid-cols-2 sm:gap-6 xl:grid-cols-4">
               {PLANS.map((p) => (
                 <div
                   key={p.name}
                   className={
                     p.featured
-                      ? 'flex flex-col rounded-2xl border-2 border-gold-500 bg-ink-950 p-6 text-white shadow-pop'
-                      : 'flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-card'
+                      ? 'flex flex-col rounded-2xl border-2 border-gold-500 bg-ink-950 p-5 text-white shadow-pop sm:p-6'
+                      : 'flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-card sm:p-6'
                   }
                 >
                   <span
@@ -466,7 +440,7 @@ export default async function HomePage() {
                     href="/inscription"
                     className={
                       p.featured
-                        ? 'mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gold-500 px-4 text-sm font-semibold text-ink-950 transition hover:bg-gold-400'
+                        ? 'mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gold-500 px-4 text-sm font-semibold text-ink-950 transition hover:bg-gold-400'
                         : 'btn-secondary mt-6 h-11 w-full justify-center'
                     }
                   >
@@ -477,9 +451,9 @@ export default async function HomePage() {
             </div>
 
             {/* 3 steps onboarding */}
-            <div className="mt-16 rounded-2xl border border-slate-200 bg-slate-50 p-6 sm:p-8">
+            <div className="mt-12 rounded-2xl border border-slate-200 bg-slate-50 p-5 sm:mt-16 sm:p-8">
               <p className="text-xs font-semibold tracking-widest text-brand-600 uppercase">Mise en route en 3 étapes</p>
-              <div className="mt-5 grid gap-6 md:grid-cols-3">
+              <div className="mt-5 grid grid-cols-1 gap-6 md:grid-cols-3">
                 {[
                   {
                     n: '1',
@@ -512,25 +486,87 @@ export default async function HomePage() {
           </div>
         </section>
 
+        {/* Contact & ELEYVEN Brand Section */}
+        <section id="contact" className="scroll-mt-18 border-t border-slate-200 bg-slate-50 py-14 sm:py-20">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col items-center text-center">
+              <div className="inline-flex flex-wrap items-center justify-center gap-2.5 rounded-full border border-slate-200 bg-white px-4 py-2 shadow-xs">
+                <span className="text-xs font-semibold tracking-wide text-slate-600 uppercase">Archiva, un produit</span>
+                <img src="/brand/eleyven-logo.png" alt="Logo ELEYVEN" className="h-5 w-auto object-contain sm:h-6" />
+              </div>
+              <h2 className="mt-4 text-2xl font-semibold tracking-tight text-ink-950 sm:text-4xl">
+                Contactez notre équipe commerciale & support
+              </h2>
+              <p className="mt-3 max-w-2xl text-sm text-slate-600 sm:text-base">
+                Besoin d’une démonstration personnalisée, d’un devis ou d’un accompagnement technique ? L’équipe ELEYVEN est à votre écoute.
+              </p>
+            </div>
+
+            <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3 sm:gap-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card">
+                <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                  <PhoneCall className="h-5 w-5" aria-hidden />
+                </span>
+                <h3 className="mt-4 text-lg font-semibold text-ink-950">Contact Commercial</h3>
+                <p className="mt-1 text-sm text-slate-500">Démonstrations, abonnements et déploiement sur mesure</p>
+                <div className="mt-4 space-y-2">
+                  <a href="tel:+2250101333393" className="block font-mono text-base font-semibold text-brand-700 hover:underline">
+                    +225 0101333393
+                  </a>
+                  <a href="tel:+2250710031348" className="block font-mono text-base font-semibold text-brand-700 hover:underline">
+                    +225 0710031348
+                  </a>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card">
+                <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                  <Headphones className="h-5 w-5" aria-hidden />
+                </span>
+                <h3 className="mt-4 text-lg font-semibold text-ink-950">Contact Support</h3>
+                <p className="mt-1 text-sm text-slate-500">Assistance technique et accompagnement quotidien</p>
+                <div className="mt-4">
+                  <a href="tel:+2250768124234" className="block font-mono text-base font-semibold text-emerald-700 hover:underline">
+                    +225 0768124234
+                  </a>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card">
+                <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                  <Mail className="h-5 w-5" aria-hidden />
+                </span>
+                <h3 className="mt-4 text-lg font-semibold text-ink-950">E-mail</h3>
+                <p className="mt-1 text-sm text-slate-500">Pour toute demande commerciale ou technique</p>
+                <div className="mt-4">
+                  <a href="mailto:support@eleyven.com" className="block break-all text-base font-semibold text-brand-700 hover:underline">
+                    support@eleyven.com
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* Final CTA */}
-        <section className="bg-brand-950 py-16 text-white">
+        <section className="bg-brand-950 py-14 text-white sm:py-16">
           <div className="mx-auto max-w-4xl px-4 text-center sm:px-6 lg:px-8">
-            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            <h2 className="text-2xl font-semibold tracking-tight sm:text-4xl">
               Prêt à moderniser la gestion et l’archivage de vos dossiers ?
             </h2>
-            <p className="mx-auto mt-3 max-w-2xl text-base text-slate-300">
+            <p className="mx-auto mt-3 max-w-2xl text-sm text-slate-300 sm:text-base">
               Ouvrez votre espace d’essai gratuit de 30 jours et découvrez comment ARCHIVA sécurise chaque étape de votre activité.
             </p>
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
+            <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:gap-3.5">
               <Link
                 href="/inscription"
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-gold-500 px-7 text-base font-semibold text-ink-950 transition hover:bg-gold-400"
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gold-500 px-7 text-base font-semibold text-ink-950 transition hover:bg-gold-400 sm:w-auto"
               >
                 Créer mon espace gratuitement <ArrowRight className="h-4.5 w-4.5" />
               </Link>
               <Link
                 href={signedIn ? '/dashboard' : '/login'}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/5 px-6 text-base font-medium text-white transition hover:bg-white/10"
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/5 px-6 text-base font-medium text-white transition hover:bg-white/10 sm:w-auto"
               >
                 {signedIn ? 'Ouvrir mon tableau de bord' : 'Se connecter'}
               </Link>
@@ -541,17 +577,52 @@ export default async function HomePage() {
 
       {/* Footer */}
       <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 px-4 py-10 sm:flex-row sm:px-6 lg:px-8">
-          <div className="flex flex-col items-center gap-2 sm:items-start">
-            <BrandLogo variant="mark" theme="light" className="h-8 w-auto max-w-[150px]" />
-            <p className="text-xs text-slate-500">
-              © {new Date().getFullYear()} ARCHIVA · Gestion intégrée, traçabilité et archivage probant
-            </p>
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
+            <div className="space-y-3">
+              <BrandLogo variant="mark" theme="light" className="h-8 w-auto max-w-[150px]" />
+              <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-700">
+                <span>Archiva — un produit</span>
+                <img src="/brand/eleyven-logo.png" alt="ELEYVEN" className="h-5 w-auto object-contain" />
+              </div>
+              <p className="text-xs leading-relaxed text-slate-500">
+                Système de Gestion Intégré, de Traçabilité et d’Archivage probant pour cabinets, entreprises et administrations.
+              </p>
+            </div>
+
+            <div className="space-y-2 text-sm text-slate-600">
+              <p className="text-xs font-semibold tracking-wider text-slate-900 uppercase">Contacts ELEYVEN</p>
+              <p>
+                <span className="font-medium text-slate-800">Commercial :</span>{' '}
+                <a href="tel:+2250101333393" className="font-mono hover:text-brand-700 hover:underline">+225 0101333393</a>
+                {' · '}
+                <a href="tel:+2250710031348" className="font-mono hover:text-brand-700 hover:underline">0710031348</a>
+              </p>
+              <p>
+                <span className="font-medium text-slate-800">Support :</span>{' '}
+                <a href="tel:+2250768124234" className="font-mono hover:text-brand-700 hover:underline">+225 0768124234</a>
+              </p>
+              <p>
+                <span className="font-medium text-slate-800">E-mail :</span>{' '}
+                <a href="mailto:support@eleyven.com" className="hover:text-brand-700 hover:underline">support@eleyven.com</a>
+              </p>
+            </div>
+
+            <div className="space-y-2 text-sm text-slate-600">
+              <p className="text-xs font-semibold tracking-wider text-slate-900 uppercase">Navigation</p>
+              <div className="flex flex-wrap gap-x-5 gap-y-2 md:flex-col md:gap-y-1.5">
+                <Link href="/inscription" className="hover:text-brand-700">Créer un espace (Essai 30 j)</Link>
+                <Link href="/login" className="hover:text-brand-700">Connexion espace client</Link>
+                <a href="#metiers" className="hover:text-brand-700">Secteurs métier</a>
+                <a href="#formules" className="hover:text-brand-700">Formules</a>
+                <Link href="/plateforme/login" className="text-slate-400 hover:text-slate-700">Console éditeur</Link>
+              </div>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-6 text-sm text-slate-600">
-            <Link href="/inscription" className="hover:text-brand-700">Créer un espace</Link>
-            <Link href="/login" className="hover:text-brand-700">Connexion</Link>
-            <Link href="/plateforme/login" className="text-slate-400 hover:text-slate-700">Console éditeur</Link>
+
+          <div className="mt-8 border-t border-slate-100 pt-6 text-center text-xs text-slate-500 sm:flex sm:items-center sm:justify-between sm:text-left">
+            <span>© {new Date().getFullYear()} ELEYVEN · ARCHIVA — Tous droits réservés.</span>
+            <span className="mt-1 block sm:mt-0">Hébergement isolé · Traçabilité SHA-256</span>
           </div>
         </div>
       </footer>
