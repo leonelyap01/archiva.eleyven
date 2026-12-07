@@ -142,7 +142,7 @@ export const DEFAULT_SETTING_VALUES: [string, unknown, string][] = [
 
 export interface ReferenceData {
   roleIds: Record<string, string>;
-  workflows: { standard: string; simple: string };
+  workflows: { standard: string; simple: string; foncierTechnique: string };
   services: Record<string, { id: string; defaultSlaDays: number | null }>;
 }
 
@@ -198,12 +198,35 @@ export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?
     },
     update: {},
   });
+  const foncierTechnique = await prisma.workflowTemplate.upsert({
+    where: { code: 'FONCIER_TECHNIQUE' },
+    create: {
+      code: 'FONCIER_TECHNIQUE',
+      name: 'Parcours dossier technique foncier (7 étapes)',
+      description: 'Documents → Reconnaissance du terrain → Levé topographique → Contrôle et traitement des données → Élaboration du plan → Montage & validation → Livraison',
+      steps: {
+        create: [
+          { position: 1, code: 'DOCUMENTS', name: 'Documents & préparation', slaHours: 24 },
+          { position: 2, code: 'RECONNAISSANCE', name: 'Reconnaissance du terrain', slaHours: 48, requiresControl: true, segregationOfDuties: false },
+          { position: 3, code: 'LEVE', name: 'Levé topographique (bornes & limites)', slaHours: 72, requiresControl: true, segregationOfDuties: false },
+          { position: 4, code: 'TRAITEMENT', name: 'Contrôle et traitement des données', slaHours: 48, requiresControl: true, segregationOfDuties: true },
+          { position: 5, code: 'PLAN', name: 'Élaboration du plan', slaHours: 48 },
+          { position: 6, code: 'MONTAGE', name: 'Montage & validation du dossier technique', slaHours: 48, requiresValidation: true, segregationOfDuties: true },
+          { position: 7, code: 'LIVRAISON', name: 'Livraison au client', slaHours: 24 },
+        ],
+      },
+    },
+    update: {},
+  });
+
+  const wfId = (kind: 'standard' | 'simple' | 'foncier_technique') =>
+    kind === 'foncier_technique' ? foncierTechnique.id : kind === 'standard' ? standard.id : simple.id;
 
   const services: ReferenceData['services'] = {};
   const service = async (code: string, refCode: string, name: string, defaultSlaDays: number, wf: string, checklist: [string, boolean][], requiredDocumentClassCodes: string[], previousNames: string[] = []) => {
     const existing = await prisma.serviceType.findUnique({ where: { code } });
     const st = existing ?? (await prisma.serviceType.create({ data: { code, refCode, name, defaultSlaDays, workflowTemplateId: wf, requiredDocumentClassCodes } }));
-    // Code court de numérotation (§7.3) : renseigné s'il manque, jamais modifié ensuite (références déjà émises).
+    // Code court de numérotation : renseigné s'il manque, jamais modifié ensuite (références déjà émises).
     if (existing && !existing.refCode) await prisma.serviceType.update({ where: { id: st.id }, data: { refCode } });
     // Un cabinet peut avoir adapté sa checklist : on ne l'écrase que lors de la création.
     if (!existing) await prisma.serviceChecklistItem.createMany({ data: checklist.map(([label, mandatory], i) => ({ serviceTypeId: st.id, label, mandatory, position: i + 1 })) });
@@ -213,17 +236,33 @@ export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?
   };
   // Catalogue de types de dossiers adapté au profil métier (Foncier, BTP/Archi, Juridique, Générique).
   for (const tpl of sectorServiceTemplates(profile.code)) {
-    await service(tpl.code, tpl.refCode, tpl.name, tpl.defaultSlaDays, tpl.workflow === 'standard' ? standard.id : simple.id, tpl.checklist, tpl.requiredDocumentClassCodes, tpl.previousNames ?? []);
+    await service(tpl.code, tpl.refCode, tpl.name, tpl.defaultSlaDays, wfId(tpl.workflow), tpl.checklist, tpl.requiredDocumentClassCodes, tpl.previousNames ?? []);
   }
 
-  // Catalogue v2 (2026-09) : les prestations du catalogue initial absentes des types de dossiers sont désactivées une
-  // seule fois — les dossiers existants les conservent et l'administration peut les réactiver.
+  // Mises à jour versionnées du catalogue Foncier (appliquées une seule fois aux cabinets existants).
   const CATALOGUE_KEY = 'referentiels.catalogue_version';
-  const CATALOGUE_VERSION = 2;
+  const CATALOGUE_VERSION = 3;
   const catalogue = await prisma.setting.findUnique({ where: { key: CATALOGUE_KEY } });
-  if (profile.code === 'FONCIER' && Number(catalogue?.value ?? 1) < CATALOGUE_VERSION) {
+  const currentCatVersion = Number(catalogue?.value ?? 1);
+  if (profile.code === 'FONCIER' && currentCatVersion < 2) {
     await prisma.serviceType.updateMany({ where: { code: { in: ['BORNAGE', 'LOTISSEMENT', 'LEVE_TOPO', 'ACD', 'CERTIFICAT_FONCIER'] } }, data: { active: false } });
-    await prisma.setting.upsert({ where: { key: CATALOGUE_KEY }, create: { key: CATALOGUE_KEY, value: CATALOGUE_VERSION, description: 'Référentiels : version du catalogue de prestations appliquée par la plateforme (interne)' }, update: { value: CATALOGUE_VERSION } });
+  }
+  if (profile.code === 'FONCIER' && currentCatVersion < 3) {
+    // Aligne les 5 types de dossiers techniques fonciers sur la procédure préalable terrain (Reconnaissance → Levé → Traitement → Plan → Montage).
+    await prisma.serviceType.updateMany({
+      where: {
+        code: { in: ['MORCELLEMENT', 'FUSION', 'IMMATRICULATION', 'COPROPRIETE', 'CERT_LOCALISATION'] },
+        workflowTemplateId: { in: [standard.id, simple.id] },
+      },
+      data: { workflowTemplateId: foncierTechnique.id },
+    });
+  }
+  if (profile.code === 'FONCIER' && currentCatVersion < CATALOGUE_VERSION) {
+    await prisma.setting.upsert({
+      where: { key: CATALOGUE_KEY },
+      create: { key: CATALOGUE_KEY, value: CATALOGUE_VERSION, description: 'Référentiels : version du catalogue de prestations appliquée par la plateforme (interne)' },
+      update: { value: CATALOGUE_VERSION },
+    });
   }
 
   log('Classes documentaires & checklists de contrôle');
@@ -248,10 +287,55 @@ export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?
   for (const [code, name, retentionYears, confidentialByDefault] of DOC_CLASSES) {
     await prisma.documentClass.upsert({ where: { code }, create: { code, name, retentionYears, confidentialByDefault }, update: {} });
   }
-  const checklist = async (code: string, name: string, stepCode: string, items: [string, boolean, Severity][]) => {
+  const checklist = async (code: string, name: string, stepCode: string, items: [string, boolean, Severity][], serviceTypeId?: string | null, description?: string | null) => {
     if (await prisma.controlChecklist.findUnique({ where: { code } })) return;
-    await prisma.controlChecklist.create({ data: { code, name, stepCode, items: { create: items.map(([label, mandatory, severity], i) => ({ position: i + 1, label, mandatory, severity })) } } });
+    await prisma.controlChecklist.create({
+      data: {
+        code,
+        name,
+        description: description ?? null,
+        serviceTypeId: serviceTypeId ?? null,
+        stepCode,
+        items: { create: items.map(([label, mandatory, severity], i) => ({ position: i + 1, label, mandatory, severity })) },
+      },
+    });
   };
+  await checklist('CTRL-RECONNAISSANCE', 'Reconnaissance du site (préalable terrain)', 'RECONNAISSANCE', [
+    ['Existence réelle du lot ou de la parcelle vérifiée sur site', true, 'CRITIQUE'],
+    ['Localisation exacte du bien confirmée', true, 'CRITIQUE'],
+    ['Limites apparentes de la propriété identifiées', true, 'MAJEURE'],
+    ['Existence des bornes vérifiée', true, 'CRITIQUE'],
+    ['État et position des bornes existantes relevés', true, 'MAJEURE'],
+    ['Constructions présentes sur le terrain recensées', true, 'MAJEURE'],
+    ['Éventuelles occupations ou emprises constatées et notées', true, 'CRITIQUE'],
+    ['Concordance entre les documents fournis et la réalité du terrain vérifiée', true, 'CRITIQUE'],
+  ], null, 'Vérifications préalables obligatoires sur le terrain avant le levé et le montage du dossier technique.');
+  await checklist('CTRL-LEVE', 'Levé des bornes et des limites', 'LEVE', [
+    ['Bornes existantes recherchées, identifiées et levées', true, 'CRITIQUE'],
+    ['Géométrie du terrain contrôlée', true, 'CRITIQUE'],
+    ['Dimensions et superficie vérifiées', true, 'MAJEURE'],
+    ['Coordonnées des points déterminées et rattachées', true, 'CRITIQUE'],
+    ['Écarts éventuels entre les documents et la situation physique détectés et notés', true, 'MAJEURE'],
+    ['En cas d’absence de certaines bornes, situation analysée et documentée avant poursuite du dossier', true, 'CRITIQUE'],
+  ], null, 'Contrôle du levé topographique et documentation obligatoire en cas de bornes manquantes.');
+  if (services.CERT_LOCALISATION) {
+    await checklist('CTRL-LEVE-CDL', 'Mesures terrain — Certificat de localisation', 'LEVE', [
+      ['Mesures du terrain effectuées', true, 'CRITIQUE'],
+      ['Limites et dimensions de la parcelle relevées', true, 'CRITIQUE'],
+      ['Constructions existantes mesurées et positionnées', true, 'CRITIQUE'],
+      ['Différentes parties de la maison mesurées et décrites', true, 'MAJEURE'],
+      ['Pièces et compartiments nécessaires à la description du bâtiment relevés', true, 'MAJEURE'],
+      ['Accès et autres éléments physiques utiles à la localisation relevés', true, 'MAJEURE'],
+      ['En cas d’absence de certaines bornes, situation analysée et documentée avant poursuite', true, 'CRITIQUE'],
+    ], services.CERT_LOCALISATION.id, 'Mesures terrain spécifiques permettant de représenter fidèlement le terrain et les constructions existantes.');
+  }
+  await checklist('CTRL-TRAITEMENT', 'Contrôle et traitement des données', 'TRAITEMENT', [
+    ['Coordonnées des bornes cohérentes avec le levé de terrain', true, 'CRITIQUE'],
+    ['Superficie calculée conforme au titre (tolérance réglementaire)', true, 'MAJEURE'],
+    ['Écarts documents / réalité physique et bornes manquantes dûment analysés', true, 'CRITIQUE'],
+    ['Plan coté, orienté, avec échelle et légende prêt pour élaboration', true, 'MAJEURE'],
+    ['Numérotation des bornes conforme aux constats terrain', true, 'MAJEURE'],
+  ]);
   await checklist('CTRL-BUREAU', 'Contrôle des calculs et plans', 'BUREAU', [
     ['Coordonnées des bornes cohérentes avec le levé de terrain', true, 'CRITIQUE'],
     ['Superficie calculée conforme au titre (tolérance réglementaire)', true, 'MAJEURE'],
@@ -305,7 +389,7 @@ export async function bootstrapReferenceData(prisma: PrismaClient, opts: { city?
     }
   }
 
-  return { roleIds, workflows: { standard: standard.id, simple: simple.id }, services };
+  return { roleIds, workflows: { standard: standard.id, simple: simple.id, foncierTechnique: foncierTechnique.id }, services };
 }
 
 export interface CabinetStructure {

@@ -24,5 +24,9 @@ describe('profils métier multi-secteurs (ARCHIVA v2.2)', () => {
     }
     expect(sectorProfile(undefined).code).toBe('FONCIER');
     expect(sectorProfile('INCONNU').code).toBe('FONCIER');
+
+    const foncier = sectorServiceTemplates('FONCIER');
+    expect(foncier.map((x) => x.code)).toEqual(['MORCELLEMENT', 'FUSION', 'IMMATRICULATION', 'COPROPRIETE', 'CERT_LOCALISATION']);
+    for (const item of foncier) expect(item.workflow).toBe('foncier_technique');
   });
 });

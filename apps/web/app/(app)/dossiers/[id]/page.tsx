@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Check, ClipboardList, Clock3, FileText, Link2, MapPin, PauseCircle, Plus, ShieldCheck, Users } from 'lucide-react';
+import { Check, ClipboardList, Clock3, Compass, FileText, Link2, Lock, MapPin, PauseCircle, Plus, ShieldCheck, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
@@ -222,14 +222,73 @@ function Synthese({ x, canEdit, onChecklist, onAdd }: { x: Dossier360; canEdit: 
   );
 }
 
+const FIELD_RECON_POINTS = [
+  'Existence réelle du lot ou de la parcelle',
+  'Localisation exacte du bien',
+  'Limites apparentes de la propriété',
+  'Existence, état et position des bornes existantes',
+  'Constructions présentes sur le terrain',
+  'Éventuelles occupations ou emprises',
+  'Concordance entre les documents fournis et la réalité du terrain',
+];
+
+const FIELD_SURVEY_POINTS = [
+  'Recherche, identification et levé des bornes existantes',
+  'Contrôle de la géométrie, des dimensions et de la superficie',
+  'Détermination des coordonnées des points',
+  'Détection des écarts entre documents et situation physique',
+  'En cas d’absence de certaines bornes : analyse et documentation obligatoires avant poursuite',
+];
+
+const FIELD_CDL_POINTS = [
+  'Mesures du terrain, des limites et des dimensions de la parcelle',
+  'Mesures des constructions existantes',
+  'Mesures des différentes parties de la maison',
+  'Mesures des pièces et compartiments décrivant le bâtiment',
+  'Relevé des accès et autres éléments physiques utiles à la localisation',
+  'En cas d’absence de certaines bornes : analyse et documentation obligatoires avant poursuite',
+];
+
 function Workflow({ x, canAssign, userOptions, onDone, onAssign, onResponsible }: { x: Dossier360; canAssign: boolean; userOptions?: React.ReactNode; onDone: () => void; onAssign: (stepId: string, body: unknown) => void; onResponsible: (stepId: string, userId: string) => void }) {
   const [assign, setAssign] = useState<{ step: Step } | null>(null);
   const [f, setF] = useState<Record<string, string>>({ role: 'EXECUTANT' });
   const decisionsByStep = new Map<string, Dossier360['decisions']>();
   for (const dcs of x.decisions) decisionsByStep.set(dcs.stepId, [...(decisionsByStep.get(dcs.stepId) ?? []), dcs]);
+  const fieldSteps = x.steps.filter((s) => s.code === 'RECONNAISSANCE' || s.code === 'LEVE');
+  const hasFieldGate = fieldSteps.length > 0;
+  const fieldReady = hasFieldGate && fieldSteps.every((s) => s.status === 'TERMINEE');
+  const isCertLocalisation = x.serviceType.code === 'CERT_LOCALISATION';
   return (
     <div className="space-y-4">
-      {x.steps.map((s) => (
+      {hasFieldGate && (
+        <div className={clsx('rounded-xl border px-4 py-3.5 text-sm', fieldReady ? 'border-emerald-200 bg-emerald-50/70 text-emerald-950' : 'border-amber-200 bg-amber-50/70 text-amber-950')}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-2 font-semibold">
+              {fieldReady ? <ShieldCheck className="h-4 w-4 text-emerald-700" /> : <Lock className="h-4 w-4 text-amber-700" />}
+              {fieldReady ? 'Préalables terrain validés — montage technique autorisé' : 'Verrou terrain actif avant montage du dossier technique'}
+            </span>
+            <span className="text-xs font-medium opacity-80">Documents → Reconnaissance → Levé → Traitement → Plan → Montage</span>
+          </div>
+          {!fieldReady && (
+            <p className="mt-1.5 text-xs leading-relaxed opacity-90">
+              Le montage technique ne peut pas démarrer uniquement à partir des documents administratifs. La reconnaissance du site et le levé topographique doivent être contrôlés au préalable ; en cas d’absence de certaines bornes, leur situation doit être analysée et documentée avant poursuite.
+            </p>
+          )}
+        </div>
+      )}
+      {x.steps.map((s) => {
+        const guidance =
+          s.status === 'ACTIVE' && s.code === 'RECONNAISSANCE'
+            ? { title: 'Points de reconnaissance du site à vérifier sur le terrain', items: FIELD_RECON_POINTS }
+            : s.status === 'ACTIVE' && s.code === 'LEVE'
+              ? {
+                  title: isCertLocalisation
+                    ? 'Cas particulier — Mesures terrain pour le certificat de localisation'
+                    : 'Levé des bornes et des limites — vérifications obligatoires',
+                  items: isCertLocalisation ? FIELD_CDL_POINTS : FIELD_SURVEY_POINTS,
+                }
+              : null;
+        return (
         <Card key={s.id} padded={false} className={clsx(s.status === 'ACTIVE' && 'border-brand-300 ring-1 ring-brand-200')}
           title={<span className="flex flex-wrap items-center gap-2">
             <span className={clsx('flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold', s.status === 'TERMINEE' ? 'bg-brand-600 text-white' : s.status === 'ACTIVE' ? 'bg-brand-100 text-brand-800 ring-2 ring-brand-500' : 'bg-slate-100 text-slate-500')}>{s.status === 'TERMINEE' ? <Check className="h-3.5 w-3.5" /> : s.position}</span>
@@ -245,6 +304,22 @@ function Workflow({ x, canAssign, userOptions, onDone, onAssign, onResponsible }
             {canAssign && s.status === 'ACTIVE' && <select className="input h-8 w-auto text-xs" value="" onChange={(e) => e.target.value && onResponsible(s.id, e.target.value)} aria-label="Changer le responsable"><option value="">Changer…</option>{userOptions}</select>}
             {canAssign && s.status === 'ACTIVE' && <button type="button" className="btn-primary btn-sm ml-auto" onClick={() => { setAssign({ step: s }); setF({ role: 'EXECUTANT' }); }}><Plus className="h-3.5 w-3.5" /> Affecter</button>}
           </div>
+          {guidance && (
+            <div className="border-b border-slate-100 bg-brand-50/40 px-5 py-3 text-xs text-slate-700">
+              <div className="flex items-center gap-1.5 font-semibold text-brand-900">
+                <Compass className="h-3.5 w-3.5 text-brand-600" aria-hidden />
+                {guidance.title}
+              </div>
+              <ul className="mt-1.5 grid gap-1 sm:grid-cols-2">
+                {guidance.items.map((pt) => (
+                  <li key={pt} className="flex items-start gap-1.5">
+                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" aria-hidden />
+                    <span>{pt}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {s.assignments.length === 0 ? <Empty icon={Users}>{s.status === 'ACTIVE' ? 'Aucune affectation — l’étape n’a pas encore d’exécutant.' : 'Aucune affectation.'}</Empty> : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[900px]">
@@ -278,7 +353,8 @@ function Workflow({ x, canAssign, userOptions, onDone, onAssign, onResponsible }
             </ul>
           ) : null}
         </Card>
-      ))}
+        );
+      })}
       <Modal title={assign ? `Affecter — étape ${assign.step.position} · ${assign.step.name}` : ''} description="Séparation des fonctions : l’exécutant ne peut pas être contrôleur ou valideur de la même étape." open={!!assign} onClose={() => setAssign(null)}
         footer={<><button type="button" className="btn-secondary" onClick={() => setAssign(null)}>Fermer</button><button type="button" className="btn-primary" disabled={!f.userId} onClick={() => { if (assign) { onAssign(assign.step.id, { userId: f.userId, role: f.role, instructions: f.instructions || undefined, dueAt: f.dueAt ? new Date(f.dueAt).toISOString() : undefined, suggestion: f.pickedUser && f.pickedUser === f.userId ? { rank: Number(f.pickedRank), score: Number(f.pickedScore) } : undefined }); setAssign(null); } }}>Affecter</button></>}>
         <div className="space-y-4">

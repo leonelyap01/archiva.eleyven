@@ -21,7 +21,7 @@ export interface SectorServiceSeed {
   refCode: string;
   name: string;
   defaultSlaDays: number;
-  workflow: 'standard' | 'simple';
+  workflow: 'standard' | 'simple' | 'foncier_technique';
   checklist: [string, boolean][];
   requiredDocumentClassCodes: string[];
   previousNames?: string[];
@@ -256,7 +256,7 @@ export function sectorServiceTemplates(sector: SectorCode): SectorServiceSeed[] 
           refCode: 'MOR',
           name: 'Dossier technique de morcellement',
           defaultSlaDays: 45,
-          workflow: 'standard',
+          workflow: 'foncier_technique',
           checklist: [IDENTITY_ITEM, TITLE_ITEM, ['Autorisation de morcellement (ministère en charge de la construction / Domaine urbain)', true], ['État foncier récent', true], ['Projet de morcellement du demandeur (plan de masse)', false], EXTRACT_ITEM],
           requiredDocumentClassCodes: technical,
           previousNames: ['Morcellement'],
@@ -266,7 +266,7 @@ export function sectorServiceTemplates(sector: SectorCode): SectorServiceSeed[] 
           refCode: 'FUS',
           name: 'Dossier technique de fusion',
           defaultSlaDays: 45,
-          workflow: 'standard',
+          workflow: 'foncier_technique',
           checklist: [IDENTITY_ITEM, ['Titres de propriété de toutes les parcelles à fusionner', true], ['État foncier récent de chaque parcelle', true], ['Accord de tous les titulaires (si titulaires différents)', true], EXTRACT_ITEM],
           requiredDocumentClassCodes: technical,
         },
@@ -275,7 +275,7 @@ export function sectorServiceTemplates(sector: SectorCode): SectorServiceSeed[] 
           refCode: 'IMM',
           name: 'Dossier technique d’immatriculation',
           defaultSlaDays: 120,
-          workflow: 'standard',
+          workflow: 'foncier_technique',
           checklist: [IDENTITY_ITEM, ['Pièce d’origine du droit (ACD, lettre d’attribution, certificat foncier, attestation villageoise…)', true], ['État foncier / certificat de non-litige', true], ['Quittances des droits et frais', true], EXTRACT_ITEM],
           requiredDocumentClassCodes: technical,
           previousNames: ['Immatriculation foncière (titre foncier)'],
@@ -285,7 +285,7 @@ export function sectorServiceTemplates(sector: SectorCode): SectorServiceSeed[] 
           refCode: 'COP',
           name: 'Dossier technique de copropriété',
           defaultSlaDays: 60,
-          workflow: 'standard',
+          workflow: 'foncier_technique',
           checklist: [IDENTITY_ITEM, TITLE_ITEM, ['Permis de construire et plans architecturaux (niveaux, façades)', true], ['Projet d’état descriptif de division et de règlement de copropriété', false], EXTRACT_ITEM],
           requiredDocumentClassCodes: ['PLAN_TOPO', 'TABLEAU_LOTS', 'CALCULS'],
         },
@@ -293,8 +293,8 @@ export function sectorServiceTemplates(sector: SectorCode): SectorServiceSeed[] 
           code: 'CERT_LOCALISATION',
           refCode: 'CDL',
           name: 'Certificat de localisation',
-          defaultSlaDays: 10,
-          workflow: 'simple',
+          defaultSlaDays: 15,
+          workflow: 'foncier_technique',
           checklist: [IDENTITY_ITEM, ['Référence foncière ou titre de la parcelle', true], ['Localisation du site (plan de situation, coordonnées, repères)', true]],
           requiredDocumentClassCodes: ['PLAN_TOPO', 'CERTIFICAT'],
         },

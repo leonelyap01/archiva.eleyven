@@ -11,6 +11,7 @@ import { CalendarService } from '../settings/calendar.service';
 import { SettingsService } from '../settings/settings.service';
 import { applyDecision, applyTransition, TERMINAL_STATUSES, TransitionAction, TransitionError, TransitionResult } from './assignment-transitions';
 import { DossierStateService } from './dossier-state.service';
+import { ASSEMBLY_STEP_CODES, evaluateFieldPrerequisite } from './field-gate';
 
 export interface CreateAssignmentInput {
   dossierId: string;
@@ -46,9 +47,10 @@ export class WorkflowService {
 
   // --- Étapes ----------------------------------------------------------------
 
-  /** Active une étape (RM-003 : responsable obligatoire) et calcule son échéance. */
+  /** Active une étape (responsable obligatoire) et calcule son échéance. */
   async activateStep(tx: Tx, actor: AuthUser, stepId: string, responsibleId: string, extra?: Record<string, unknown>) {
     const step = await tx.dossierStep.findUniqueOrThrow({ where: { id: stepId }, include: { dossier: { select: { reference: true, title: true } } } });
+    await this.assertFieldPrerequisite(tx, step.dossierId, step.code);
     const slaHours = step.slaHours ?? (await this.settings.getNumber('workflow.default_step_sla_hours'));
     const now = new Date();
     const dueAt = await this.calendar.addHours(now, slaHours);
@@ -119,6 +121,7 @@ export class WorkflowService {
     if (!step || step.dossierId !== input.dossierId) throw new NotFoundException({ error: 'NOT_FOUND', message: 'Étape introuvable' });
     if (step.status !== 'ACTIVE') throw new ConflictException({ error: 'STEP_NOT_ACTIVE', message: "L'étape n'est pas active" });
     if (step.dossier.status !== 'EN_COURS') throw new ConflictException({ error: 'DOSSIER_NOT_IN_PROGRESS', message: 'Le dossier doit être en cours' });
+    await this.assertFieldPrerequisite(tx, input.dossierId, step.code);
     await this.states.assertWorkable(tx, input.dossierId);
     await this.assertActiveUser(input.userId, tx);
 
@@ -506,6 +509,25 @@ export class WorkflowService {
     await this.scope.assertDossierAccess(actor, a.dossierId);
     if (!a.active) throw new ConflictException({ error: 'ASSIGNMENT_INACTIVE', message: 'Affectation remplacée ou close' });
     return a;
+  }
+
+  /** Verrou préalable terrain : bloque traitement, plan et montage tant que reconnaissance / levé ou bornes manquantes ne sont pas validés. */
+  private async assertFieldPrerequisite(tx: Tx, dossierId: string, targetStepCode: string): Promise<void> {
+    if (!ASSEMBLY_STEP_CODES.has(targetStepCode)) return;
+    const [steps, observations, threshold] = await Promise.all([
+      tx.dossierStep.findMany({ where: { dossierId }, select: { id: true, code: true, name: true, status: true } }),
+      tx.observation.findMany({ where: { dossierId, status: { in: ['OUVERTE', 'EN_CORRECTION'] } }, select: { code: true, stepId: true, severity: true, status: true } }),
+      this.settings.get('quality.blocking_severity'),
+    ]);
+    const gate = evaluateFieldPrerequisite(targetStepCode, steps, observations, parseSeverity(threshold));
+    if (!gate.allowed) {
+      throw new ConflictException({
+        error: 'FIELD_PREREQUISITE_BLOCKED',
+        message: gate.message,
+        incompleteSteps: gate.incompleteSteps,
+        blockingObservations: gate.blockingObservationCodes,
+      });
+    }
   }
 
   private async assertActiveUser(userId: string, tx: Tx | PrismaService = this.prisma): Promise<void> {
